@@ -1643,3 +1643,14 @@ th {
   #content .save-panel p,.save-state,.save-totals div {font-size:max(11px,1.54cqw)}
   .save-profile b,#content .save-totals strong { font-size:max(14px,2.22cqw) }
 }
+
+.lobby-return{
+  display:inline-flex;align-items:center;justify-content:center;
+  font:600 clamp(12px,1.12cqw,15px)/1.25 "Microsoft YaHei",sans-serif;
+  letter-spacing:0;-webkit-text-stroke:0;color:#cbd9ee;
+  text-decoration:none;margin-left:1.25cqw;padding:.52em .72em;
+  border:1px solid #40526b;background:#151e2c;border-radius:7px
+}
+.lobby-return:hover,.lobby-return:focus-visible{color:#ffca56;border-color:#ffca56}
+main:has(#home[hidden]) .lobby-return,main:has(#overlay:not([hidden])) .lobby-return{display:none}
+@media(max-width:880px){.lobby-return{display:none}}

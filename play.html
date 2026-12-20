@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>魂战突围 · SOUL FIGHT</title>
+    <meta name="description" content="赤手突围，缴获武器，双主角并肩作战。四章十五关，三场隐藏擂台。免登录，进度保存在当前浏览器。" />
+    <meta name="theme-color" content="#081224" />
+    <meta property="og:title" content="魂战突围 · SOUL FIGHT" />
+    <meta property="og:description" content="从码头打到逐浪长堤。用双拳夺回武器，在隐藏擂台挑战师父。" />
+    <meta property="og:image" content="https://hiphonez.github.io/soul-fight/poster.jpg" />
+    <meta property="og:url" content="https://hiphonez.github.io/soul-fight/play.html" />
+    <link rel="preload" as="image" href="art/partners.webp" fetchpriority="high" />
+    <link rel="icon" href="logo.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="archive.css" />
+    <link rel="stylesheet" href="armory.css" />
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="sound-on" viewBox="0 0 24 24">
+        <path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14" />
+      </symbol>
+      <symbol id="sound-off" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6" /></symbol>
+      <symbol id="shrink" viewBox="0 0 24 24"><path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6" /></symbol>
+      <symbol id="trophy" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          fill-rule="evenodd"
+          d="M5 2h14v2h4v7h-2v2h-4v2h-2v2h-2v3h5v2H6v-2h5v-3H9v-2H7v-2H3v-2H1V4h4zM3 6v4h2v1h1V9H5V6zm18 0h-2v3h-1v2h1v-1h2zM8 5v6h2V5z"
+        />
+      </symbol>
+      <symbol id="disk" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M2 2h16l4 4v16H2zM6 3v7h11V3zM5 13v7h14v-7zm8-9h2v5h-2z"/></symbol>
+      <symbol id="flag" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M3 2h3v2h8v2h8v11h-8v-2H6v7H3z" />
+      </symbol>
+      <symbol id="pad" viewBox="0 0 28 20">
+        <path
+          fill="currentColor"
+          fill-rule="evenodd"
+          d="M4 1h20v2h2v4h2v12h-6v-2h-2v-2H8v2H6v2H0V7h2V3h2zM7 5v3H4v2h3v3h2v-3h3V8H9V5zm10 4v3h3V9zm4-4v3h3V5z"
+        />
+      </symbol>
+    </svg>
+    <main>
+      <header>
+        <div class="brand"><img src="logo.svg" alt="" />SOUL<span>FIGHT</span><a class="lobby-return" href="./" aria-label="返回游戏大厅">‹ 大厅</a></div>
+        <div class="record">
+          <svg><use href="#trophy" /></svg>最高分 <strong id="best">000000</strong>
+        </div>
+        <button id="openArchive" title="战地档案" aria-label="战地档案">
+          <svg aria-hidden="true"><use href="#trophy" /></svg><span id="awardCount"></span>
+        </button>
+        <div class="user">
+          <canvas width="24" height="24" id="portrait"></canvas>
+          <button id="rename" type="button" disabled>
+            <span id="name" dir="auto">读取中</span><span class="edit-icon" aria-hidden="true">✎</span>
+          </button>
+          <i id="status"></i>
+        </div>
+        <button id="sound" class="icon" aria-label="静音">
+          <svg><use href="#sound-on" /></svg>
+        </button>
+        <button id="fullscreen" class="icon" aria-label="全屏">
+          <svg><use href="#expand" /></svg>
+        </button>
+      </header>
+      <section id="screen" aria-label="游戏画面">
+        <div id="home">
+          <div id="embers"></div>
+          <div class="menu">
+            <h1><img src="title.svg" alt="Soul Fight" /><span>魂战突围</span></h1>
+            <button class="primary" id="start" disabled><i></i><b>开始游戏</b></button>
+            <div class="pair">
+              <button id="select" disabled>
+                <svg><use href="#flag" /></svg>关卡选择
+              </button>
+              <button id="localSaves" disabled>
+                <svg aria-hidden="true"><use href="#disk" /></svg>本地存档
+              </button>
+            </div>
+            <div id="sessionLimit" role="status" hidden>临时游玩 · 离开前请导出存档</div>
+          </div>
+        </div>
+        <canvas id="game" width="512" height="288" hidden></canvas>
+        <div id="reactorBubbles" hidden></div>
+        <div id="reactorRadio" role="status" hidden><i aria-hidden="true">▂▅▃</i><div><b></b><span></span></div></div>
+        <section id="reactorClear" aria-labelledby="reactorClearTitle" hidden>
+          <h2 id="reactorClearTitle">STAGE CLEAR</h2>
+          <b id="newRecord" hidden>NEW RECORD</b>
+          <dl>
+            <dt>战斗得分</dt><dd></dd>
+            <dt>通关奖励</dt><dd></dd>
+            <dt class="life-rate">生命奖励 · HP × 200</dt><dd></dd>
+            <dt>总分</dt><dd></dd>
+          </dl>
+          <div class="stage-growth" hidden></div>
+          <div class="stage-signal" hidden></div>
+          <nav aria-label="结算操作" hidden>
+            <button id="reactorNext">下一关</button>
+            <button id="clearArchive">战地档案</button>
+            <button id="reactorBack">返回主菜单</button>
+          </nav>
+        </section>
+        <div id="comboCutIn" aria-hidden="true" hidden>
+          <img class="combo-portraits" alt="" data-src="art/combo-portraits.webp" draggable="false" />
+          <img class="combo-title" alt="双灯回响" data-src="art/combo-title.webp" draggable="false" />
+        </div>
+        <div id="skillCutIn" aria-hidden="true" hidden>
+          <img alt="" data-pilot-art="lu" data-src="art/skill-lu.webp" draggable="false" />
+          <img alt="" data-pilot-art="lin" data-src="art/skill-lin.webp" draggable="false" />
+          <strong></strong>
+        </div>
+        <section id="rescue" role="status" hidden>
+          <div><b id="rescueSpeaker"></b><p id="rescueLine"></p></div>
+          <strong><kbd id="rescueKey"></kbd> <span id="rescueTitle"></span></strong>
+        </section>
+        <section id="story" aria-label="剧情" hidden>
+          <img id="scene" alt="" draggable="false" />
+          <div class="chapter"><span id="chapterTitle"></span><span id="page"></span></div>
+          <button id="skip">跳过剧情 »</button>
+          <div class="caption" aria-live="polite">
+            <b id="speaker"></b>
+            <p id="line"></p>
+            <button id="forward"></button>
+          </div>
+        </section>
+        <button id="pause" aria-label="暂停" hidden>Ⅱ</button>
+        <div id="artifactHold" role="status" hidden><div><img alt="" /><b></b></div></div>
+        <div id="achievementToast" class="medal-toast" role="status" aria-live="polite" hidden></div>
+        <div id="overlay" hidden>
+          <section id="panel" role="dialog" aria-modal="true" aria-labelledby="heading">
+            <button id="pauseDisplay" class="icon" aria-label="全屏" hidden>
+              <svg><use href="#expand" /></svg>
+            </button>
+            <button id="close" aria-label="关闭">×</button>
+            <h2 id="heading"></h2>
+            <div id="content"></div>
+          </section>
+        </div>
+        <div id="displayNotice" role="status" hidden></div>
+        <button id="retry" hidden>本地存档写入失败，点击重试</button>
+      </section>
+      <footer>
+        <button id="guide">
+          <svg><use href="#pad" /></svg>操作说明
+        </button>
+        <div id="moveKeys"><kbd>A</kbd><kbd>D</kbd>移动</div>
+        <div id="aimKeys"><kbd>W</kbd><kbd>S</kbd>瞄准</div>
+        <div id="fireKeys"><kbd>J</kbd>射击</div>
+        <div id="jumpKeys"><kbd>K</kbd>跳跃</div>
+        <div id="dashKeys"><kbd>L</kbd>冲刺</div>
+        <div id="weaponKeys" hidden><kbd>Q</kbd>切枪</div>
+        <div id="skillKeys"><kbd>I</kbd><span id="skillHint">技能</span></div>
+        <div id="grenadeKeys" hidden><kbd>H</kbd>投弹</div>
+        <div><kbd>Esc</kbd>暂停</div>
+        <div class="storyKeys"><kbd>空格</kbd>继续对话　<kbd>Esc</kbd>跳过剧情</div>
+        <div class="duelKeys"><kbd>Enter</kbd>迎战</div>
+      </footer>
+      <aside id="touch" hidden>
+        <div class="dpad">
+          <button data-key="w">▲</button><button data-key="a">◀</button><button data-key="d">▶</button
+          ><button data-key="s">▼</button>
+        </div>
+        <div class="actions">
+          <button id="skill" data-key="i">技能</button>
+          <button id="dashTouch" data-key="l">冲刺</button><button data-key="k">跳跃</button><button data-key="j">射击</button>
+        </div>
+      </aside>
+    </main>
+    <script type="module" src="ui.js"></script>
+  </body>
+</html>
