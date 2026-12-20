@@ -1220,14 +1220,6 @@ th {
 th {
   color: #aeb9c8;
 }
-#panel[data-mode="choose"]:has([data-stage="15"]) {
-  width: min(56cqw, 96%);
-  padding-block: 1.7cqw;
-}
-#panel[data-mode="choose"]:has([data-stage="15"]) .stage {
-  height: 6.35cqw;
-}
-#panel[data-mode="choose"]:has([data-stage="15"]) #content { gap: 1.05cqw }
 .chase-totals {
   margin: 0;
   display: grid;
@@ -1654,3 +1646,97 @@ th {
 .lobby-return:hover,.lobby-return:focus-visible{color:#ffca56;border-color:#ffca56}
 main:has(#home[hidden]) .lobby-return,main:has(#overlay:not([hidden])) .lobby-return{display:none}
 @media(max-width:880px){.lobby-return{display:none}}
+
+/* Chapters share a frame. Only the middle can scroll on short screens. */
+#panel[data-mode="choose"] {
+  --row-gap: .85cqw;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 57cqw;
+  height: 92%;
+  padding: 1.5cqw 2.5cqw 1.8cqw;
+  overflow: hidden;
+}
+#panel[data-mode="choose"] #heading {
+  margin: 0 0 1.1cqw;
+  line-height: 1.25;
+}
+#panel[data-mode="choose"] #content {
+  grid-template: auto minmax(0,1fr) auto / minmax(0,1fr);
+  gap: 1.1cqw;
+}
+.chapter-list, .stage-list {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: var(--row-gap);
+}
+.chapter-list {
+  grid-template-rows: 1fr;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.stage-list { grid-auto-rows: minmax(5.3cqw,1fr) }
+#content .stage-list .stage {
+  min-height: 0;
+  height: auto;
+  font-variant-numeric: tabular-nums;
+}
+.stage-list .stage:focus-visible { outline-offset: -3px }
+#content .stage-list .stage span { font-size: .83em }
+.chapter-clues {
+  text-align: left;
+  background: #16333e;
+  border-left: .24cqw solid #80ffe2;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  padding: .5cqw 1cqw;
+  line-height: 1.55;
+}
+#content .chapter-clues small { font-size: 1.11cqw }
+#content .chapter-clues .side-clue {
+  grid-column: 1;
+  border: none;
+  padding: 0;
+}
+#content .clue-key {
+  grid-area: 1 / 2 / span 2;
+  padding-left: 1cqw;
+  border-left: 1px solid #80ffe24a;
+  color: #a8d5da;
+  text-align: center;
+}
+.clue-key b { display: block; color: #dcfffa }
+#panel[data-mode="choose"] .replays { gap:.75cqw }
+#panel[data-mode="choose"] .replays button { padding-inline:.85em }
+@media (max-width: 880px) {
+  #panel[data-mode="choose"] { width: 71cqw; font-size: 1.92cqw }
+  #content .chapter-clues small, #panel[data-mode="choose"] .replays small {font-size:1.45cqw}
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #overlay:has(#panel[data-mode="choose"]) {
+    position: fixed;
+    height: 100dvh;
+  }
+}
+@media (max-width: 600px) and (orientation: landscape) {
+  #panel[data-mode="choose"] { width: 87cqw; font-size: 2.5cqw; --row-gap: 1.1cqw }
+  #content .chapter-clues small, #panel[data-mode="choose"] .replays small {font-size:1.9cqw}
+  #panel[data-mode="choose"] .stage-list { grid-auto-rows:minmax(6.6cqw,1fr) }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  #panel[data-mode="choose"] { width: 94%; height: 95%; padding: 3.5cqw; font-size: clamp(13px,3.7cqw,17px); --row-gap: 2cqw }
+  #panel[data-mode="choose"] #heading { margin: 0 0 3cqw }
+  #panel[data-mode="choose"] #content { gap: 2.55cqw }
+  #panel[data-mode="choose"] .stage-list { grid-auto-rows:minmax(46px,1fr) }
+  .stage-list .stage { gap: 1.5cqw }
+  .stage-list .stage b { text-align: left }
+  .stage-list .stage span { text-align: right }
+  .chapter-clues { display: block; padding:1.65cqw 2.3cqw; border-width: 3px }
+  #content .chapter-clues small { display:block; font-size:max(11px,2.85cqw) }
+  #content .clue-key { border:0; text-align:left; padding: .25em 0 0 }
+  .clue-key b {display:inline}
+  #panel[data-mode="choose"] .replays button {font-size: .84em; padding-inline: .42em}
+  #panel[data-mode="choose"] .replays small { font-size:.78em; white-space:nowrap }
+}

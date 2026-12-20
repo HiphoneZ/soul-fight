@@ -102,7 +102,7 @@ export function drawDuoUnit(c,e,t) {
   if (e.armorRule==='environment_only' && kind!=='archon')
     glow(c,'#44e7ff',0,0,w*0.71,h*0.75,0.28)
   if (open) glow(c,'#ff6925',0,0,w*0.8,h*0.85,pulse(t)*0.64)
-  piece(c,key,e.flash>0?1:0,0,w,h,hurt)
+  piece(c,key,e.flash>0?1:0,0,w,h,hurt,e.stride)
   if (e.tell || e.flash>0 || e.lane) glow(c,'#ff383a',-w*0.33,-2,17,16,pulse(t,26))
   if (e.wet && !open) for (let n=-3;n<=3;n++)
     rect(c,'#83e9ff',n*9,((t*59+n*31+98)%43)-14,1.2,6)

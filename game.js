@@ -1,3 +1,4 @@
+import { stepFeet, gunScale, footCycle, patrolSteps } from './stride.js'
 import { drawHero, drawRobot } from './sprites.js'
 import { drawEntrance } from './duel-art.js'
 import { enterDeck } from './entry-art.js'
@@ -768,6 +769,7 @@ export class Game {
       p.vy = p.jumps = 0
       p.ground = true
     }
+    stepFeet(p, p.moving && p.ground && !dash ? (p.x-prevX)*p.face : 0, gunScale*footCycle)
     if (!p.ground && p.jumps === 0) p.jumps = 1
     if (p.y > H + 10) this.hurt(p, { fall: true })
     if (p.protected && (prevX !== p.x || prev !== p.y)) this.emit('heroMoved', { hero: p })
@@ -1071,11 +1073,19 @@ export class Game {
       if (e.x > this.camera + W + 15 && e.origin > this.camera + W + 15) continue
       if (enemyEntering(e, this.time)) continue
       e.hit -= dt
+      const previousX=e.x
       if (e === boss) this.moveBoss(e, dt)
-      else if (!updateMinion(e, this, dt, boss?.combat?.phase)) continue
+      else if (!updateMinion(e, this, dt, boss?.combat?.phase)) {
+        if (patrolSteps[e.kind]) e.stride=null
+        continue
+      }
       if (e.gateUnit) e.x = clamp(e.x, Math.max(this.gate.enemyLeft,this.camera+16), this.gate.right - 25)
       if (this.gate && (e.rank === 'miniboss' || e.rank === 'elite'))
         e.x = clamp(e.x, this.gate.enemyLeft, this.gate.right - 25)
+      if (patrolSteps[e.kind]) {
+        const travel=(e.x-previousX)*e.face
+        stepFeet(e,Math.abs(travel)<=100*dt ? travel : 0,patrolSteps[e.kind])
+      }
       if (e.combat?.phase === 'recovery') continue
       for (const hero of this.party) {
         if (!hero.hp || hero.hidden) continue

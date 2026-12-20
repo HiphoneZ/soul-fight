@@ -1,3 +1,6 @@
+import { prepareWalker, walkFrame } from './walk-art.js'
+import { prepareRunners, runLegs } from './footwork.js'
+import { gunScale } from './stride.js'
 import { drawBossArt } from './boss-art.js'
 import { glow, lightSprite, flashSprite } from './render.js'
 import { drawGear, drawVisorShield } from './reactor-combat.js'
@@ -30,6 +33,7 @@ export async function preloadReactorArt() {
     image.src = 'art/' + file + '.webp'
     await image.decode()
     const normal = lightSprite(image)
+    if (key==='flamer') prepareWalker(key,normal)
     reactorImages.set(key, { normal, hit: flashSprite(normal) })
   }))
 }
@@ -48,6 +52,7 @@ export async function preloadCombatArt(hires = false) {
     await image.decode()
     combatArt = image
   }
+  if (hires) await prepareRunners()
   if (hires && !reactorFrames) {
     const normal = lightSprite(combatArt)
     reactorFrames = { normal, hit: flashSprite(normal), guns:prepareGunPoses(normal) }
@@ -237,25 +242,21 @@ function field(c, hidden, time, low) {
   }
 }
 
-export function drawStride(c, p, time) {
-  const start = p.pilot === 'lin' ? 4 : 0
-  const pace = Math.floor(time * 14) % 4
-  const index = !p.ground ? start + 2 : pace === 3 ? start + 1 : (start ? 25 : 22) + pace
+export function drawLeap(c,p) {
   c.save()
   c.scale(1.26,1.26)
-  drawCombatFrame(c,index,0,0,reactorFrames.normal)
+  drawCombatFrame(c,p.pilot==='lin'?6:2,0,0,reactorFrames.normal)
   c.restore()
 }
 
 export function drawHero(c, p, time, hires = false, controlled = true) {
   const lin = p.pilot === 'lin'
-  const run = p.ground && p.moving
+  const run = p.ground && p.moving && p.stride != null
   const low = p.crouch || p.dash > 0
   const base = lin ? 4 : 0
   const runBase = lin ? 25 : 22
-  const pace = Math.floor(time * 14) % 4
   const pose = low ? base + 3 : !p.ground ? base + 2 :
-    run ? pace === 3 ? base + 1 : runBase + pace : base
+    run ? runBase : base
   c.save()
   c.translate(hires ? p.x : Math.round(p.x), hires ? p.y : Math.round(p.y))
   c.scale(p.face, 1)
@@ -265,7 +266,8 @@ export function drawHero(c, p, time, hires = false, controlled = true) {
     c.shadowColor = '#5ffff3'
     c.shadowBlur = 4
   } else if (!p.protected && p.safe > 0 && Math.floor(p.safe * 16) % 2 === 0 && p.dash <= 0) c.globalAlpha = hires ? 0.82 : 0.46
-  const dx=p.dash>0?3:0,dy=run && pace===1?-1:0
+  const dx=p.dash>0?3:0
+  const dy=hires && run && !low ? runLegs(c,p.pilot,p.stride,gunScale) : 0
   if (hires) {
     const stride=reactorFrames.guns[pose]
     const frame=Math.abs(p.angle)>1.1 && stride.upright?stride.upright:stride
@@ -326,8 +328,7 @@ function drawInfantry(c,e,time,warning) {
   } else if (e.kind==='sniper') {
     fighterFrame(c,'line1',0,14.4,32,.67,hit)
   } else {
-    const stride=Math.sin(time*16+e.origin)>=0
-    fighterFrame(c,stride?'line2':'line0',0,14.4,32,stride?.57:.54,hit)
+    fighterFrame(c,'line0',0,14.4,32,.54,hit,e.stride)
   }
 }
 
@@ -454,6 +455,8 @@ function drawReactorRobot(c, e, time) {
   c.scale(1 + (hammer && e.hammerPhase === 'strike' ? 0.13 : 0), 1 + Math.sin(time * 11 + e.origin) * 0.02)
   if (hammer && time < e.wakeAt) c.filter = 'brightness(.52) saturate(.65)'
   if (hammer) hammerArt(c, e, time)
+  else if (e.kind==='flamer' && e.stride!=null && e.hit<=.025)
+    walkFrame(c,'flamer',e.stride,0,0,39,44)
   else reactorSprite(c, e.kind, e.hit > 0.025)
   c.filter = 'none'
   if (e.sprayAt !== undefined && !e.flame) {

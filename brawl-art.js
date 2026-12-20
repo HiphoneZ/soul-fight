@@ -1,7 +1,8 @@
 import { piece, fighterFrame, drawMainGun } from './solo-art.js'
 import { enterDeck } from './entry-art.js'
 import { glow, rect, line, ramp } from './render.js'
-import { drawStride } from './sprites.js'
+import { drawLeap } from './sprites.js'
+import { runFighter } from './footwork.js'
 import { floor } from './sectors.js'
 import { launchFrames, launchLift, launchTravel } from './martial-frames.js'
 import { brawlHealth, ultimateTiming, rearContact } from './brawl.js'
@@ -50,11 +51,11 @@ const swordGrip = {
   dao:[[8.8,-23,-0.6],[33.4,-23.7,0],[-9.3,-44,3.05],[22.3,-11.2,0.25]],
   boarders:[[-6.1,-44,-0.33],[31.5,-26.3,0]]
 }
-function armedPose(c,group,index,flash=false) {
+function armedPose(c,group,index,flash=false,stride=null) {
   const [height,pivot]=swordPoses[group][index]
   const hand = swordGrip[group] && swordGrip[group][index]
   if (hand) shipBlade(c,...hand,'grip')
-  fighterFrame(c,group+index,0,0,height,pivot,flash)
+  fighterFrame(c,group+index,0,0,height,pivot,flash,stride)
   if (hand) shipBlade(c,...hand,'edge')
 }
 
@@ -68,21 +69,12 @@ function heldBlade(c,kind,x,y,angle,w,flip=1) {
   c.restore()
 }
 
-function carry(c,p,t) {
-  const i=p.ground?Math.floor(t*14)%4:4
-  const [x,y,backX,backY]=luHands[i]
-  if (i===2) heldBlade(c,0,backX,backY,Math.PI+0.25,39,-1)
-  drawStride(c,p,t)
-  if (i!==2) heldBlade(c,0,x,y,-0.35+Math.sin(t*15)*0.14,39)
-}
-const luHands=[[13,-26],[14,-28],[10,-24,-15,-26],[14,-27],[11,-23]]
-
-function crewPose(c,e,striking,h,hit=false) {
+function crewPose(c,e,striking,h,hit=false,stride=null) {
   const frame=enemyPose(e,striking)
-  if (e.kind==='baton') return armedPose(c,'staff',frame,hit)
+  if (e.kind==='baton') return armedPose(c,'staff',frame,hit,stride)
   if(e.armed && e.kind!=='wardenGuard')
-    return armedPose(c,'boarders',(e.kind==='shade'?2:0)+Number(striking),hit)
-  fighterFrame(c,'crew'+(rows[e.kind]+frame),0,0,h,striking?0.39:0.49,hit)
+    return armedPose(c,'boarders',(e.kind==='shade'?2:0)+Number(striking),hit,stride)
+  fighterFrame(c,'crew'+(rows[e.kind]+frame),0,0,h,striking?0.39:0.49,hit,stride)
   if(e.kind==='wardenGuard') {
     if(e.armed) {
       if (striking) heldBlade(c,2,20,-25,0.05,30)
@@ -144,12 +136,8 @@ function fighter(c,e,t) {
     c.rotate(-lean)
   }
   else if (wind) {c.translate(wind>0.85?5:-wind*4,0); c.rotate(wind>0.85?0.22:-wind*0.21)}
-  else if (!e.blocking && !striking) {
-    const stride=Math.sin(t*16+e.origin)
-    c.translate(stride*0.75,-Math.abs(stride)*1.3)
-    c.rotate(stride*0.048)
-  }
-  crewPose(c,e,striking,h,e.hit>0.02)
+  const walking=!e.entry && !striking && !e.swing && e.stun<=0 && e.stride!=null
+  crewPose(c,e,striking,h,e.hit>0.02,walking?e.stride:null)
   if (e.blocking) {
     const light=t-e.guardHit<0.2
     arc(c,-1,-21,21,-1.05,1.05,light?1.8:1.05,light?'#ffffff':'#6ce6ff')
@@ -174,12 +162,12 @@ function fighter(c,e,t) {
   }
 }
 
-function heroFrame(c,p,index) {
+function heroFrame(c,p,index,stride=null) {
   if (index>=8) {
     if (p.pilot==='lin') return twinCatch(c,index===11)
-    return armedPose(c,'dao',index-8)
+    return armedPose(c,'dao',index-8,false,stride)
   }
-  fighterFrame(c,p.pilot+index,0,0,heights[index],feet[index])
+  fighterFrame(c,p.pilot+index,0,0,heights[index],feet[index],false,stride)
 }
 
 function hero(c,g,reduced) {
@@ -209,6 +197,8 @@ function hero(c,g,reduced) {
     }
   } else if (ult<ultimateTiming.lock) {
     breakout(c,b,ult,tone,p.ground,reduced)
+  } else if (!a && b.stun<=0 && !p.guard && !p.crouch && p.dash<=0 && p.ground && p.moving && p.stride!=null) {
+    runFighter(c,p.pilot,p.stride,b.blade)
   } else if (twin && (!a || a.name!=='recoil' && a.name!=='heel')) {
     if (a) twinStrike(c,a,t-a.at,p)
     else twinStance(c,p,b,t)
@@ -232,10 +222,10 @@ function hero(c,g,reduced) {
     fighterFrame(c,b.lin?'p4-form6':'p4-form2',0,0,30,.44)
   } else if (p.guard || p.crouch || b.stun>0) {
     if (p.crouch) c.scale(1,0.7)
-    heroFrame(c,p,b.blade?8:7)
-  } else if (!p.ground || p.moving) {
-    if (b.blade) carry(c,p,t)
-    else drawStride(c,p,t)
+    heroFrame(c,p,b.blade?8:7,p.guard && !p.crouch && b.stun<=0?p.stride:null)
+  } else if (!p.ground) {
+    drawLeap(c,p)
+    if (b.blade) heldBlade(c,0,11,-23,-.35,39)
   } else {
     c.scale(1,1+Math.sin(t*7)*0.012)
     heroFrame(c,p,b.blade?8:0)

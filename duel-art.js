@@ -1,3 +1,5 @@
+import { runFighter, prepareRunners } from './footwork.js'
+import { duelScale } from './stride.js'
 import { flurryCooldown } from './flurry.js'
 import { atEntrance } from './challenges.js'
 import { routeBuilding } from './entry-art.js'
@@ -24,7 +26,7 @@ export async function prepareDuel(info) {
     sheets.push('spin-lin','spin-rivals','swallow-vault','swallow-strike','swallow-rivals','lin-counters','combos-lin','wheel-lin')
   if (info.ending) sheets.push('lin','chain-lin','tech-lin','flurry-lin','toss-lin','p4-staff','p4-lesson')
   const [scene,prize]=await Promise.all([readArt('p4-'+info.art),readArt('artifact-'+info.artifact.toLowerCase()),
-    ...sheets.map(prepareAtlas)])
+    prepareRunners(), ...sheets.map(prepareAtlas)])
   const card=surface(96,96,3,c=>{
     c.imageSmoothingQuality='high'
     c.drawImage(prize,0,0,96,96)
@@ -148,7 +150,7 @@ function drawFinisher(c,d) {
   chainHero(c,p.skin,pose,p.x,ground-p.y,p.face)
 }
 
-function pose(c,skin,index,x,y,dir,flash=false,turn=0) {
+function pose(c,skin,index,x,y,dir,flash=false,turn=0,stride=null) {
   if (skin==='chain-lu' || skin==='chain-lin') return chainHero(c,skin.slice(6),index,x,y,dir)
   if (isTechnique(skin)) {
     c.save()
@@ -164,7 +166,8 @@ function pose(c,skin,index,x,y,dir,flash=false,turn=0) {
   c.translate(x,y)
   c.scale(dir,1)
   if (turn) {c.translate(0,-height*0.47);c.rotate(turn);c.translate(0,height*0.47)}
-  fighterFrame(c,key+index,0,0,height,anchor,flash)
+  if (stride!=null && index===0 && (skin==='lu' || skin==='lin')) runFighter(c,skin,stride,false,duelScale)
+  else fighterFrame(c,key+index,0,0,height,anchor,flash,stride)
   c.restore()
 }
 
@@ -207,7 +210,6 @@ function selectPose(f,d) {
   if (f.y) return hero?['form',i+1]:[skin,7]
   if (f.low) return hero?['form',i]:[skin,4]
   if (f.guard) return [skin,hero?7:5]
-  if (f.walk && Math.sin(d.time*21)>0) return hero?['act',i]:[skin,1]
   return [skin,0]
 }
 
@@ -235,7 +237,8 @@ function actor(c,f,d,reduced) {
   const blink=m && m.age<m.blink
   const turn=f.thrown && f.down?tau*(1-f.down/30):0
   groundShadow(c,x,f.y)
-  const sway=(!m && !f.down && f.hp && !f.stun && !f.y)?0.9*(1+Math.sin(t*5+x*0.05)):0
+  const stride=!m && !f.down && !f.stun && !f.y && f.hp && !f.low && f.walk?f.stride:null
+  const sway=(stride==null && !m && !f.down && f.hp && !f.stun && !f.y)?0.9*(1+Math.sin(t*5+x*0.05)):0
   if (flashing) {
     const pulse=0.62+0.25*Math.cos(m.age*0.82)
     glow(c,telegraph,x,y-47,79,72,pulse)
@@ -258,14 +261,14 @@ function actor(c,f,d,reduced) {
     c.save()
     c.globalAlpha=0.15
     c.translate(0,ground*1.55);c.scale(1,-0.55)
-    pose(c,skin,index,x,y,f.face)
+    pose(c,skin,index,x,y,f.face,false,0,stride)
     c.restore()
   }
   c.save()
   if (blink) c.globalAlpha=0.11
   if (f.safe && !bright && !reduced) c.globalAlpha*=.87+.09*Math.sin(t*35)
   const hop=m && m.name==='knee'?2.15*kneeLift(m.age,m.start,m.end):0
-  pose(c,skin,index,x,y-sway-hop,f.face,f.hit>3,turn)
+  pose(c,skin,index,x,y-sway-hop,f.face,f.hit>3,turn,stride)
   c.restore()
   c.save()
   c.translate(x,y);c.scale(f.face,1)

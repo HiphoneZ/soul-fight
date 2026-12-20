@@ -1,3 +1,5 @@
+import { prepareWalker } from './walk-art.js'
+import { prepareChaseRunners, deckRun } from './footwork.js'
 import { glow, line, ramp, rect, surface } from './render.js'
 import { zoneCenter, bounded, deckHeight, barrelLength, carrierWidth } from './chase.js'
 
@@ -115,6 +117,12 @@ export async function loadChaseArt() {
     }
   }))
   for (const [key,path] of Object.entries(backdrops)) art[key]=art[path]
+  await prepareChaseRunners(art)
+  for (const key of ['stride4','walk0','runQin0','coat0']) {
+    const {image,region}=art[key]
+    const [,,w,h]=region
+    prepareWalker(key,surface(w,h,1,c=>c.drawImage(image,...region,0,0,w,h)))
+  }
   // Cache fine asphalt grain, joints and paint once, not per step.
   art.pavement=surface(512,148,3,paintPavement)
   return art
@@ -471,16 +479,16 @@ function gunnerSprite(c,a,r,t,state) {
   const resting=battle && !r.mounted && !r.walking && !r.jump && !r.reload && fired>32
   const moving=battle && r.walking && !r.jump
   const aimPose=ready?[fired<28?'grip':'handles','back','high'][angle]:['smg','left','up'][angle]
-  const poses=['step0','step1','step2','step1']
   const pose=state==='suit'?'suit':state==='strap'?'vest':state==='smg'?'sight0':impact>.5?'flinch':resting?'standLu':battle && r.reload?r.reload>22?'load':'belt':
-    battle && r.jump?'leap':moving?poses[Math.floor(t*10)%4]:aimPose
+    battle && r.jump?'leap':moving?'run':aimPose
   const height=pose==='load'?23:pose==='belt'?27:pose==='leap'?24:
     ['back','high','up','suit'].includes(pose)?34:30
   const recoil=fired<7 ? (1-fired/7)*1.25 : 0
   c.save()
   c.translate(x-recoil-impact*2,y)
   c.rotate(-impact*.09)
-  sprite(c,a,pose,0,0,height,pose==='back' || moving && r.walking<0 ? -1:1)
+  if (pose==='run') deckRun(c,0,0,height,r.stride,r.walking)
+  else sprite(c,a,pose,0,0,height,pose==='back' || moving && r.walking<0 ? -1:1)
   if (r.vest && ['vest','high','up','handles','standLu'].includes(pose)) {
     line(c,'#f0ead7',.57,.6,-17,3.5,-19)
     line(c,'#8c7d6d',.49,.6,-16,3.5,-18)

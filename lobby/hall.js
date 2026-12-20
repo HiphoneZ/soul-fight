@@ -67,6 +67,26 @@ function screenFilm(game,initial) {
   theater.showModal()
   select(initial)
 }
+function showLog(game){
+  const dialog=get('changelog')
+  get('log-heading').querySelector('span').textContent=game.name
+  const updates=dialog.querySelector('.updates')
+  updates.replaceChildren()
+  for(const [i,release] of game.releases.entries()){
+    const block=el('details'), summary=el('summary'), date=el('time',release.date)
+    date.dateTime=release.date
+    summary.append(el('b','V'+release.version),el('strong',release.title),date)
+    block.open=i===0
+    block.append(summary)
+    const notes=el('dl')
+    for(const [label,note] of release.notes) notes.append(el('dt',label),el('dd',note))
+    block.append(notes)
+    updates.append(block)
+  }
+  dialog.showModal()
+  dialog.scrollTop=0
+}
+
 function release(game){
   const card=copyOf('release')
   card.id=game.id
@@ -83,6 +103,11 @@ function release(game){
   } else find('h2').textContent=game.name
   find('.english').textContent=game.english||''
   find('.pitch').textContent=game.pitch
+  const log=find('.log-link')
+  if(game.releases && game.releases.length){
+    log.querySelector('b').textContent='V'+game.releases[0].version
+    log.onclick=()=>showLog(game)
+  } else log.remove()
   find('.primary').href=game.entry
   find('.primary').setAttribute('aria-label','开始游戏 · '+game.name)
   if(game.guide==='soul-fight')find('.guide').onclick=()=>openGuide(game)

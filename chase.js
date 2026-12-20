@@ -1,3 +1,4 @@
+import { stepFeet, footCycle } from './stride.js'
 import { road, ammoLifts, threats, carriers, passes, supplies, chaseLength, chasePoints, chaseAwards } from './chase-course.js'
 
 export const stepRate = 120
@@ -848,6 +849,7 @@ export class Chase {
     const lastX=this.luX
     this.controls(keys,press)
     this.walking=Math.sign(this.luX-lastX)
+    stepFeet(this,this.jump?0:Math.abs(this.luX-lastX),30*footCycle/342)
     this.traffic()
     this.gunner(keys)
     this.flyBullets()

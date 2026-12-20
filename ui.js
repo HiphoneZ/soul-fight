@@ -772,6 +772,7 @@ $('start').onclick = () => {
 }
 
 function choose(index) {
+  const paging=document.activeElement.id
   const chapter = chapters[index]
   const first = stages.findIndex((s) => s.chapter === chapter) + 1
   const finished = cleared()
@@ -805,8 +806,14 @@ function choose(index) {
       <button id="prev" aria-label="上一章" ${index === 0 ? 'disabled' : ''}>◀</button>
       <span>第 ${number(index + 1)} 章 · ${chapter.name}　${role}</span>
       <button id="nextChapter" aria-label="下一章" ${index + 1 === chapters.length ? 'disabled' : ''}>▶</button>
-    </nav>${rows}
-    ${clues.map(c=>`<small class="side-clue">${c.clue}　·　靠近亮灯处按 W + E</small>`).join('')}
+    </nav>
+    <div class="chapter-list">
+      <div class="stage-list">${rows}</div>
+      ${clues.length ? `<aside class="chapter-clues">
+        ${clues.map(c=>`<small class="side-clue">${c.clue}</small>`).join('')}
+        <small class="clue-key">靠近亮灯处按 <b>W + E</b></small>
+      </aside>` : ''}
+    </div>
     <div class="replays">
       <button id="review" ${first > finished + 1 ? 'disabled' : ''}>回看${index === 0 ? '序章' : '本章剧情'}</button>
       ${showMeeting ? '<button id="meeting">南堤会面</button>' : ''}
@@ -814,6 +821,8 @@ function choose(index) {
       <small>已通关 ${finished} / ${stages.length}</small>
     </div>`
   )
+  if ((paging==='prev' || paging==='nextChapter') && !$(paging).disabled)
+    $(paging).focus({preventScroll:true})
   $('prev').onclick = () => choose(index - 1)
   $('nextChapter').onclick = () => choose(index + 1)
   const replay = (part) => {

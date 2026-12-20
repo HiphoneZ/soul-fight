@@ -46,9 +46,9 @@ const poses = {
   ]
 }
 
-function frame(c,sheet,i,x=0,y=0) {
+function frame(c,sheet,i,x=0,y=0,stride=null) {
   const [h,pivot]=poses[sheet][i]
-  fighterFrame(c,sheet+i,x,y,h,pivot)
+  fighterFrame(c,sheet+i,x,y,h,pivot,false,stride)
 }
 
 export function twinCatch(c,low) {
@@ -60,12 +60,8 @@ export function twinStance(c,p,b,t) {
   if (b.stun>0) return frame(c,'twin-edge',5)
   if (p.dash>0) return frame(c,'twin-flow',2)
   if (p.crouch) return frame(c,'twin-step',7)
-  if (p.guard) return frame(c,'twin-step',2)
+  if (p.guard) return frame(c,'twin-step',2,0,0,p.stride)
   if (!p.ground) return frame(c,'twin-step',8)
-  if (p.moving) {
-    const step=Math.floor(t*14)%4
-    return frame(c,'twin-step',3+step,0,step===1?-2:0)
-  }
   frame(c,Math.sin(t*4)>.25?'twin-flow':'twin-cut',0)
 }
 
