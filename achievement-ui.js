@@ -1,0 +1,503 @@
+import { challenges } from './challenges.js'
+import { remarks } from './achievement-notes.js'
+import { ACHIEVEMENTS, activeAwards, categories } from './achievements.js'
+import { artifacts } from './artifacts.js'
+import { shipBlade } from './shipblade.js'
+import { drawSurplus } from './armory-art.js'
+import { bookProgress, bookSize, hiddenSize, beasts, byKind, tools, notes, prologueGear, vehicleGear, chaseTargets } from './field-guide.js'
+import { portraitFrames, readArt } from './solo-art.js'
+import { paintChasePortrait } from './chase-rig.js'
+import { stagesById } from './campaign.js'
+import { playMedal } from './audio.js'
+
+const $ = (id) => document.getElementById(id)
+const tiers = { 铜: '青铜', 银: '白银', 金: '黄金', 双灯传说: '双灯传说' }
+const emblems = {
+  toss:'M18 2L23 6L18 11V8C12 7 8 10 7 15L4 14C5 7 11 4 18 5ZM1 16H6V21H1ZM7 17L12 14L16 17L22 13L23 16L16 22L12 19L8 22Z',
+  kick:'M7 1H12V6H7ZM3 10L8 7L12 10L20 5L23 8L12 16L9 14L5 23H1L6 12L3 14L1 13ZM15 17L22 12V15L16 20ZM17 22L23 17V21Z',
+  cross:'M8 2H16V8H22V16H16V22H8V16H2V8H8ZM11 4V10H5V12H13V4Z',
+  door:'M2 22V2H22V22H19V5H5V22ZM7 7L17 5V23L7 21ZM9 13V15H12V13Z',
+  blade:'M18 1L23 1L22 6L11 17L6 12ZM2 10L4 8L16 20L14 22L9 17L4 23L1 20L6 15Z',
+  fire:'M12 1L16 10L19 6L22 14L17 21L12 23L7 22L2 17L4 8L8 13Z',
+  duo:'M2 6H10V14H2ZM14 4H22V12H14ZM1 16H11V22H1ZM13 14H23V22H13Z',
+  wind:'M2 6H16V2H21V9H2ZM4 11H23V14H4ZM2 16H19V22H14V19H2Z',
+  flame: 'M12 1L15 10L18 6L21 14L18 20L14 22L15 17L11 13L9 19L10 22L4 18L3 13L7 7L8 11Z',
+  blast: 'M2 3L10 8L13 1L15 9L22 5L18 13L23 16L15 17L14 23L9 17L1 19L6 13Z',
+  steam: 'M2 12H22L18 20H6ZM8 22H16V21H8ZM5 10V6H7V2H9V7H7V10ZM11 10V5H13V1H15V6H13V10ZM17 10V6H19V3H21V7H19V10Z',
+  bolt: 'M13 1H20L14 9H21L7 23L10 14H3Z',
+  fist: 'M3 5H6V11H7V3H10V10H11V2H14V10H15V4H18V12H9V15H17V13H21V18H18V22H7V19H4Z',
+  shield: 'M12 1L22 5L20 16L12 23L4 16L2 5ZM12 5L6 8L7 14L12 19Z',
+  star: 'M12 1L15 8L23 9L17 15L19 23L12 19L5 23L7 15L1 9L9 8Z',
+  skull: 'M6 2H18L22 7V15L18 17V22H15V19H13V22H11V19H9V22H6V17L2 15V7ZM6 9V13H10V10ZM18 9L14 10V13H18Z',
+  beacon: 'M12 1L18 7H6ZM8 8H16V12L19 21H5L8 12ZM11 9V12H13V9ZM1 5L6 8V11L1 13ZM23 5V13L18 11V8Z',
+  lock: 'M6 10V5L9 2H15L18 5V10H21V22H3V10ZM9 10H15V6L14 5H10L9 6ZM11 14V18H13V14Z'
+}
+
+const badge = (award, locked = false) => `<span class="medal${locked ? ' locked' : ''}" aria-hidden="true">
+  <svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="${emblems[locked ? 'lock' : award.icon]}"/></svg></span>`
+const timeLabel = (at) => new Date(at).toLocaleDateString('zh-CN')
+const fullDate = (at) => new Date(at).toLocaleString('zh-CN', { hour12: false })
+const total = ACHIEVEMENTS.length
+const dateOf = (unlocked, { id }) => unlocked[id] ? unlocked[id].at : 0
+
+function showToast(node, award, duration) {
+  node.dataset.tier = award.tier
+  node.style.setProperty('--duration', duration + 's')
+  node.innerHTML = `${badge(award)}<div><small>成就解锁 · ${tiers[award.tier]}</small><b>${award.name}</b></div>`
+  node.hidden = false
+  playMedal(award.tier)
+}
+
+export function createNotices() {
+  const queue = []
+  const toast = $('achievementToast')
+  const hold = $('artifactHold')
+  let current
+  let delay = 0
+
+  function update(mode, game, dt) {
+    const cue = game && game.artifactHold
+    if (cue && mode === 'play') {
+      if (hold.hidden) {
+        const item = artifacts[cue.id]
+        hold.querySelector('img').src = item.image
+        hold.querySelector('b').textContent = item.name
+        hold.hidden = false
+      }
+      hold.style.setProperty('--age', -cue.elapsed + 's')
+      delay = 0.3
+    } else if (!hold.hidden) hold.hidden = true
+
+    const blocked = cue || document.hidden || !['play','home','story','duelResult','chaseResult'].includes(mode) ||
+      mode === 'play' && game.info.mode==='chase' && (game.scene || game.run.m>=9120) ||
+      mode === 'play' && (game.battlePrompt || game.entering && game.director.silent(game))
+    if (blocked || delay > 0) {
+      if (!blocked) delay -= dt
+      toast.classList.add('suspended')
+      return
+    }
+    toast.classList.remove('suspended')
+    if (current) {
+      current.remaining -= dt
+      if (current.remaining <= 0) {
+        toast.hidden = true
+        current = null
+        delay = 0.25
+      }
+    } else if (queue.length) {
+      const duration = queue.length >= 3 ? 2.4 : 3.6
+      current = { remaining: duration }
+      showToast(toast, queue.shift(), duration)
+    }
+  }
+  return { enqueue: (award) => queue.push(award), update }
+}
+
+export function updateBadges(archive) {
+  const { unlocked } = archive.state
+  const count = Object.keys(unlocked).length
+  const unread = Object.values(unlocked).some((entry) => !entry.seen)
+  const found = Object.values(archive.artifacts).some((entry) => !entry.read)
+  $('awardCount').textContent = count + '/' + total
+  $('openArchive').setAttribute('aria-label', `战地档案，已解锁 ${count} 项成就${unread || found ? '，有新内容' : ''}`)
+  for (const id of ['openArchive', 'pauseArchive', 'awardTab', 'evidenceTab']) {
+    const node = $(id)
+    if (node) node.classList.toggle('unread', id === 'awardTab' ? unread : id === 'evidenceTab' ? found : unread || found)
+  }
+}
+
+export function openArchive(archive, panel, initialTab='awardTab',focus) {
+  const {picked,killed,found,main,hidden,total:progress}=bookProgress(archive.codex)
+  const acquired=prologueGear.filter(card=>archive.state.unlocked[card.award]).length
+  const carried=vehicleGear.filter(card=>archive.codex.weapons[card.id]?.picked>0).length
+  const weaponCounts=[picked,acquired,carried]
+  const list=[
+    ['beastTab','怪物图鉴',killed,beasts.length],
+    ['weaponTab','缴获武器',picked+acquired+carried,tools.length+prologueGear.length+vehicleGear.length],
+    ['evidenceTab','战地证物',found,18],
+    ['awardTab','战地成就',Object.keys(archive.state.unlocked).length,total]
+  ]
+  panel('archive','战地档案',`<nav class="archive-tabs" aria-label="档案分类">`+
+    list.map(([id,label,n,max])=>`<button id="${id}">${label} <small>${n}/${max}</small></button>`).join('')+
+    '</nav><section id="collection"></section>')
+  function tab(name,target) {
+    const preview=$('awardPreview')
+    if (preview) preview.remove()
+    for(const [id] of list) $(id).setAttribute('aria-pressed',id===name)
+    if(name==='awardTab') showAwards(archive)
+    else {
+      const summary=`<div class="archive-summary">
+        <b>主线图鉴　${main} / ${bookSize-hiddenSize}</b>
+        <progress value="${main}" max="${bookSize-hiddenSize}" aria-label="主线图鉴"></progress>
+        <span>隐藏档案　${hidden} / ${hiddenSize}</span>
+        <b${progress===bookSize?' class="full-book"':''}>${progress===bookSize?'全收集':'合计'}　${progress} / ${bookSize}</b></div>`
+      if(name==='evidenceTab') showEvidence(archive,summary)
+      else showGuide(archive,name,target,tab,summary,weaponCounts)
+    }
+    updateBadges(archive)
+  }
+  for (const [id] of list) $(id).onclick=()=>tab(id,id==='weaponTab' && chaseTargets.includes(focus)?'guardSmg':undefined)
+  tab(initialTab,focus)
+}
+
+let chaseSheet
+function paintGuideArt(root) {
+  for (const canvas of root.querySelectorAll('canvas[data-dao]')) {
+    const c=canvas.getContext('2d')
+    c.setTransform(9,0,0,9,150,99)
+    shipBlade(c,0,0,-0.11)
+  }
+  for (const canvas of root.querySelectorAll('canvas[data-smg]')) drawSurplus(canvas,'guardSmg')
+  for (const canvas of root.querySelectorAll('canvas[data-chase]')) {
+    chaseSheet ||= readArt('chase-falcon')
+    chaseSheet.then(image=>paintChasePortrait(canvas,image,canvas.dataset.chase))
+  }
+}
+
+export function portrait(item,dim=false) {
+  if (item.id==='guardSmg') return `<canvas class="guide-sprite${dim?' dim':''}" data-smg width="900" height="300" aria-hidden="true"></canvas>`
+  if (item.art && item.art[0]==='chase-falcon') {
+    const helicopter=item.id==='blackFalcon'
+    return `<canvas class="guide-sprite${dim?' dim':''}" data-chase="${helicopter?'falcon':'gun'}"
+      width="${helicopter?768:691}" height="${helicopter?240:247}" aria-hidden="true"></canvas>`
+  }
+  if (item.from) {
+    const css='guide-sprite blade-art'+(dim?' dim':'')
+    return item.id==='cleaver'
+      ? `<canvas class="${css}" data-dao width="480" height="180" aria-hidden="true"></canvas>`
+      : `<i class="${css} twin-art" aria-hidden="true"></i>`
+  }
+  if(!item.art || dim && item.code && item.code.startsWith('H')) return '<span class="sealed" aria-hidden="true">？</span>'
+  const [src,w,h,i]=item.art
+  const sheet = portraitFrames[src]
+  const box = sheet && sheet.poses[i]
+  const [x,y,frameW,frameH] = box || [i%w,Math.floor(i/w),1,1]
+  const fullW=box?sheet.w:w, fullH=box?sheet.h:h
+  const px=fullW>frameW?x*100/(fullW-frameW):50
+  const py=fullH>frameH?y*100/(fullH-frameH):50
+  const fit=w===1 && h===1?'contain':(100*fullW/frameW)+'% '+(100*fullH/frameH)+'%'
+  const human=src==='p2-line' || src==='chase-boarders'
+  const gun=src==='p2-signature'
+  const aspect=human || gun?`--frame-aspect:${frameW/frameH};`:''
+  return `<i class="guide-sprite${dim?' dim':''}${human?' infantry':''}${gun?' main-gun':''}" style="${aspect}background-image:url(art/${src}.webp);background-position:${px}% ${py}%;background-size:${fit}"></i>`
+}
+
+function keyboardGrid(grid,select) {
+  const cards=[...grid.children]
+  cards.forEach((card,i)=>{
+    card.onclick=()=>select(i,true)
+    card.onkeydown=(event)=>{
+      const columns=getComputedStyle(grid).gridTemplateColumns.split(' ').length
+      const targets={ArrowUp:i-columns,ArrowDown:i+columns,ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:cards.length-1}
+      if(!Object.hasOwn(targets,event.key))return
+      event.preventDefault()
+      const next=Math.max(0,Math.min(cards.length-1,targets[event.key]))
+      select(next,false)
+      cards[next].focus()
+    }
+  })
+}
+function markSelection(grid,index) {
+  for (const [i,card] of [...grid.children].entries()) {
+    card.setAttribute('aria-pressed',i===index)
+    card.tabIndex=i===index?0:-1
+  }
+}
+
+function showGuide(archive,tab,focus,navigate,summary,[gunCount,gearCount,vehicleCount]) {
+  const {monsters,weapons}=archive.codex
+  const isTool=tab==='weaponTab'
+  const unlocked=archive.state.unlocked
+  const gear=prologueGear.find(card=>card.id===focus)
+  const vehicleCard=vehicleGear.find(card=>card.id===focus)
+  const target=vehicleCard || gear || focus && (isTool ? notes : byKind).get(focus)
+  const filters=isTool?['元素武器','序幕缴获','车载缴获']:['全部','小怪','头目','精英','首领']
+  const counts=[gunCount+'/'+tools.length,gearCount+'/'+prologueGear.length,vehicleCount+'/'+vehicleGear.length]
+  const heading=filters.map((rank,i)=>{
+    const count=isTool?'　'+counts[i]:''
+    return `<button data-rank="${rank}">${rank}${count}</button>`
+  }).join('')+(isTool?'<span>仅元素武器计入全收集</span>':'')
+  $('collection').innerHTML=summary+`<div class="archive-filters guide-filters">${heading}</div>
+    <div class="archive-body guide-body"><div id="fieldGrid" role="group" aria-label="图鉴目录"></div>
+    <article id="fieldInfo" aria-live="polite"></article></div>`
+  const grid=$('fieldGrid'),info=$('fieldInfo')
+  function linkTo(tab,id,label) {
+    const link=document.createElement('button')
+    link.type='button'
+    link.textContent=label+' ↗'
+    link.onclick=()=>navigate(tab,id)
+    info.append(link)
+  }
+  function known(item) {
+    if (item.award) return Boolean(unlocked[item.award])
+    if(isTool) return weapons[item.id] && weapons[item.id].picked>0
+    return Boolean(monsters[item.id])
+  }
+  function complete(item) {
+    return isTool?known(item):known(item) && monsters[item.id].kills>0
+  }
+  function show(rank,selected) {
+    for(const button of document.querySelectorAll('[data-rank]')) button.setAttribute('aria-pressed',button.dataset.rank===rank)
+    const prologue=rank==='序幕缴获'
+    const vehicle=rank==='车载缴获'
+    const list=vehicle?vehicleGear:prologue?prologueGear:isTool?tools:beasts.filter(b=>rank==='全部'||b.rank===rank)
+    const items=[...list].sort((a,b)=>Number(complete(b))-Number(complete(a))||Number(known(b))-Number(known(a)))
+    grid.classList.toggle('tools',isTool)
+    grid.classList.toggle('prologue',prologue)
+    grid.classList.toggle('vehicle',vehicle)
+    grid.innerHTML=items.map(item=>`<button data-id="${item.id}"${item.id==='duel3' && complete(item)?' class="mentor"':''}>
+      ${portrait(item,!complete(item))}<b>${known(item)?item.name:'？？？'}</b>
+      <small>${isTool?known(item)?item.stage:'尚未缴获':item.code+' · '+(complete(item)?item.code.startsWith('H')?'已胜出':item.id==='blackFalcon'?'已击落':'已击杀':known(item)?'已遭遇':item.rank)}</small>
+      </button>`).join('')
+    paintGuideArt(grid)
+    function choose(index) {
+      markSelection(grid,index)
+      const item=items[index]
+      const record=isTool?weapons[item.id]:monsters[item.id]
+      info.classList.toggle('mentor',item.id==='duel3' && complete(item))
+      info.innerHTML=`<div class="guide-picture">${portrait(item,!complete(item))}</div>
+        <small>${isTool?rank:item.code+'　'+item.rank}</small><h3>${known(item)?item.name:'？？？'}</h3>`
+      paintGuideArt(info)
+      info.scrollTop=0
+      if(!complete(item)) {
+        let hint='尚未遭遇'
+        if (vehicle) hint='15 '+item.stage+' · '+item.unlock
+        else if (prologue) hint=item.stage+(item.from?' · R6 夺刃后解锁。':' · R10 破箱缴枪后解锁。')
+        else if (isTool) hint='尚未缴获'
+        else if (record) hint=item.id==='blackFalcon'?'已遭遇。击落后补全档案。':'已遭遇。击杀后补全档案。'
+        info.insertAdjacentHTML('beforeend','<p>'+hint+'</p>')
+        return
+      }
+      if (vehicle) {
+        info.insertAdjacentHTML('beforeend',`<b>${item.source}</b><p>${item.tip}</p>
+          <ul class="guide-notes"><li class="solved">供弹　${item.ammo}</li>
+          <li class="solved">火力　${item.fire}</li>
+          <li class="solved">前射 J　向上 W + J　左上 A + W + J</li></ul>`)
+        if (item.id==='guardSmg') {
+          const picture=info.querySelector('.guide-picture')
+          const toggle=document.createElement('button')
+          toggle.type='button'
+          toggle.textContent='查看近卫红标款'
+          let red=false
+          toggle.onclick=()=>{
+            red=!red
+            drawSurplus(picture.querySelector('canvas'),red?'guardSmgRed':'guardSmg')
+            toggle.textContent=red?'查看随车黄标款':'查看近卫红标款'
+          }
+          picture.append(toggle)
+        }
+        for (const id of chaseTargets) if (monsters[id]) {
+          linkTo('beastTab',id,id==='blackFalcon'?'黑隼':byKind.get(id).name)
+        }
+      } else if(prologue && !item.from) {
+        info.insertAdjacentHTML('beforeend',`<b>${item.hero} · ${item.stage} · R10</b>
+          <p>${item.tip}</p>
+          <ul class="guide-notes"><li class="solved">来源　${item.source}</li>
+          <li class="solved">主枪　无限弹药 · J 八向射击</li>
+          <li class="solved">强化　S 散射 · R 速射</li></ul>`)
+      } else if(prologue) {
+        const source=byKind.get(item.from)
+        info.insertAdjacentHTML('beforeend',`<b>${item.hero} · ${item.stage} · R6</b>
+          <p>${item.tip}</p>
+          <ul class="guide-notes"><li class="solved">横斩距离　${item.reach} px</li>
+          <li class="solved">J 三连　${item.chain}　·　I　${item.finisher}</li></ul>
+          <button type="button">来源　${source.name} ↗</button>`)
+        info.querySelector('button').onclick=()=>navigate('beastTab',item.from)
+      } else if(isTool) {
+        const slots=['puzzle','elite','egg'].map((key,i)=>item[key]?
+          `<li class="${record[key]?'solved':''}">${['考题','精英','首领'][i]}　${record[key]?item[key]:'未验证'}</li>`:'').join('')+
+          Object.entries(item.uses).filter(([key])=>record[key]).map(([,note])=>`<li class="solved">${note}</li>`).join('')
+        info.insertAdjacentHTML('beforeend',`<b>弹量 ${item.maxAmmo}　·　缴获 ${record.picked}　·　破防 ${record.breaks}</b>
+          <p>${item.tip}</p><ul class="guide-notes">${slots}</ul>`)
+        for(const b of beasts.filter(b=>b.tool===item.id && monsters[b.id])) linkTo('beastTab',b.id,b.name)
+      } else if (item.code.startsWith('H')) {
+        const award=artifacts[challenges.find(c=>c.id===item.id).artifact]
+        info.insertAdjacentHTML('beforeend',`<b>${item.id==='duel3'?'友军切磋':'战地回溯'}　${item.hp} HP　·　获胜 ${record.kills} 次</b>
+          <p>${item.tip}</p><p>战后获赠　${award.name}</p>`)
+      } else {
+        info.insertAdjacentHTML('beforeend',`<b>耐久 ${item.hp}　·　累计${item.id==='blackFalcon'?'击落':'击杀'} ${record.kills}</b><p>${item.tip}</p>`)
+        if (chaseTargets.includes(item.id)) {
+          for (const card of vehicleGear) {
+            if (weapons[card.id]?.picked) linkTo('weaponTab',card.id,card.name)
+          }
+          if (vehicleCount<vehicleGear.length) {
+            const missing=vehicleGear.find(card=>!weapons[card.id]?.picked)
+            linkTo('weaponTab',missing.id,'车载缴获')
+          }
+        }
+        const prize=prologueGear.find(b=>b.from===item.id)
+        if (prize) linkTo('weaponTab',prize.id,unlocked[prize.award]?prize.name:'序幕缴获')
+        if(item.tool) {
+          const gun=notes.get(item.tool)
+          const note=weapons[item.tool]
+          if(item.egg) {
+            const key=item.id==='drill'?'egg_shipwreck_dunes':'egg'
+            info.insertAdjacentHTML('beforeend',`<p>隐藏破招　${note && note[key]?item.egg:'？？？'}</p>`)
+          }
+          linkTo('weaponTab',item.tool,note && note.picked?gun.name:'缴获武器')
+        }
+      }
+    }
+    keyboardGrid(grid,choose)
+    const selectedIndex=Math.max(0,items.indexOf(selected))
+    choose(selectedIndex)
+    grid.scrollTop=0
+    if (selected) grid.children[selectedIndex].focus()
+  }
+  for(const button of document.querySelectorAll('[data-rank]'))button.onclick=()=>show(button.dataset.rank)
+  const start=vehicleCard || !target && vehicleCount && !gunCount ? '车载缴获' :
+    gear || !target && gearCount && !gunCount ? '序幕缴获' : '元素武器'
+  show(isTool?start:target?target.rank:'全部',target)
+}
+
+function showAwards(archive) {
+  const { unlocked } = archive.state
+  const count = Object.keys(unlocked).length
+  const chips = Object.keys(tiers).map((tier) => {
+    const items = ACHIEVEMENTS.filter((item) => item.tier === tier)
+    const label = tier === '双灯传说' ? '传说' : tier
+    return `<span data-tier="${tier}">${label} ${items.filter((item) => unlocked[item.id]).length}/${items.length}</span>`
+  }).join('')
+  $('collection').innerHTML = `
+    <div class="archive-summary">
+      <progress value="${count}" max="${total}" aria-label="成就总完成度"></progress>
+      <b>${Math.round(100 * count / total)}%</b>${chips}
+    </div>
+    <div class="archive-filters">
+      <select aria-label="成就分类" id="category"><option value="">全部分类</option>
+        ${categories.map((category) => `<option>${category}</option>`).join('')}</select>
+      <select aria-label="解锁状态" id="availability">
+        <option value="all">全部状态</option><option value="active">本期开放</option>
+        <option value="unlocked">已解锁</option><option value="locked">未解锁</option></select>
+      <select aria-label="排列方式" id="order">
+        <option value="earned">已解锁置顶</option><option value="number">按编号</option><option value="latest">最新解锁</option></select>
+      <span>本期开放 ${activeAwards.size} 项</span>
+    </div>
+    <div class="archive-body">
+      <div id="awardGrid" role="group" aria-label="成就列表，方向键浏览，回车查看"></div>
+      <article id="awardInfo" aria-live="polite"></article>
+    </div>`
+  const grid = $('awardGrid')
+  const info = $('awardInfo')
+  function select(item, read) {
+    const entry = unlocked[item.id]
+    for (const card of grid.children) {
+      const selected = card.dataset.code === item.code
+      card.setAttribute('aria-pressed', selected)
+      card.tabIndex = selected ? 0 : -1
+    }
+    function markRead() {
+      if (entry.seen) return
+      archive.read(item.id)
+      grid.querySelector('[data-code="' + item.code + '"]').classList.remove('unread')
+    }
+    if (read && entry) markRead()
+    info.dataset.tier = item.tier
+    info.innerHTML = `${badge(item, !entry)}
+      <div class="award-tag">${item.code} · ${tiers[item.tier]} · ${item.category}</div>
+      <h3>${entry ? item.name : '？？？'}</h3>`
+    if (!entry) {
+      info.insertAdjacentHTML('beforeend', `<p>${item.active ? '尚未解锁' : '后续开放'}</p>`)
+      return
+    }
+    const place = entry.stage === 'menu' ? '主菜单' : stagesById.get(entry.stage).name
+    info.insertAdjacentHTML('beforeend', `<p>${item.desc}</p>
+      <div class="award-note">${remarks[item.id]}</div>
+      <div class="award-time">${fullDate(entry.at)} · ${place}</div>
+      <button id="replayMedal">▷ 重播解锁特效</button>`)
+    $('replayMedal').onclick = () => {
+      markRead()
+      const previous = $('awardPreview')
+      if (previous) previous.remove()
+      const preview = document.createElement('div')
+      preview.id = 'awardPreview'
+      preview.className = 'medal-toast'
+      $('overlay').append(preview)
+      showToast(preview, item, 3.6)
+      setTimeout(() => preview.remove(), 3600)
+    }
+  }
+  function refresh() {
+    const category = $('category').value
+    const filter = $('availability').value
+    const order = $('order').value
+    const items = ACHIEVEMENTS.filter((item) => (!category || category === item.category) &&
+      (filter === 'all' || (filter === 'active' ? item.active : Boolean(unlocked[item.id]) === (filter === 'unlocked'))))
+    if (order === 'latest') items.sort((a, b) => dateOf(unlocked, b) - dateOf(unlocked, a))
+    if (order === 'earned') items.sort((a, b) => Number(Boolean(unlocked[b.id])) - Number(Boolean(unlocked[a.id])) ||
+      Number(b.active) - Number(a.active))
+    grid.innerHTML = items.map((item) => {
+      const entry = unlocked[item.id]
+      return `<button data-tier="${item.tier}" data-code="${item.code}" class="award-card${entry && !entry.seen ? ' unread' : ''}">
+        ${badge(item, !entry)}<span><small>${item.code} · ${tiers[item.tier]}${entry ? '　<time>' + timeLabel(entry.at) + '</time>' : ''}</small>
+        <b>${entry ? item.name : '？？？'}</b></span></button>`
+    }).join('')
+    grid.scrollTop = 0
+    if (!items.length) {
+      info.replaceChildren()
+      grid.innerHTML = '<p>当前筛选下没有成就</p>'
+      return
+    }
+    for (const [i, card] of [...grid.children].entries()) {
+      card.onclick = () => select(items[i], true)
+      card.onkeydown = (event) => {
+        const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length
+        const targets = { ArrowUp: i - columns, ArrowDown: i + columns, ArrowLeft: i - 1,
+          ArrowRight: i + 1, Home: 0, End: items.length - 1 }
+        if (!Object.hasOwn(targets, event.key)) return
+        event.preventDefault()
+        const next = Math.max(0, Math.min(items.length - 1, targets[event.key]))
+        select(items[next], false)
+        grid.children[next].focus()
+      }
+    }
+    select(items[0], false)
+  }
+  for (const id of ['category', 'availability', 'order']) $(id).onchange = refresh
+  refresh()
+}
+
+function showEvidence(archive,summary) {
+  const themes=['过去','当下','人物']
+  const colors=['#e8b35a','#ff7969','#7af2cc']
+  $('collection').innerHTML=summary+`<div class="evidence">
+    <div id="evidenceGrid" role="group" aria-label="战地证物目录"></div>
+    <article id="fileText" aria-live="polite"><h3>战地证物</h3>
+      <p>选择左侧的证物，阅读正文与批注。</p></article></div>`
+  const grid=$('evidenceGrid')
+  const items=Array.from({length:18},(_,i)=>'C'+String(i+1).padStart(2,'0'))
+  grid.innerHTML=items.map((id,i)=>{
+    const record=archive.artifacts[id]
+    const group=Math.floor(i/6)
+    return `<button data-id="${id}" style="--ink:${colors[group]}" class="${record&&!record.read?'unread':''}">
+      ${record?`<img src="${artifacts[id].image}" alt="">`:'<span class="sealed">？</span>'}
+      <small>${id} · ${themes[group]}</small></button>`
+  }).join('')
+  function show(i,read) {
+    const id=items[i],item=artifacts[id],record=archive.artifacts[id]
+    const article=$('fileText')
+    markSelection(grid,i)
+    article.scrollTop=0
+    if(!record || !read && !record.read) {
+      article.innerHTML=`<h3>${id}　·　${themes[Math.floor(i/6)]}</h3><p>${record?'按回车或点击证物阅读。':'尚未发现'}</p>`
+      return
+    }
+    grid.children[i].classList.remove('unread')
+    archive.read(id)
+    article.innerHTML=`<button id="artifactCard" aria-label="放大证物"><img src="${item.image}" alt="${item.name}"></button>
+      <small>${item.origin}</small><h3>${item.name}</h3>
+      <b>${item.date}</b><p>${item.text}</p><blockquote>${item.note}</blockquote>
+      <button id="zoomArtifact" aria-expanded="false">查看原图</button>`
+    $('artifactCard').onclick=$('zoomArtifact').onclick=()=>{
+      const enlarged=$('artifactCard').classList.toggle('enlarged')
+      $('zoomArtifact').textContent=enlarged?'收起原图':'查看原图'
+      $('zoomArtifact').setAttribute('aria-expanded',enlarged)
+      $('artifactCard').setAttribute('aria-label',enlarged?'收起原图':'放大证物')
+      if (enlarged) $('artifactCard').focus({preventScroll:true})
+    }
+  }
+  keyboardGrid(grid,show)
+  const first=items.findIndex(id=>archive.artifacts[id])
+  if(first>=0) show(first,false)
+  else markSelection(grid,0)
+}

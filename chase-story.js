@@ -1,0 +1,78 @@
+// Durations are in seconds. Each beat names a camera setup and an action
+// within that setup. Dialogue can advance without advancing the road clock.
+export const intro = [
+  [2.5,'crown','escape','lu','甲里没人！','hammerHit'],
+  [2.5,'crown','pursue','lin','右边，逃生舱！','metalDoor'],
+  [2.7,'launch','pods','lin','落点是南堤。','hatch'],
+  [3.3,'launch','fall','lin','师父，听得见吗？','rush'],
+  [2.7,'tower','light','qin','总闸锁住了。','synchronize'],
+  [3.3,'tower','boat','qin','南堤根儿上见。','wave'],
+  [2.6,'wharf','land','lu','师父，您艇能上岸吗？','stomp'],
+  [3.4,'wharf','flee','qin','你抬？','engineStart'],
+  [2.3,'board','climb','lin','这辆能。','metalDoor'],
+  [1.9,'board','vest','lu','近卫的冲锋枪？借了！','latch'],
+  [1.8,'board','ignition','lin','抓稳！','engineStart'],
+  [3,'title','go','','','rush']
+]
+export const approach = [
+  [2.55,'gorge','lowGate','lin','前面隧道限高，陆骁，准备跳车！','horn'],
+  [1.65,'gorge','fold','qin','枪架收了！抓住藤！','metalDoor'],
+  [1.28,'gorge','launchLu','lu','出口接我！','jump'],
+  [1.91,'gorge','ascend','','','vineCatch'],
+  [1.98,'gorge','ridgeRun','','','rush'],
+  [1.06,'gorge','firstVine','','','gorgeWind']
+]
+export const intercept = [
+  [1.35,'gorge','lastLedge','',''],
+  [1.62,'gorge','emerge','lin','陆骁！这边！','horn'],
+  [1.29,'gorge','returnJump','','','gorgeWind'],
+  [1.75,'gorge','backOnDeck','lu','赶上末班车了。','stomp'],
+  [1.85,'stop','pace','qin','陆骁，只打轮胎。','diesel'],
+  [1.7,'stop','sight','lu','林汐，给我半秒。','latch'],
+  [1.55,'stop','steady','lin','给你一整秒。'],
+  [.46,'stop','round','','','chaseShot'],
+  [1.05,'stop','puncture','','','tireBurst'],
+  [2.15,'stop','swerve','','','tireSkid'],
+  [1.9,'stop','halt','','','stomp']
+]
+export const meeting = [
+  [2.6,'handoff','lower','qin','陆骁，帮小汐疏散车里的人。','cable'],
+  [2.6,'handoff','depart','qin','这几步，我自己走。'],
+  [2.6,'pier','arrive','helan','七年了，你还是提着这盏破灯。'],
+  [2.2,'pier','lamp','qin','你摔的。还亮着呢。','latch'],
+  [2.6,'pier','ask','helan','那晚，我在电台里叫了你三遍。'],
+  [2.1,'pier','askAgain','helan','你听见了几遍？'],
+  [1.1,'pier','pause','','','wave'],
+  [1.8,'pier','three','qin','三遍。'],
+  [2.3,'pier','why','helan','……那你还不准我去？'],
+  [2.4,'pier','channel','qin','我要护卫艇守住主航道。'],
+  [2.4,'pier','ships','qin','那边也全是人，赫岚。'],
+  [2.4,'pier','rescue','helan','我把沈礁拽上来了。'],
+  [2.5,'pier','lost','helan','再掉头去找凌霜的丈夫……'],
+  [2.2,'pier','late','helan','就晚了那么一点。'],
+  [3.4,'pier','order','helan','要是所有船都听一道命令，谁会闯进礁沟？'],
+  [2.3,'pier','dissent','qin','要是你那晚也听了我的……'],
+  [1.9,'pier','who','qin','谁去捞沈礁？'],
+  [2,'pier','silence','','','wave'],
+  [2.2,'pier','another','helan','所以，该换个下令的人。'],
+  [2.7,'pier','wrong','qin','换成你。你要是也错了呢？'],
+  [3.1,'pier','armor','helan','那就得有人，像今天这样，拦得住我。'],
+  [2.1,'pier','judge','helan','老上司，听我一句劝。','metalDoor'],
+  [2.3,'pier','kill','helan','趁现在，杀了我。'],
+  [2.1,'pier','refuse','qin','我没权杀你。'],
+  [2.8,'pier','forgive','qin','也没权替那些人说，算了。'],
+  [2.7,'pier','return','helan','秦望，不杀我，我还会回来。'],
+  [3.2,'pier','vow','helan','到那时，我还是要这片海只听我一个人的。'],
+  [2.1,'pier','heard','qin','我听清了。'],
+  [2.1,'pier','distress','helan','右舷，礁沟里有人！','ping'],
+  [2.6,'pier','wrists','helan','你大可以扣下我，自己去。'],
+  [2.6,'pier','gate','qin','我知道。今天我放你走。','hatch'],
+  [2.4,'pier','castOff','qin','航海日志上，我签全名。','cable'],
+  [2.2,'pier','aboard','helan','报告引航长。'],
+  [2.2,'pier','permission','helan','请求离队救人。'],
+  [2,'pier','wait','','','wave'],
+  [2.1,'pier','yes','qin','准。'],
+  [3.3,'reef','sail','','','wave'],
+  [3.2,'reef','save','','','wave'],
+  [3.6,'log','sign','','','cable']
+]

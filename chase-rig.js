@@ -1,0 +1,542 @@
+import { glow, line, ramp, rect, surface } from './render.js'
+import { zoneCenter, bounded, deckHeight, barrelLength, carrierWidth } from './chase.js'
+
+// Pixel bounds, separate from the physical pivots. A sprite is placed by
+// horizontal centre and sole/bottom edge, so a changed pose keeps its footing.
+const sheets = {
+  'chase-lianas': {branch:[0,0,1902,322],ridge:[0,379,1902,447]},
+  'chase-grapple': {
+    dash0:[33,55,401,363],reachUp:[506,13,351,407],hanging:[981,10,247,426],
+    ascend0:[1387,7,262,434],ascend1:[65,449,282,430],vault:[492,456,298,419],
+    crouch:[940,487,329,297],dash1:[1393,458,318,409]
+  },
+  'chase-pendulum': {
+    swing0:[31,12,392,418],swing1:[504,12,299,378],swing2:[948,16,340,409],swing3:[1345,19,415,325],
+    swing4:[23,454,400,394],swing5:[475,458,372,415],swing6:[949,454,298,415],swing7:[1348,454,410,413]
+  },
+  'chase-soar': {
+    soar0:[20,44,397,342],soar1:[533,51,230,356],soar2:[916,112,372,223],soar3:[1346,20,399,403],
+    soar4:[12,556,426,173],soar5:[463,533,395,263],soar6:[889,488,441,295],soar7:[1367,497,377,348]
+  },
+  'chase-responder': {truck:[14,35,2087,693]},
+  'chase-carriers': {
+    transport0:[61,74,1155,347],transport1:[61,460,1155,347],transport2:[61,847,1155,348]
+  },
+  'chase-wreckers': {
+    disabled0:[50,69,1170,350],disabled1:[55,456,1165,353],disabled2:[48,846,1172,353]
+  },
+  'chase-boarders': {
+    duck:[78,146,315,275],stepOut:[483,43,350,361],ready:[952,17,335,400],aim:[1399,15,270,402],
+    brace:[59,555,323,313],upShot:[505,468,320,402],stagger:[926,482,364,386],down:[1349,560,398,312]
+  },
+  'chase-dockstep': {
+    walk0:[75,13,307,413],walk1:[533,12,235,415],walk2:[964,12,312,414],walk3:[1421,12,227,415],
+    climb0:[80,448,292,429],climb1:[499,453,310,423],atRest:[998,446,204,431],bend:[1365,543,347,334]
+  },
+  'chase-footwork': {
+    stride0:[70,16,315,404],stride1:[535,14,253,407],stride2:[1414,15,280,404],
+    stride3:[60,459,333,405],stride4:[533,459,234,405],stride5:[978,458,231,406],stride6:[1392,459,304,403]
+  },
+  'chase-wright': {
+    runQin0:[32,32,404,403],runQin1:[513,31,280,405],runQin2:[920,34,394,406],runQin3:[1406,29,261,408],
+    joysticks:[34,518,366,334],spanner:[458,520,415,332],takeCover:[912,510,376,338],valve:[1363,521,359,331]
+  },
+  'chase-skid': {flat:[38,13,1467,292],swerve:[97,330,1353,318],halt:[152,651,1113,368]},
+  'chase-sniper': {
+    sight0:[86,15,425,589],sight1:[668,95,491,508],sight2:[57,714,504,489],sight3:[660,694,544,510]
+  },
+  'chase-ramp': { ramp:[17,110,2153,545] },
+  'chase-gunner': {
+    handles:[332,7,355,419], flinch:[1066,5,361,422], suit:[315,434,379,446], belt:[1040,486,366,394]
+  },
+  'chase-cast': {
+    unarmored:[114,9,283,430], regret:[529,15,312,424], away:[950,4,290,435], pauldron:[1465,340,184,96],
+    logbook:[105,447,229,431],lowerLamp:[476,512,333,363],lowerGun:[921,462,393,415],standLu:[1394,448,310,428]
+  },
+  'chase-bridge': {span:[39,62,1684,213],lock:[13,327,1748,513]},
+  'chase-sprint': {
+    lu0:[35,45,373,295],lu1:[444,43,247,307],lu2:[769,50,337,297],lu3:[1184,43,220,309],
+    lin0:[33,385,375,315],lin1:[449,371,225,337],lin2:[761,386,358,313],lin3:[1164,387,233,321],
+    coat0:[17,738,430,323],coat1:[418,729,287,348],coat2:[744,736,387,331],coat3:[1137,728,272,351]
+  },
+  'chase-convoy': {
+    limo:[14,618,1510,342]
+  },
+  'chase-falcon': {
+    falcon:[48,10,1717,540], tire:[48,568,321,314], gun:[428,619,691,247], drone:[1164,577,573,252]
+  },
+  'chase-crew': {
+    vest:[58,23,287,414], grip:[467,36,388,399], high:[934,10,329,425], smg:[1356,44,390,391],
+    wrench:[16,468,427,405], kneel:[443,525,395,348], driver:[916,463,355,411], steer:[1361,487,374,388]
+  },
+  'chase-deck': {
+    step0:[72,15,292,385],step1:[544,12,235,387],step2:[907,19,380,378],load:[1406,77,327,315],
+    leap:[99,446,249,318],left:[507,479,286,392],up:[947,409,328,461],back:[1385,438,308,438]
+  },
+  'chase-gear': {
+    fuel:[72,41,303,372], engine:[454,50,420,358],plate:[903,60,395,341],ammo:[1348,37,410,390],
+    barrier:[4,515,438,314],rocks:[448,514,412,297],wreck:[871,563,472,236]
+  },
+  'chase-rail': {locomotive:[7,2,1763,389],wagon:[38,515,881,363],sling:[1034,394,623,486]},
+  'chase-rescue': {
+    boat:[13,235,491,193],redPod:[540,30,448,422],pod:[1046,30,486,421],
+    lamp:[138,528,231,459],bollard:[521,624,488,359],winch:[1055,517,420,473]
+  },
+  'chase-qin': {
+    lantern:[91,25,315,470],qin:[647,17,220,478],palm:[1134,17,292,477],
+    lever:[94,532,350,472],rope:[566,612,348,390],journal:[1092,572,355,432]
+  },
+  'chase-helan': {
+    flee:[55,88,460,398],helan:[619,11,322,481],point:[1051,16,465,477],
+    judge:[51,517,447,491],cuffs:[637,517,297,490],reach:[1021,578,441,430]
+  },
+  'p4-act': {
+    lu:[66,33,241,304],runLu:[397,36,272,301],landLu:[782,107,243,232],lin:[60,380,269,317],
+    runLin:[390,387,294,313],landLin:[777,447,255,255],stillLin:[1171,373,202,329],arm:[54,733,267,336]
+  },
+  'p4-pilot': {dashQin:[1126,49,277,300],signal:[751,35,319,315]},
+  'p2-rescue': {worker:[45,9,345,415],sailor:[552,454,229,418]},
+  'p2-works': {tug:[1081,752,360,287],box:[407,766,271,289]},
+  'combat-sprites': {guard:[891,261,123,102],shield:[696,258,102,105]}
+}
+const backdrops={gorge:'chase-gorge',gallery:'chase-tunnel',tunnel:'chase-shed',breaker:'chase-breaker',sea:'chase-sea',port:'chase-harbor',fleet:'chase-fleet',pier:'chase-pier',
+  crown:'p3-darksun',sky:'p3-cloudsea',tower:'p3-fresnel',hangar:'p3-keel',quay:'p2-pier',
+  shell:'boss-admiral-overload'}
+
+export async function loadChaseArt() {
+  const art={}
+  await Promise.all([...Object.keys(sheets),...Object.values(backdrops)].map(async name=>{
+    const image=new Image()
+    image.src='art/'+name+'.webp'
+    await image.decode()
+    art[name]=image
+    if (Object.hasOwn(sheets,name)) {
+      for (const [key,region] of Object.entries(sheets[name])) art[key]={image,region}
+    }
+  }))
+  for (const [key,path] of Object.entries(backdrops)) art[key]=art[path]
+  // Cache fine asphalt grain, joints and paint once, not per step.
+  art.pavement=surface(512,148,3,paintPavement)
+  return art
+}
+
+export function sprite(c,art,key,x,bottom,h,face=1,width=0) {
+  const {image,region}=art[key]
+  const w=width || h*region[2]/region[3]
+  if (face<0) {
+    c.save()
+    c.translate(x,bottom)
+    c.scale(-1,1)
+    c.drawImage(image,...region,-w/2,-h,w,h)
+    c.restore()
+  } else c.drawImage(image,...region,x-w/2,bottom-h,w,h)
+}
+export function polygon(c,fill,...p) {
+  c.fillStyle=fill
+  c.beginPath()
+  c.moveTo(p[0],p[1])
+  for (let i=2;i<p.length;i+=2) c.lineTo(p[i],p[i+1])
+  c.closePath()
+  c.fill()
+}
+export function oval(c,color,x,y,w,h) {
+  c.beginPath()
+  c.ellipse(x,y,w,h,0,0,Math.PI*2)
+  c.fillStyle=color
+  c.fill()
+}
+export function label(c,value,x,y,size,color='#fff',align='left',weight=750) {
+  c.font=weight+' '+size+'px "Microsoft YaHei", "PingFang SC", sans-serif'
+  c.textAlign=align
+  c.textBaseline='middle'
+  c.fillStyle=color
+  c.fillText(value,x,y)
+}
+export function shade(c,x,y,r) {
+  oval(c,'#02081957',x,y,r,4.4)
+  oval(c,'#04091899',x,y,r*.88,2.7)
+}
+
+function paintPavement(c) {
+  rect(c,ramp(c,0,0,0,148,'#101b30','#496783','#253d5b','#1d3047','#101d36'),0,0,512,148)
+  rect(c,'#0e182a',0,0,512,12)
+  for (let row=0;row<3;row++) {
+    const y=30+row*37
+    for (const dy of [-10,1]) {
+      rect(c,'#09162945',0,y+dy,512,4)
+      rect(c,'#a4c0c726',0,y+dy+4,512,.7)
+    }
+    for (let x=0;x<512;x+=128) {
+      line(c,'#0c17299c',.8,x,y-18,x-2,y+9)
+      rect(c,'#9ea7a829',x+1,y-17,.7,26)
+      for (let i=0;i<2;i++) {
+        if (row<2) rect(c,'#ffffc0cb',x+6+i*62,y+10,i?20:47,1.5)
+        for (let k=0;k<=row;k++) rect(c,'#adcce5af',x+44+i*64+k*4,y+10,2.5,1.3)
+      }
+    }
+  }
+  let state=245
+  const rand=()=>((state=state*16807%2147483647)/2147483647)
+  for (let i=0;i<4300;i++) {
+    const x=rand()*512,y=rand()*114+9
+    rect(c,i%5?'#050e1f37':'#f7dfb538',x,y,rand()*3+.4,.35)
+    if (i%20===0) rect(c,'#b9e2fb20',x,y,rand()*24+.5,.6)
+  }
+  for (const y of [7,121]) {
+    rect(c,'#222637',0,y-2,512,8)
+    rect(c,'#ddad65',0,y,512,1.4)
+    rect(c,'#e5def1',0,y+2,512,.7)
+  }
+  rect(c,'#111f32',0,126,512,22)
+  for (let x=0;x<512;x+=32) {
+    rect(c,'#3c4d60',x,127,30,3.5)
+    rect(c,'#0a1326',x+1,131,28,12)
+    polygon(c,'#ffb655',x+7,127,x+11,127,x+9,131,x+5,131)
+    rect(c,'#8b9cab',x+23,128,3,1)
+  }
+}
+
+function wheel(c,a,x,y,r,turn) {
+  c.save()
+  c.translate(x,y)
+  c.rotate(turn)
+  sprite(c,a,'tire',0,r,2*r,1,2*r)
+  if (turn) {
+    for (let j=0;j<3;j++) {
+      c.beginPath()
+      c.arc(0,0,r*.8,j*2.1,j*2.1+1.24)
+      c.strokeStyle='#8ba4bc45'
+      c.lineWidth=r*.13
+      c.stroke()
+    }
+  }
+  c.restore()
+}
+
+export function enemyCar(c,a,x,y,w,spin,leader=true) {
+  c.save()
+  c.translate(x,y)
+  c.scale(w/150,w/150)
+  sprite(c,a,'limo',0,0,34)
+  for (const dx of [-46,37]) wheel(c,a,dx,-10,10.1,spin)
+  if (leader) {
+    c.save()
+    c.beginPath()
+    c.rect(-7,-29,17,7)
+    c.clip()
+    sprite(c,a,'helan',3,-8,21)
+    c.restore()
+    glow(c,'#ff462f',-74,-16,9,6,.8)
+    rect(c,'#ffc361',-74,-18,2,3)
+  }
+  c.restore()
+}
+
+export function transport(c,a,lane,x,y,w,spin,skid=0) {
+  c.save()
+  c.translate(x,y)
+  c.scale(w/carrierWidth,w/carrierWidth)
+  if (skid) {
+    c.rotate(-.028*Math.sin(skid*.23))
+    sprite(c,a,'disabled'+lane,0,0,34,1,carrierWidth)
+    wheel(c,a,32,-7.6,7.7,spin)
+  } else {
+    sprite(c,a,'transport'+lane,0,0,34.5,1,carrierWidth)
+    for (const dx of [-32.2,-15.2,31.6]) wheel(c,a,dx,-7.6,7.6,spin)
+    glow(c,'#ff4927',-54,-15,5,4,.78)
+  }
+  c.restore()
+}
+
+export function rotorcraft(c,a,x,y,t,hp,zoom,bank,flash) {
+  c.save()
+  c.translate(x,y)
+  c.rotate(bank)
+  c.scale(zoom,zoom)
+  const angle=t*37
+  const rx=61*Math.cos(angle)
+  const rz=3*Math.sin(angle)
+  line(c,'#060c1dc9',1.3,-3-rx,-16-rz,-3+rx,-16+rz)
+  line(c,'#f4debdc9',.6,-3-rx,-16.5-rz,-3+rx,-16.5+rz)
+  line(c,'#182336',1.2,-3-rz*20,-16+rx/25,-3+rz*20,-16-rx/25)
+  oval(c,'#a3b0b522',-3,-16,62,3)
+  sprite(c,a,'falcon',0,14,30,1,95)
+  for (const k of [0,1.571]) {
+    const dx=Math.cos(angle*1.5+k)*8,dy=Math.sin(angle*1.5+k)*8
+    line(c,'#131928',1.2,42-dx,-9-dy,42+dx,-9+dy)
+  }
+  glow(c,'#ff391e',38,-13,6,4,.65+.34*Math.sin(t*15))
+  if (hp<=22.5) {
+    polygon(c,'#130e1e',7,-9,15,-6,12,0,5,-4)
+    glow(c,'#ff5f1d',11,-6,8,6,.65)
+    for (let i=0;i<10;i++) {
+      const p=(i/10+t*1.8)%1
+      oval(c,'rgba(44,35,51,'+(.74*(1-p))+')',12+p*49,-6-16*p+2*Math.sin(i*3+t*5),2+6*p,2+4*p)
+    }
+  }
+  if (flash) glow(c,'#ffe18d',-9,0,33,17,.83)
+  c.restore()
+}
+
+// The helicopter sheet only contains the fuselage. Use the same rotors as
+// the chase, frozen at an angle that keeps the tail and cockpit visible.
+export function paintChasePortrait(canvas, image, frame) {
+  const c=canvas.getContext('2d')
+  const region=sheets['chase-falcon'][frame]
+  if (frame==='falcon') {
+    const scale=canvas.width/128
+    rotorcraft(c,{falcon:{image,region}},canvas.width/2+scale*3,canvas.height*.54,.015,45,scale,0,0)
+  } else c.drawImage(image,...region,0,0,canvas.width,canvas.height)
+}
+
+function cockpit(c,a,r,braced) {
+  // The front window follows the bevel on the cab. Leave the armoured
+  // pillars outside the cutaway and the driver's hands above its sill.
+  polygon(c,'#101927',54,-51,56,-53,73,-53,82,-37,56,-37,54,-39)
+  c.save()
+  c.beginPath()
+  c.moveTo(56,-51)
+  c.lineTo(72,-51)
+  c.lineTo(79,-38)
+  c.lineTo(56,-38)
+  c.clip()
+  rect(c,ramp(c,0,-51,0,-38,'#091023','#22566a'),55,-52,27,16)
+  const turn=braced || r.turn || r.frame-r.lastMistake<38 && r.slip==='lin'
+  sprite(c,a,turn?'steer':'driver',66,turn?-27:-26,25)
+  glow(c,'#2effee',73,-39,10,4,.47)
+  line(c,'#e1faf731',1.15,70,-52,65,-38)
+  c.restore()
+  line(c,'#a3acb0',.95,55,-39,55,-50,57,-52,72,-52,80,-38,56,-38)
+  line(c,'#fff8d4',.55,57,-51,72,-51,79,-39)
+  line(c,'#5bc3cc',.76,57,-38,78,-38)
+}
+
+function plating(c,r) {
+  for (let i=0;i<3;i++) {
+    const [x,y]=zoneCenter(i)
+    const patched=r.patches & (1<<i)
+    const n=r.hits[i]
+    const w=[22,14,13][i]
+    if (!patched && !n && r.armor>0) continue
+    c.save()
+    c.translate(x,y)
+    if (!r.armor || r.armor<=25 && n>=24) {
+      rect(c,'#101726',-w/2,-5,w,11)
+      for (let k=-w/2;k<w/2-3;k+=5) {
+        line(c,'#6c7781',1.8,k,-5,k+3,6)
+        line(c,'#cda680',.6,k,-5,k+3,6)
+      }
+      line(c,'#20283a',2,-w/2,2,w/2,0)
+    } else {
+      if (patched) {
+        rect(c,'#060d1c',-w/2-1,-5.5,w+2,11)
+        rect(c,ramp(c,0,-5,0,5,'#eddbb5','#72899a','#445264'),-w/2,-5,w,10)
+        line(c,'#ffe195',.8,-w/2,-5,w/2,-5)
+        for (const k of [-1,1]) for (const j of [-1,1]) oval(c,'#19273d',k*(w/2-1.7),j*3.5,.75,.75)
+      }
+      if (n) {
+        if (r.armor<=75) {
+          const shimmy=Math.sin(r.time*27)*.85
+          polygon(c,'#101423',-w/2,-4,w/2,-3,w/2,4,-w/2,4)
+          polygon(c,'#465162',-w/2,-4-shimmy,w/2,-4,w/2-3,0,0,-.6,-w/2,5+shimmy)
+          line(c,'#efe6c6',.65,-w/2,5+shimmy,-2,0,0,1,3,-1,w/2-2,0)
+          if (r.armor<=50) {
+            polygon(c,'#727b88',1,-2,w/2,0,w/2+1,6+shimmy)
+            line(c,'#d2b887',.8,1,-2,w/2+1,6+shimmy)
+          }
+        }
+        for (let k=0;k<Math.min(5,Math.ceil(n/11));k++) {
+          const u=(k*7%(w-3))-w/2+2,v=k*3%7-3
+          oval(c,'#d9c8a9',u,v+1,1.6,1.3)
+          oval(c,'#181527',u,v,1.63,1.35)
+        }
+      }
+    }
+    c.restore()
+  }
+}
+
+function repairBay(c,a,r,t) {
+  const part=r.cargo[0]
+  const work=part?part.age/192:0
+  const flinch=r.shock>8 || r.defense || r.flight && r.airTime<.25
+  const fumble=r.slip==='qin' && r.frame-r.lastMistake<65
+  const pose=flinch?'takeCover':work>.14 && work<.86 ?
+    part.kind==='fuel'?'valve':'spanner':'joysticks'
+  // Armoured rear cabin. A recessed glass layer, protected sill and
+  // sliding blast door keep Qin inside the hull even while the crane works.
+  c.save()
+  c.beginPath()
+  c.roundRect(-74,-52,33,18,3)
+  c.clip()
+  rect(c,ramp(c,0,-51,0,-34,'#060e18','#234959'),-74,-52,34,18)
+  for (let i=0;i<4;i++) rect(c,'#51747d',-72+8*i,-51,1,17)
+  sprite(c,a,'lamp',-70,-38,10)
+  glow(c,'#ffce6a',-70,-41,8,9,.61)
+  const lean=Math.sin(work*7*Math.PI)
+  sprite(c,a,pose,-57+lean,-33.6+lean*.45+(fumble?2:0),18.2)
+  rect(c,'#1d3344',-51,-37.7,10,4)
+  rect(c,'#4bfed5',-49,-37.7,5,1.3)
+  line(c,'#c5eff628',2,-62,-52,-70,-34)
+  line(c,'#fbffff21',.8,-59,-52,-67,-34)
+  if (r.defense) {
+    const drop=12*Math.sin(r.defense*Math.PI/28)
+    rect(c,'#434c53',-74,-52,33,drop)
+    rect(c,'#ffb34a',-74,-52+drop,33,1.7)
+  }
+  c.restore()
+  c.beginPath()
+  c.roundRect(-74,-52,33,18,3)
+  c.strokeStyle='#111625'
+  c.lineWidth=2
+  c.stroke()
+  c.strokeStyle='#9c9998'
+  c.lineWidth=.82
+  c.stroke()
+  line(c,'#ffbf71',.8,-71,-52,-44,-52)
+  line(c,'#151f2c',1.6,-72,-34,-43,-34)
+  for (const dx of [-72,-44]) oval(c,'#c2c3bd',dx,-34,.6,.6)
+
+  // A lit servicing rail behind the two middle windows. Each of the
+  // three bays below the floor shows only the cargo actually waiting.
+  for (const x of [-11,15]) {
+    const v=x===-11?r.engine:r.armor
+    for (let i=0;i<5;i++) rect(c,20*i<v?'#41b2af':'#263648',x+2+i*3.4,-41,2.4,1.2)
+    line(c,'#30444d',1.6,x+2,-48,x+18,-48)
+    rect(c,'#93fff6',x+4,-49,9,.57)
+    glow(c,'#39dde6',x+10,-48,10,5,.27)
+    if (part) {
+      const pos=x+10+Math.sin(work*6)*6
+      line(c,'#aa8777',1.1,pos,-48,pos,-44)
+      sprite(c,a,part.kind,pos,-41,6.5)
+    }
+  }
+  rect(c,'#091626',-45,-17,31,13)
+  line(c,'#6c818e',.8,-45,-17,-14,-17,-14,-4,-45,-4,-45,-17)
+  for (const [i,k] of ['fuel','engine','plate'].entries()) {
+    const n=r.cargo.filter(p=>p.kind===k).length
+    const x=-39.5+10*i
+    rect(c,'#143040',x-4.4,-15.8,8.8,10.1)
+    if (n) {
+      sprite(c,a,k,x,-5.9,8.3)
+      if (n>1) label(c,n,x+4,-8,5,'white','right')
+    } else {
+      for (let y=-14;y< -6;y+=2.5) rect(c,'#475460',x-3.6,y,7,.75)
+    }
+    rect(c,n?'#9efbd7':'#447687',x-2,-16.6,4,1)
+  }
+  if (!part) return
+  const zone=part.kind==='engine'?[33,-24]:part.kind==='fuel'?[-24,-25]:zoneCenter(part.zone)
+  const u=bounded((work-.17)*3.2,0,1)
+  const start=part.kind==='fuel'?-39.5:part.kind==='engine'?-29.5:-19.5
+  const tx=start+(zone[0]-start)*u, ty=-11+(zone[1]+11)*u-5*Math.sin(u*Math.PI)
+  // The carriage runs along the outside of the body, below the glass.
+  const hx=bounded(tx-9,-39,54),hy=-30
+  line(c,'#141425',3.8,hx,hy,tx-5,ty-5,tx,ty-2)
+  line(c,'#df7739',2,hx,hy,tx-5,ty-5,tx,ty-2)
+  oval(c,'#e5ceb0',hx,hy,1.8,1.8)
+  if (work>.09 && work<.81) sprite(c,a,part.kind,tx,ty+3,9)
+  if (part.age>=102 && part.age<115 || part.age>=152 && part.age<166)
+    glow(c,'#ffdb7c',tx,ty,9,7,.97)
+}
+
+function mount(c,a,x,y,angle,recoil) {
+  c.save()
+  c.lineJoin='round'
+  line(c,'#090f1e',4,8,-60,8,-66,x,y+2)
+  line(c,'#819294',1.65,8,-60,8,-66,x,y+2)
+  line(c,'#c9823b',1.2,2,-60,8,-67,14,-60)
+  c.translate(x-recoil,y)
+  c.rotate(angle)
+  sprite(c,a,'gun',12,7.4,10.5,1,28)
+  c.restore()
+}
+
+function gunnerSprite(c,a,r,t,state) {
+  if (state==='stowed') {
+    // The pivot folds flush before the tunnel. Only the armoured lid
+    // remains above the roof line while the driver goes under the beam.
+    rect(c,'#0a131f',-2,-62,28,2.6)
+    rect(c,'#b9a28c',-2,-62,28,.7)
+    return
+  }
+  if (state==='empty') return mount(c,a,9,-66,.14,0)
+  const battle=state==='battle'
+  const x=battle?r.luX-128:-7
+  const y=-deckHeight-(battle?r.luJump:0)
+  const fired=battle?r.frame-r.lastFired:1000
+  const impact=battle?bounded(1-(r.frame-r.lastHit)/22,0,1):0
+  const ready=r.mounted && battle
+  const angle=battle?r.angle:0
+  const resting=battle && !r.mounted && !r.walking && !r.jump && !r.reload && fired>32
+  const moving=battle && r.walking && !r.jump
+  const aimPose=ready?[fired<28?'grip':'handles','back','high'][angle]:['smg','left','up'][angle]
+  const poses=['step0','step1','step2','step1']
+  const pose=state==='suit'?'suit':state==='strap'?'vest':state==='smg'?'sight0':impact>.5?'flinch':resting?'standLu':battle && r.reload?r.reload>22?'load':'belt':
+    battle && r.jump?'leap':moving?poses[Math.floor(t*10)%4]:aimPose
+  const height=pose==='load'?23:pose==='belt'?27:pose==='leap'?24:
+    ['back','high','up','suit'].includes(pose)?34:30
+  const recoil=fired<7 ? (1-fired/7)*1.25 : 0
+  c.save()
+  c.translate(x-recoil-impact*2,y)
+  c.rotate(-impact*.09)
+  sprite(c,a,pose,0,0,height,pose==='back' || moving && r.walking<0 ? -1:1)
+  if (r.vest && ['vest','high','up','handles','standLu'].includes(pose)) {
+    line(c,'#f0ead7',.57,.6,-17,3.5,-19)
+    line(c,'#8c7d6d',.49,.6,-16,3.5,-18)
+  }
+  c.restore()
+  // The folding turret, muzzle flash and projectile share a trunnion.
+  const px=ready?(battle?r.socketX:3):9
+  const py=ready?(pose==='handles'?-75:battle?r.socketY:-79):-66
+  const direction=ready?(battle?r.barrelAngle:0):.14
+  mount(c,a,px,py,direction,recoil)
+  if (fired<6 && !r.done) {
+    const dx=Math.cos(r.barrelAngle)*barrelLength(ready)
+    const dy=Math.sin(r.barrelAngle)*barrelLength(ready)
+    glow(c,'#ffb038',r.socketX+dx,r.socketY+dy,8,6,.88)
+    oval(c,'#fff4ac',r.socketX+dx,r.socketY+dy,1.8,1.3)
+  }
+}
+
+export function truck(c,a,r,x,y,t,{scale=1,tilt=0,spin=0,state='battle',crew=true}={}) {
+  c.save()
+  c.translate(x,y)
+  c.scale(scale,scale)
+  c.rotate(tilt)
+  const moving=spin!==0 && !r.flight
+  const bounce=moving?Math.sin(t*31)*.52+Math.sin(t*50)*.25:0
+  c.save()
+  c.translate(0,bounce)
+  sprite(c,a,'truck',0,0,60,1,176)
+  if (crew) {
+    cockpit(c,a,r,state==='braced')
+    plating(c,r)
+    repairBay(c,a,r,t)
+    if (r.crates && state==='battle') {
+      const raised=bounded((r.time-r.lastLift)*3.4,0,1)
+      sprite(c,a,'ammo',-39,-deckHeight,14*raised,1,16)
+      if (r.crates>1) label(c,r.crates,-39,-66,7,'#fff','center')
+      if (r.ammoReady) {
+        const top=-81+Math.sin(t*7)*1.5
+        polygon(c,'#ffdd6a',-42,top,-36,top,-39,top+3)
+      }
+    }
+  }
+  gunnerSprite(c,a,r,t,crew?state:'empty')
+  glow(c,'#61eeff',82,-30,17,6,.68)
+  glow(c,'#ff491c',-85,-31,9,6,.76)
+  if (r.engine<70) for (let i=0;i<6;i++) {
+    const age=(i/6+t*1.5)%1
+    oval(c,'rgba(30,34,45,'+(.58*(1-age))+')',-75-age*32,-17-14*age,2+6*age,2+4*age)
+  }
+  c.restore()
+  // Each axle has its own suspension phase, with the rear tyre touching first.
+  for (const [i,dx] of [-61,-.6,57.4].entries()) {
+    const compression=r.landing?Math.sin((28-r.landing)*.26+i)*r.landing/18:0
+    const move=moving?Math.sin(t*41+i*2)*.6:0
+    const radius=12.9
+    wheel(c,a,dx,-radius+move+compression,radius,spin)
+  }
+  c.restore()
+}

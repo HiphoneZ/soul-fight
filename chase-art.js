@@ -1,0 +1,635 @@
+import { glow, line, ramp, rect } from './render.js'
+import { laneY, carrierWidth, wheelX, roadScale, roadOffset, rampWidth, rampHeight, bounded, smooth } from './chase.js'
+import { road, supplies, sectors, chaseLength } from './chase-course.js'
+import { sprite, shade, oval, label, polygon, rotorcraft, transport, truck, enemyCar } from './chase-rig.js'
+
+export { loadChaseArt } from './chase-rig.js'
+const color={lin:'#7affeb',lu:'#ffbe58',qin:'#b2f7b2',helan:'#ff877d'}
+const names={lin:'林汐',lu:'陆骁',qin:'秦望',helan:'赫岚'}
+const wrap=(v,n)=>v-Math.floor(v/n)*n
+
+export function bubble(c,pilot,text,x,y,tailX=x,tailY=y+15,large=false) {
+  const size=large?10.5:8.7
+  c.font='700 '+size+'px "Microsoft YaHei", sans-serif'
+  const w=Math.min(475,Math.ceil(c.measureText(text).width)+size*3.5+14)
+  const h=large?23:17.5
+  x=bounded(x,w*.5+6,506-w*.5)
+  const left=x-w/2
+  const edge=color[pilot]
+  const apex=bounded(tailX,left+9,left+w-9)
+  const attach=y+(tailY>=y?h/2:-h/2)
+  polygon(c,edge,apex-3,attach,apex+3,attach,apex+bounded(tailX-apex,-4,4),
+    attach+bounded(tailY-attach,-6,6))
+  c.beginPath()
+  c.roundRect(left,y-h/2,w,h,3.5)
+  c.fillStyle='#071626f5'
+  c.fill()
+  c.strokeStyle=edge
+  c.lineWidth=.8
+  c.stroke()
+  label(c,names[pilot],left+6,y,size,edge)
+  rect(c,edge+'80',left+size*2.65+4,y-size*.55,.6,size*1.1)
+  label(c,text,left+size*3.2+4,y,size,'#fff4e1','left',600)
+}
+
+function windmill(c,x,y,h,t) {
+  polygon(c,'#5b6584',x-2,y,x-1,y-h,x+1.5,y-h,x+3,y)
+  polygon(c,'#fddeb7',x+1,y,x+.3,y-h,x+1.3,y-h,x+2.5,y)
+  c.save()
+  c.translate(x,y-h)
+  c.rotate(.75*t+x*.04)
+  for (let i=0;i<3;i++) {
+    polygon(c,'#e0daea',-.8,0,-2,-h*.28,1,-h*.7,2,-h*.7,1,0)
+    polygon(c,'#cf6b65',.4,-h*.6,1,-h*.7,2,-h*.7,1.8,-h*.6)
+    c.rotate(2*Math.PI/3)
+  }
+  oval(c,'#57597b',0,0,2,2)
+  c.restore()
+}
+
+export function water(c,t,y=130) {
+  for (let i=0;i<54;i++) {
+    const x=wrap(i*113.21-t*(3+i%5),542)-20
+    const yy=y+(i%9-4)*2.35+Math.sin(t*2+i)*1.1
+    rect(c,i%3?'#c8fafe67':'#ffe2aa9e',x,yy,3+i%9,.54)
+  }
+}
+
+function horizon(c,a,m,t) {
+  const sea=(img,u)=>{
+    c.drawImage(img,-bounded(u,0,1)*112,-32,624,218)
+  }
+  const blend=(img,start,end,u)=>{
+    if (m<start) return
+    c.save()
+    c.globalAlpha=smooth(Math.min(1,(m-start)/(end-start)))
+    sea(img,u)
+    c.restore()
+  }
+  if (m<485) sea(a.port,m/515)
+  if (m<1010) blend(a.sea,363,485,(m-395)/690)
+  if (m>=942 && m<1630) {
+    c.save()
+    c.globalAlpha=smooth(bounded((m-942)/68,0,1))
+    const x=-wrap((m-942)*8.9,512)
+    c.drawImage(a.tunnel,x,-15,512.2,205)
+    c.drawImage(a.tunnel,x+512,-15,512.2,205)
+    c.restore()
+  }
+  if (m<2320) blend(a.breaker,1550,1630,(m-1560)/780)
+  if (m<3480) blend(a.port,2190,2320,(m-2200)/1250)
+  if (m<4120) blend(a.fleet,3343,3480,(m-3345)/820)
+  if (m<4675) blend(a.sea,3985,4120,(m-3950)/720)
+  blend(a.port,4540,4675,(m-4530)/340)
+  if (m<960 || m>1600) water(c,t,124)
+  if (m>1600 && m<2260) {
+    for (let i=0;i<56;i++) {
+      const x=wrap(67.9*i-405*t,545)
+      const y=wrap(86.2*i+178*t,260)
+      line(c,'#bddfff68',.45,x,y,x-10,y+6)
+    }
+  }
+  if (m>2210 && m<2900) {
+    const phase=bounded(Math.min(m-2210,2900-m)/56,0,1)
+    c.save()
+    c.globalAlpha=phase
+    rect(c,'#1e2035',0,111,512,7)
+    rect(c,'#b5b5ae',0,110,512,1.5)
+    for (let x=-wrap(m*7.9,77);x<540;x+=77) {
+      rect(c,'#2b344c',x,117,6,27)
+      line(c,'#2f3a56',2,x+2,135,x+23,116)
+    }
+    const lead=670-(m-2210)*1.28
+    sprite(c,a,'locomotive',lead,111,34)
+    glow(c,'#fff5bf',lead+75,95,20,6,.73)
+    for (let i=0;i<8;i++) {
+      const x=lead-113-i*75
+      if (x> -45 && x<560) sprite(c,a,'wagon',x,111,30)
+    }
+    c.restore()
+  }
+  if (m>340 && m<962) {
+    for (let i=0;i<6;i++) {
+      const x=474+(380+i*85-m)*1.64
+      if (x>=-40 && x<552) windmill(c,x,131,37+i%3*7,t+i*5)
+    }
+  }
+  if (m>3530 && m<3750) {
+    const px=140+(3653-m)*3.65
+    sprite(c,a,'tug',px,145+Math.sin(t*2),48)
+  }
+  if (m>4010 && m<4135) {
+    const x=514-(m-4010)*5.6
+    oval(c,'#0c153465',x,125,64,4)
+    glow(c,'#ffc358',365,93,111,77,.27)
+  }
+}
+
+export function pavement(c,a,d,t,bridge=false) {
+  const offset=wrap(d,512)
+  c.drawImage(a.pavement,-offset,140,512.3,148)
+  c.drawImage(a.pavement,512-offset,140,512.3,148)
+  for (let x=-wrap(d,64);x<=544;x+=64) {
+    rect(c,'#111d32',x,133,3,14)
+    rect(c,'#f8b363',x,133,1,11)
+    rect(c,'#ede0ba',x-1,133,5,1)
+    if (bridge) {
+      line(c,'#111e34',1,x,132,x+32,146,x+64,132)
+      glow(c,'#ffc144',x,136,9,7,.53+Math.sin(t*6+x)*.1)
+    }
+  }
+  line(c,'#08173a',1.8,0,135,512,135)
+  line(c,'#ffcd83',.8,0,134,512,134)
+  line(c,'#101c31',1.2,0,141,512,141)
+  for (let x=-wrap(d,175);x<512;x+=175) {
+    for (let i=0;i<9;i++) {
+      const w=14+Math.sin(t*4+i*10)*8
+      rect(c,'#ffd68229',x+4*Math.sin(i*65),155+i*11,w,.7)
+    }
+  }
+}
+
+function roadside(c,a,r) {
+  const m=r.m/2
+  const d=r.m*roadScale
+  for (const [i,site] of [265,869,3930,4680,4725,4774].entries()) {
+    const x=102+(site-m)*4.4
+    if (x< -50 || x>562) continue
+    const on=site-m<78
+    rect(c,'#0c1d34',x-12,126,33,20)
+    rect(c,'#a8a697',x-12,125,33,1.8)
+    sprite(c,a,'worker',x+9,126,23)
+    rect(c,'#23354c',x-3,96,4,31)
+    rect(c,'#be8067',x-5,96,9,7)
+    rect(c,on?'#ffed9f':'#594736',x-4,97,7,4)
+    if (on) glow(c,'#ffaf24',x,99,20,17,.86)
+    if (i>=3) {
+      const u=smooth(bounded((m-4650-(i-3)*18)/39,0,1))
+      c.save()
+      c.translate(x+6,126)
+      c.rotate(-1.05*(1-u))
+      rect(c,'#242945',0,-6,99,7)
+      rect(c,'#f9b453',0,-7,99,2)
+      for (let j=1;j<=9;j++) line(c,'#606784',1,j*10-8,0,j*10-4,-6,j*10,-1)
+      c.restore()
+    }
+  }
+  pavement(c,a,d,r.time,m>3380 && m<3990 || m>4620)
+  // Reflectors mark the last straight into the ferry terminal.
+  if (m>=4650) for (let x=249-wrap(d,42);x<512;x+=42) {
+    const y=215
+    line(c,'#ffda76dc',1.8,x,y-3,x+7,y,x,y+3)
+    glow(c,'#ffb830',x,y,17,7,.36)
+  }
+}
+
+function launchRamp(c,a,r,x,y,d,lane) {
+  const scale=bounded(1-Math.max(0,d-16)*.0048,.56,1)
+  const w=rampWidth*scale, h=rampHeight*scale
+  c.save()
+  c.globalAlpha=bounded((130-d)/24,0,1)
+  shade(c,x-w/2,y,w*.54)
+  sprite(c,a,'ramp',x-w/2,y+1,h+1,1,w)
+  for (let k=0;k<7;k++) {
+    const p=(k+.52)/7
+    glow(c,'#33ffc8',x-w*(1-p),y-3-h*p*.66,10,4, .52+.29*Math.sin(r.time*12-k))
+  }
+  if (d>17 && r.driver) {
+    const px=bounded(x-w/2,208,482)
+    const at=r.lane===lane
+    rect(c,'#09192aea',px-19,y-h-14,38,12)
+    label(c,at?'↗  飞跃':'↗  跳台',px,y-h-8,7.5,at?'#76ffc1':'#c5eddb','center')
+  }
+  c.restore()
+}
+
+function roadItems(c,a,r) {
+  for (let i=Math.max(0,r.nextRoad-4);i<road.length;i++) {
+    const item=road[i]
+    const distance=item.m-r.m
+    if (distance>130) break
+    const followsRamp=i>0 && road[i-1].kind==='ramp' && road[i-1].lane===item.lane
+    const x=wheelX+roadOffset(distance,item.kind==='ramp' || followsRamp)
+    if (x< -40 || i<r.nextRoad && supplies.has(item.kind)) continue
+    const y=laneY(item.lane)
+    const kind=item.kind
+    const good=supplies.has(kind)
+    const jump=kind==='ramp'
+    const tint=good?kind==='engine'?'#6bcbff':kind==='fuel'?'#ffd05c':'#d7eeff':jump?'#6affcd':'#ff594a'
+    if (jump) {
+      launchRamp(c,a,r,x,y,distance,item.lane)
+      continue
+    }
+    const z=kind==='wreck'?24:good?20:21
+    shade(c,x,y,good?13:23)
+    glow(c,tint,x,y-4,good?23:26,10,good ? .47 : .24)
+    const y1=y-(good?2+1.4*Math.sin(r.time*4+i):0)
+    if (kind==='gate') {
+      const h=5+23*smooth(bounded((76-distance)/41,0,1))
+      rect(c,'#121526',x-18,y-2,36,3)
+      rect(c,'#b23232',x-15,y-h,30,h-2)
+      for (let j=-14;j<15;j+=8) line(c,'#ffc47a',2.3,x+j,y-3,x+j+4,y-h)
+      rect(c,'#262637',x-18,y-h-3,36,5)
+      for (let j=-1;j<=1;j++) {
+        rect(c,'#ff4e22',x+j*10-2,y-h-2,4,2.2)
+        glow(c,'#ff6931',x+j*10,y-h,8,6,.8)
+      }
+    } else if (kind==='wave') {
+      const h=12+8*Math.sin(r.time*5+i)
+      polygon(c,'#22a2bfec',x-27,y,x-5,y-h,x+9,y-h-4,x+22,y+1)
+      for (let j=0;j<15;j++) {
+        const u=wrap(r.time*1.7+j*.261,1)
+        const dx=24*u-12, dy=h+6*Math.sin(j*4+u*3)
+        oval(c,'#b8ecffdc',x+dx,y-dy,3,2.7)
+        line(c,'#fffdec',.8,x+dx,y-dy,x+dx-3,y-dy+3)
+      }
+    } else if (kind==='crate') {
+      const base=y-83*smooth(bounded((distance-22)/48,0,1))
+      line(c,'#18253d',1.4,x,0,x,base-33)
+      sprite(c,a,'sling',x,base,37)
+      line(c,'#ff784f',1.3,x-23,y,x+23,y)
+      label(c,'▼',x,y+3,7,'#ffab62','center')
+    } else sprite(c,a,kind,x,y1,z)
+    if (distance<0) continue
+    if (good) {
+      polygon(c,tint,x-3,y1-24,x+3,y1-24,x,y1-21)
+      if (distance<96 && r.driver) {
+        rect(c,'#06162ace',x-11,y-35,22,9)
+        label(c,kind==='fuel'?'油箱':kind==='engine'?'机芯':'钢板',x,y-30.5,6.8,tint,'center')
+      }
+    } else if (!jump && (r.lane===item.lane || r.targetLane===item.lane) && !r.flight) {
+      const rgb=r.frame%48<26?'#ff5324':'#ffd369'
+      for (const offset of [-1,1]) {
+        glow(c,rgb,x+offset*8,y-21,10,7,.75)
+        rect(c,'#fff6a1',x+offset*8-1,y-22,2.5,1.6)
+      }
+      if (x>232) {
+        const start=Math.max(217,x-127)
+        rect(c,ramp(c,start,0,x,0,'#ff5a2000','#ff532454'),start,y-4,x-start,7)
+        for (let j=x-26;j>start;j-=15) line(c,rgb,1.2,j+3,y-3,j,y,j+3,y+3)
+      }
+    }
+    if (distance<6 && y<r.base-10) {
+      rect(c,'#071427',216,y-6,11,12)
+      label(c,good?'+':jump?'↗':'!',221,y,9,tint,'center')
+    }
+  }
+}
+
+function boarder(c,a,r,e) {
+  const out=e.exposure
+  if (e.fall) {
+    const u=e.fall/50
+    c.save()
+    c.globalAlpha=bounded(3*(1-u),0,1)
+    sprite(c,a,u<.46?'stagger':'down',e.x-19*u,e.y+11+12*u-5*Math.sin(u*Math.PI),u<.46?23:14)
+    c.restore()
+    return
+  }
+  const aiming=e.warning>0 && e.warning<120
+  const lean=aiming && e.aimY<e.y-15
+  const pose=out<.27?'duck':out<.74?'stepOut':e.flash?'stagger':
+    lean?'upShot':aiming?'aim':e.attacked?'brace':'ready'
+  const h=(pose==='duck'||pose==='brace')?18:pose==='stepOut'?21:24
+  c.save()
+  const foot=e.y+11
+  if (out<1) {
+    c.beginPath()
+    c.rect(e.x-15,foot-24,20+10*out,24)
+    c.clip()
+    c.globalAlpha=.4+.6*out
+  }
+  sprite(c,a,pose,e.x,foot,h,pose==='stepOut'?-1:1)
+  if (e.flash) glow(c,'#ffdf92',e.x,e.y,10,9,.65)
+  if (aiming) {
+    const f=1-e.warning/120
+    glow(c,'#ff7928',e.x-8,e.y-(lean?10:3),3+6*f,3+4*f,f)
+    if (f>.55) oval(c,'#fff1ae',e.x-8,e.y-(lean?10:3),1.4,1)
+  }
+  c.restore()
+}
+
+function winch(c,r,e) {
+  const motor=e.kind==='carrier'
+  const u=1-e.support/(motor?50:30)
+  const x=motor?e.x+62:100,y=motor?e.y+22:r.base-25
+  const tx=x+(e.x-x)*u,ty=y+(e.y+(motor?12:0)-y)*u-Math.sin(u*Math.PI)*9
+  if (motor) {
+    rect(c,'#07182e',x-5,y-21,10,23)
+    for (let k=0;k<3;k++) line(c,'#f4c24b',2,x-4,y-16+6*k,x+4,y-20+6*k)
+    glow(c,'#ffe079',x,y-21,10,8,.84)
+  }
+  line(c,'#101c29',1.7,x,y,tx,ty)
+  line(c,'#d0e1dd',.72,x,y,tx,ty)
+  oval(c,'#ffa531',tx,ty,3.8,2)
+  glow(c,'#ffc677',tx,ty,6,4,.65)
+}
+
+function convoy(c,a,r) {
+  const spin=r.m*roadScale
+  const w=r.disabled<3?96:96+41*smooth(bounded((457-r.rivalX)/58,0,1))
+  shade(c,r.rivalX,r.rivalY,w*.52)
+  enemyCar(c,a,r.rivalX,r.rivalY,w,spin/7)
+  for (const v of r.convoy) {
+    if (v.gone) continue
+    const {x,y,lane,skid,remaining,unit:e}=v
+    shade(c,x,y,57)
+    if (skid) {
+      const length=Math.min(170,skid*2.3)
+      for (const k of [-2,1]) line(c,'#11111cba',1.5,x-31,y+k,x-31+length,y+k-6)
+      for (let i=0;i<17;i++) {
+        const u=wrap(r.time*1.9+i/17,1)
+        if (u>skid/40) continue
+        oval(c,'rgba(44,39,47,'+(.78*(1-u))+')',x-27-u*58,y-24-29*u+4*Math.sin(i*5),
+          4+11*u,4+7*u)
+      }
+      transport(c,a,lane,x,y,carrierWidth,spin/8,skid)
+      glow(c,'#ff681a',x-26,y-15,32,14,.59+.16*Math.sin(r.time*32))
+      for (let i=0;i<9;i++) {
+        const u=wrap(skid*.06+.256*i,1)
+        line(c,'#ffb845',.84,x-30-u*18,y-2-u*(i%4),x-35-u*17,y-3-u*4)
+      }
+      continue
+    }
+    transport(c,a,lane,x,y,carrierWidth,spin/7.6)
+    // A short guard rail and open boarding step behind the rolled canvas.
+    rect(c,'#142131',x-65,y-12,21,2)
+    rect(c,'#cf9066',x-65,y-12,21,.7)
+    if (e) {
+      if (e.kind==='guard') boarder(c,a,r,e)
+      else {
+        const size=17*e.exposure
+        glow(c,e.flash?'#fff9ce':'#ff8a27',e.x,e.y,17,14,.78+.15*Math.sin(r.time*14))
+        sprite(c,a,'engine',e.x,e.y+size*.52,size)
+        for (const k of [-1,1]) {
+          const px=e.x+12*k
+          line(c,'#ffdf7a',1,px-k*3,e.y-9,px,e.y-9,px,e.y+9,px-k*3,e.y+9)
+        }
+      }
+      if (e.support) winch(c,r,e)
+    }
+    // The counter moves with its carrier and leaves the stripes visible.
+    const left=Math.min(471,x-18)
+    const exposed=e && e.kind==='carrier'
+    const width=exposed?38:26
+    rect(c,'#07101dd9',left,y-16,width,11)
+    if (exposed) {
+      label(c,'机芯',left+2,y-10.5,6.8,'#ffe698')
+      rect(c,'#782d30',left+18,y-12.5,17,4)
+      rect(c,'#ffbd3d',left+18,y-12.5,17*e.hp/e.maxHp,4)
+    } else {
+      label(c,'兵',left+3,y-10.6,6.7,'#ffb695')
+      label(c,String(remaining).padStart(2,'0'),left+23,y-10.5,7.9,'#fff4cf','right')
+    }
+  }
+}
+
+function airborne(c,a,r) {
+  for (const e of r.enemies) {
+    const {x,y}=e
+    if (e.kind==='blackFalcon') {
+      const falling=e.fall/103
+      c.save()
+      c.translate(x,y)
+      if (e.angle===1) c.scale(-1,1)
+      rotorcraft(c,a,0,0,r.time*(1-.08*falling),e.hp,1-.73*falling,
+        Math.sin(r.time*5)*.045+(e.hp<e.maxHp/2?-.075:0)-falling*.5,e.flash)
+      c.restore()
+      if (e.hp>0) {
+        c.save()
+        c.translate(x+[-28,28,-14][e.angle],y+8)
+        c.rotate(e.cannon)
+        line(c,'#0e1021',3.7,0,0,14,0)
+        line(c,'#776f73',1.65,4,-.45,14,-.45)
+        oval(c,'#1f202b',0,0,4,3)
+        if (r.frame-e.fired<6) {
+          glow(c,'#ff6529',14,0,11,8,.9)
+          polygon(c,'#fff4a5',14,-1.8,23,0,14,1.8)
+        }
+        c.restore()
+        const bar=256,by=39
+        rect(c,'#101525ed',bar-54,by-7,108,15)
+        label(c,'黑隼',bar-50,by+.7,8,'#ffe0ba')
+        rect(c,'#703546',bar-30,by-2,58,5)
+        rect(c,'#fc5d49',bar-30,by-2,58*e.hp/e.maxHp,5)
+        rect(c,'#ffc28e',bar-30,by-2,58*e.hp/e.maxHp,1)
+        label(c,e.hp,bar+48,by+.7,8.4,'#ffe0ba','right')
+      }
+    } else if (e.kind==='escort') {
+      c.save()
+      c.translate(x,y)
+      c.rotate(e.fall*.1+Math.sin(r.time*5)*.08)
+      sprite(c,a,'drone',0,11,22,e.angle===1?-1:1)
+      glow(c,e.flash?'#ffebb1':'#ff3731',0,1,11,8,e.flash ? .94 : .43)
+      c.restore()
+    }
+    if (e.kind==='escort' && e.warning) {
+      const power=1-e.warning/180
+      c.save()
+      c.setLineDash([3,4])
+      line(c,'#ff9a77',.55+power*.43,x,y,128,e.aimY-24)
+      c.restore()
+      const end=e.aimY
+      const hue=power>.68?'#ff6853':'#ffd186'
+      rect(c,'#d121222b',46,end-2,165,7)
+      line(c,hue,1,44,end-4,44,end+4,212,end+4,212,end-4)
+      glow(c,'#ff493b',x,y,9+power*6,7+power*4,.85)
+      if (e.angle) label(c,e.angle===1?'↖':'↑',x+22,y+4,11,hue,'center')
+    }
+  }
+}
+
+function particles(c,a,r) {
+  for (const s of r.shots) {
+    const dx=s.vx/(s.mg?640:575),dy=s.vy/(s.mg?640:575)
+    const tint=s.mg?'#ffb348':'#70f3ff'
+    line(c,tint,1.85,s.x-dx*9,s.y-dy*9,s.x,s.y)
+    line(c,'#fff8da',.86,s.x-dx*4,s.y-dy*4,s.x,s.y)
+    glow(c,tint,s.x,s.y,6,4,.65)
+  }
+  for (const b of r.hostile) {
+    if (r.frame<b.start) continue
+    if (b.sweep) line(c,'#ff8339',1.9,b.x-b.dx*5,b.y-b.dy*5,b.x,b.y)
+    glow(c,'#ff4132',b.x,b.y,10,9,.86)
+    oval(c,'#f6382e',b.x,b.y,b.white?3.6:2.7,b.white?3.6:2.7)
+    oval(c,b.white?'#fff':'#ffe772',b.x,b.y,1.8,1.8)
+  }
+  for (const e of r.effects) {
+    const u=e.age/e.life
+    c.save()
+    c.globalAlpha=bounded((1-u)*3,0,1)
+    c.translate(e.x,e.y)
+    if (e.kind==='load') {
+      sprite(c,a,e.item,-67*u,10-24*Math.sin(Math.PI*u),18-u*9)
+    } else if (e.kind==='shell' || e.kind==='debris') {
+      c.translate(-u*49,u*u*44-u*26)
+      c.rotate(u*10)
+      if (e.kind==='shell') rect(c,'#f8b653',0,0,2.3,1)
+      else polygon(c,'#b7744f',0,0,10,2,8,6,-2,6)
+    } else if (e.kind==='spark' || e.kind==='splash') {
+      const water=e.kind==='splash'
+      const reach=water?43:13
+      glow(c,water?'#98ecff':'#ff912d',0,0,reach*.9,reach*.78,1-u)
+      for (let i=0;i<9;i++) {
+        const dx=Math.cos(i*4)*u*reach
+        const dy=(water?-Math.abs(Math.sin(i*4)):Math.sin(i*4))*u*reach+u*u*reach*.64
+        line(c,water?'#d7ffff':i%2?'#ffb932':'#fff7b2',water?2:1,dx*.63,dy*.68,dx,dy)
+      }
+    } else {
+      const points=e.kind==='points'
+      const text=points?'+'+e.amount:e.text
+      const width=points?27:53
+      const tint=points?color[e.by]:e.kind==='loss'?'#ff907f':'#bcffde'
+      c.translate(0,-u*22)
+      rect(c,'#081323d9',-width/2,-6,width,12)
+      label(c,text,0,0,8,tint,'center')
+    }
+    c.restore()
+  }
+}
+
+function sprays(c,r) {
+  if (r.flight) return
+  const wet=r.m>3200 && r.m<4520
+  const hot=r.rush>0
+  const tail=wet?74:hot?65:46
+  const count=wet?44:26
+  for (let i=0;i<count;i++) {
+    const u=wrap(r.m*.14+i*.179,1)
+    const x=128+[-61,-.6,57.4][i%3]-u*tail
+    const y=r.ground-(r.foam?13:wet?10:3.4)*(1+i%3*.25)*Math.sin(u*Math.PI)
+    line(c,'rgba(200,235,255,'+(.64*(1-u))+')',.72,x,y,x-3-u*6,y-u*2)
+  }
+  if (hot) {
+    const thrust=Math.min(1,r.rush/52)
+    glow(c,'#ff6130',46,r.base-13,23*thrust,6,.76)
+    polygon(c,'#ffc262',48,r.base-11,48,r.base-15,46-(8+Math.cos(r.time*28)*3)*thrust,r.base-13)
+  }
+}
+
+function trackDetails(c,r,lowMotion) {
+  const d=r.m*roadScale
+  // Passing silhouettes and pools of light give a sense of speed. They
+  // stay outside the lane markings, road warnings and character faces.
+  for (let i=0;i<2;i++) {
+    const x=wrap(358+i*345-d*.75,720)-80
+    const tunnel=r.m>1960 && r.m<3200
+    if (x>560) continue
+    const h=tunnel?72:64+i*16
+    rect(c,'#102139',x,143-h,3,h)
+    rect(c,'#ae925f',x+2,143-h,.8,h)
+    rect(c,'#142239',x-2,119,7,25)
+    for (let j=0;j<3;j++) rect(c,'#e9923c',x-2,120+j*7,7,3)
+    line(c,'#173144',2,x+1,146-h,x+8,136-h,x+24,136-h)
+    rect(c,'#ffe8ac',x+10,136-h,12,1.6)
+    glow(c,tunnel?'#82efff':'#ffbd5d',x+17,137-h,21,10,.68)
+    if (!lowMotion) {
+      polygon(c,tunnel?'#78dfff15':'#ffdf9014',x+10,138-h,x+23,138-h,x+45,149,x-2,149)
+    }
+  }
+  // Independent rail posts, rivets and drains in the nearest depth plane.
+  const near=wrap(d*1.17,308)
+  for (let x=-near;x<545;x+=308) {
+    for(const pos of [x,x+123]) {
+      rect(c,'#090f1e',pos,255,12,12)
+      rect(c,'#495675',pos+1,255,10,3)
+      rect(c,'#ffbd66',pos+3,256,6,1)
+    }
+    rect(c,'#18263b',x+12,259,111,4)
+    rect(c,'#668192',x+12,259,111,1)
+    for(let j=0;j<4;j++) {
+      const a=x+176+j*15
+      polygon(c,'#e1a04d',a,258,a+8,258,a+12,263,a+4,263)
+    }
+  }
+}
+
+function hud(c,a,r) {
+  const {m,driver,totals,frame}=r
+  rect(c,'#061424eb',0,0,512,28)
+  rect(c,'#0c2238',0,27,512,1)
+  for (const [i,key,value,tint] of [[0,'fuel',r.fuel,'#ffd25c'],[1,'engine',r.engine,'#65eeff'],[2,'plate',r.armor,'#afd7f2']]) {
+    const x=7+i*63
+    sprite(c,a,key,x+7,20,13)
+    const col=value<=20?'#ff805e':tint
+    rect(c,'#495364',x+18,17,37,3)
+    rect(c,col,x+18,17,37*value/100,3)
+    label(c,['油','机','甲'][i],x+18,10,7.3,col)
+    label(c,Math.ceil(value),x+54,10,8,col,'right')
+  }
+  const [start,name]=sectors.findLast(([d])=>d<=m)
+  label(c,name,203,9,8.3,'#fff3d1')
+  label(c,Math.floor(m)+' / '+chaseLength+' m',203,19,7.2,'#add4ee')
+  label(c,Math.round(r.speed),300,10,11,r.rush?'#ffe370':r.braking?'#ff8963':'#fff','right',900)
+  label(c,r.rush?'加速':'km/h',300,20,6.4,r.rush?'#ffca57':'#b4cde5','right')
+  for (const [i,p] of ['lin','lu'].entries()) {
+    const x=311+i*55
+    const active=p===r.pilot
+    label(c,(active?'▶ ':'')+names[p],x,9,8.1,active?color[p]:'#a6b4cb')
+    label(c,String(totals[p]).padStart(4,'0'),x,19,8.4,color[p],'left')
+    if (active) rect(c,color[p],x,24,36,.9)
+  }
+  label(c,'机枪',424,9,7.5,'#cfd4de')
+  label(c,r.ammo,424,19,8.7,r.ammo?'#ffcf6c':'#ff795c')
+  rect(c,'#ffca64',0,27,512*m/chaseLength,1.1)
+  if (r.line) {
+    const {pilot,text}=r.line
+    const tx=pilot==='qin'?65:pilot==='lu'?r.luX:175
+    const y=Math.max(43,r.base-115)
+    const danger=r.enemies.some(e=>e.angle && e.hp)
+    bubble(c,pilot,text,danger?300:tx,danger?63:y,tx,r.base-53)
+  } else if (m-start<92) {
+    rect(c,'#071829ca',190,40,132,18)
+    label(c,name,256,49,10,'#ffe4a4','center')
+  }
+  let hint='W / S 换道   ·   沿坡起跳'
+  if (!driver) {
+    if (r.mounted) hint='J 前射    W + J 向上    A + W + J 左上    E 离架'
+    else if (r.atCrate) hint='已装弹   ·   按 D 回到枪架旁，再按 E'
+    else if (!r.ammo) hint=r.ammoReady?'A 到后平台补弹    ·    J 冲锋枪':'J 冲锋枪    ·    等待后方弹箱'
+    else hint='A / D 移动    K 跳    J 射击    枪架旁按 E'
+    if (r.atMount && !r.mounted) {
+      const x=192,y=r.base-84
+      const tint=r.ammo?'#ffdb83':'#fcb5a1'
+      rect(c,'#0a1627ed',x-26,y-7,51,14)
+      rect(c,tint,x-24,y-5,10,10)
+      label(c,'E',x-19,y,8,'#112137','center')
+      label(c,r.ammo?'架机枪':'弹链空',x+5,y,8,tint,'center')
+      line(c,tint,.85,x-19,y+7,x-31,y+16)
+    }
+  }
+  rect(c,'#061627f5',0,266,512,22)
+  rect(c,color[r.pilot],0,266,3,22)
+  label(c,driver?'林汐  ·  驾驶':r.mounted?'陆骁  ·  机枪':'陆骁  ·  冲锋枪',11,277,8.7,color[r.pilot])
+  label(c,hint,driver || r.mounted?92:102,277,8,'#dce4f3')
+  if (m<9490) {
+    const ready=r.convoy.some(v=>!v.skid && v.unit && v.unit.kind==='carrier')
+    label(c,ready?'打机芯':r.disabled===3?'追上赫岚':'破车 '+r.disabled+' / 3',396,277,8,ready?'#ffda70':'#ffcfb0','right')
+    const pulse=frame%90<45 && !r.switches && m>966 && m<1120
+    rect(c,pulse?'#ffe6a0':'#d6e7f3',411,270,25,13)
+    label(c,'Tab',423,277,8.3,'#111f33','center')
+    label(c,'切换'+(driver?'陆骁':'林汐'),441,277,8,'#fff')
+  }
+}
+
+export function paintChase(c,r,a,lowMotion) {
+  const t=r.time
+  c.save()
+  const bump=lowMotion?0:Math.max(r.shock/26,r.landing/33)
+  c.translate(Math.sin(t*127)*1.2*bump,Math.cos(t*98)*1.4*bump)
+  horizon(c,a,r.m/2,t)
+  const ride=lowMotion?0:Math.max(0,r.lift-24)*.27
+  c.translate(0,ride)
+  roadside(c,a,r)
+  trackDetails(c,r,lowMotion)
+  airborne(c,a,r)
+  convoy(c,a,r)
+  roadItems(c,a,r)
+  const y=r.base
+  shade(c,128,r.ground,78-.82*r.lift)
+  sprays(c,r)
+  truck(c,a,r,128,y,t,{tilt:r.pitch,spin:r.m*roadScale/12.9})
+  particles(c,a,r)
+  c.restore()
+  hud(c,a,r)
+}

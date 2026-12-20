@@ -1,0 +1,218 @@
+/* The rack fills the game viewport. The hero's weapon spans both inventory rows. */
+#panel[data-mode="armory"] {
+  --epic: #d4a1ff;
+  --rail: #62748e;
+  width: 94cqw;
+  padding: 1.8cqw 2cqw 1.5cqw;
+  text-align: left;
+  background:
+    linear-gradient(107deg, #25364c66, transparent 42%),
+    repeating-linear-gradient(135deg,#b9e2ff04 0 1px,transparent 1px 6px), #0b1523;
+  border-width: 1px;
+  border-top: .28cqw solid #e9ac49;
+  box-shadow: inset 0 0 0 .35cqw #07101a, 0 2cqw 5cqw #000b;
+}
+#panel[data-mode="armory"] #heading {
+  font-size: 2.25cqw;
+  letter-spacing: .18cqw;
+  color: #ffcd71;
+  line-height: 1.2;
+  margin: 0;
+  position: absolute;
+  left: 2.15cqw;
+}
+#panel[data-mode="armory"] #content { gap: 1.2cqw }
+.issue-meta, .issue-foot, .issue-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.issue-meta, .issue-foot {
+  color: #bcd0e4;
+  font-size: 1.25cqw;
+  min-height: 2.6cqw;
+  letter-spacing: .05cqw;
+}
+#content > .issue-meta { padding-left: 12cqw }
+.issue-meta b {
+  font-size: 1.17cqw;
+  color: #ffce89;
+  padding: .32cqw .8cqw;
+  background: #ffb44712;
+  border: 1px solid #bd8a48aa;
+}
+#issueRack {
+  display: grid;
+  grid-template-columns: 1.27fr repeat(4, 1fr);
+  gap: .92cqw;
+}
+#issueRack [data-grade="精良"] { --grade: #7bc2ff; --halo: #488ef4 }
+#issueRack [data-grade="优良"] { --grade: #7aebaf; --halo: #36d38b }
+#issueRack [data-grade="普通"] { --grade: #f2f1eb; --halo: #c5d3e2 }
+#issueRack [data-grade="史诗"], .issue-letter { --grade: var(--epic); --halo: #b268ff }
+#issueRack [data-slot] {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  gap: 0;
+  height: 16.3cqw;
+  padding: .72cqw .88cqw .91cqw;
+  background:
+    linear-gradient(90deg, #d6f3ff07 1px, transparent 1px) 50% 50%/1.45cqw 100%,
+    linear-gradient(#d6f3ff07 1px, transparent 1px) 50% 50%/100% 1.45cqw,
+    linear-gradient(163deg, color-mix(in srgb,var(--halo) 19%,#101724), #0a1221 76%);
+  border: .11cqw solid color-mix(in srgb, var(--grade) 39%, #0d1728);
+  border-radius: .22cqw;
+  box-shadow: inset 0 -.26cqw color-mix(in srgb,var(--grade) 64%,#162237);
+  opacity: 1;
+}
+#issueRack [data-slot="0"] {
+  grid-row: span 2;
+  height: auto;
+  padding: .95cqw 1.12cqw 1.2cqw;
+  background:
+    linear-gradient(134deg,#ffffff0d,transparent 26%,#af71ff0c 45%,transparent 45%),
+    radial-gradient(ellipse at 50% 35%, #7241aaca, transparent 58%),
+    linear-gradient(170deg,#3b2459,#1c1230 77%);
+}
+#issueRack button:enabled:is(:hover,:focus) {
+  outline: .16cqw solid var(--grade);
+  outline-offset: .13cqw;
+  filter: brightness(1.13);
+}
+#issueRack button:focus-visible::before {
+  content: "";
+  position: absolute;
+  top: .96cqw;
+  left: 50%;
+  transform: translateX(-50%);
+  border: .66cqw solid transparent;
+  border-top: .86cqw solid #ffe391;
+  filter: drop-shadow(0 .12cqw .16cqw #2e1718);
+}
+.issue-line {
+  width: 100%;
+  color: var(--grade);
+  font-size: 1.05cqw;
+  letter-spacing: .1em;
+}
+.issue-line i {
+  display: grid;
+  place-items: center;
+  width: 1.7cqw;
+  height: 1.7cqw;
+  border: 1px solid #acc4dd75;
+  background: #07111e96;
+  color: #fff;
+  font: bold 1.13cqw monospace;
+}
+.issue-art {
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  background: radial-gradient(ellipse 54% 43%, color-mix(in srgb, var(--halo) 42%,transparent), transparent);
+}
+.issue-art canvas, .issue-art .guide-sprite {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 .3cqw .1cqw #060c15) drop-shadow(0 0 .47cqw var(--halo));
+}
+.issue-art .guide-sprite::after {
+  position: absolute;
+  content: "";
+  inset: 47% 21% 50% 61%;
+  border-radius: 3px;
+  background: #fff1ac;
+  box-shadow: 0 0 .42cqw .12cqw #ff841f, .2cqw 0 .8cqw .2cqw #ff5425;
+}
+.issue-pistol .guide-sprite::after {
+  inset: 27% 18% 70% 52%;
+  background: #dbffff;
+  box-shadow: 0 0 .4cqw .12cqw #34f4ff, .2cqw 0 .8cqw .2cqw #58c4ff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .issue-art .guide-sprite::after { animation: cell-pulse 1.42s ease-in-out infinite alternate }
+  @keyframes cell-pulse { from { opacity:.23 } to { opacity:.91 } }
+}
+.issue-art .guide-sprite {
+  position: relative;
+  aspect-ratio: var(--frame-aspect);
+  filter: drop-shadow(0 .35cqw .12cqw #110927) drop-shadow(0 0 .7cqw #bf72ff) drop-shadow(0 0 .18cqw #efd3ff);
+}
+.issue-pistol .guide-sprite { width:68% }
+#issueRack strong, #issueReply strong {
+  color: var(--grade);
+  font-size: 1.55cqw;
+  letter-spacing: .04cqw;
+  line-height: 1.4;
+  text-shadow: 0 .15cqw #000;
+}
+#issueRack [data-slot="0"] strong { font-size: 2.12cqw }
+#issueRack [data-slot="0"] .issue-line { font-size: 1.34cqw }
+.issue-stats { font-size: 1.16cqw; color: #c7d6e3; font-variant-numeric: tabular-nums; margin-top:.26cqw }
+.issue-power {
+  margin-top: 1.08cqw;
+  border-block: 1px solid #ba88f480;
+  padding: .6cqw 0;
+  width: 100%;
+  font-size: 1.35cqw;
+  color: #f1dcff;
+  line-height: 1.6;
+  background: linear-gradient(90deg,transparent,#bb7bfa30,transparent);
+}
+.issue-sign { font-size: 1.06cqw; letter-spacing: .16em; color: #d3b5ff; margin-top: 1cqw }
+.issue-foot { font-size: 1.18cqw; min-height: 1.6cqw }
+.issue-foot b { color: #efc17f }
+.issue-foot b::before {
+  content: "";
+  display: inline-block;
+  width: 3.2cqw;
+  height: .85cqw;
+  background: repeating-linear-gradient(-60deg,#cca15f 0 .44cqw,transparent .45cqw .72cqw);
+  margin-right: .7cqw;
+}
+#issueReply {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+  background: #02060cd9;
+  z-index: 1;
+}
+.issue-message {
+  width: 64cqw;
+  padding: 1.8cqw 2.3cqw 2.1cqw;
+  background: linear-gradient(135deg,#1c2940,#0a1524 75%);
+  border: 1px solid #9babbd;
+  border-top: .4cqw solid #fab443;
+  box-shadow: 0 1.7cqw 4cqw #000b;
+}
+.issue-message.issued { border-top-color: #cf8afa }
+.issue-message.issued .issue-meta b { color: #ebc7ff; border-color: #bc78f7; background: #b662ff2b }
+.issue-letter {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 15.5cqw 1fr;
+  gap: 2.15cqw;
+  min-height: 16cqw;
+  margin: 1.45cqw 0;
+  border-block: 1px solid #b5d5ff3d;
+  padding: 1.35cqw .15cqw;
+}
+.issue-letter > div:first-child { text-align: center }
+.issue-letter .issue-art { height: 8cqw }
+#issueSpeaker { color: #ffcd7c; font-size: 1.65cqw }
+#content #issueLine { font-size: 1.6cqw; line-height: 1.68; margin: .52cqw 0 0; color: #f2f1ef }
+.issue-actions { display: flex; gap: 1.2cqw }
+#issueReply button { font-size: 1.45cqw; border-radius: .22cqw; min-height: 3.9cqw }
+#issueReply #issueTake { background: linear-gradient(#744fa1,#432967); color: #faedff; border-color: #ce98ff }
+#issueReply button:focus { outline: .15cqw solid #ffca70; outline-offset: .14cqw }
+@media (prefers-reduced-motion: no-preference) {
+  .issue-message { animation: issue-in .17s ease-out }
+  #issueRack button:enabled:is(:hover,:focus) .issue-art { transform: translateY(-.2cqw) }
+  .issue-art { transition: transform .14s }
+  @keyframes issue-in { from { transform: translateY(1cqw); opacity: .4 } }
+}
