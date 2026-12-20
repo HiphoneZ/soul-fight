@@ -1,3 +1,4 @@
+import { stepFeet, gunScale, footCycle } from './stride.js'
 import { play } from './audio.js'
 import { brawlHealth } from './brawl.js'
 import { challenges } from './challenges.js'
@@ -165,7 +166,9 @@ export class StageDirector {
     const jump=Math.max(0, Math.min(0.59,(age-0.92)*1.22))
     p.face=start.x>edge && run<1?-1:1
     p.moving=run<1
+    const previous=p.x
     p.x=start.x+(edge-start.x)*run+jump*155
+    stepFeet(p,p.moving?(p.x-previous)*p.face:0,gunScale*footCycle)
     if (jump>0) {
       p.ground=false
       p.y=floor-4*56*jump*(1-jump)

@@ -1,3 +1,4 @@
+import { stepFeet, duelScale, footCycle } from './stride.js'
 import { signatureKeys, signatureEdge, signatureOpener, holdOpener, jumpWindow, signatureTrack, stepSignature } from './signature-moves.js'
 import { lines } from './duel-lines.js'
 import { playerMoves, opponentMoves, chooseAction } from './duel-moves.js'
@@ -921,9 +922,12 @@ export class Duel {
     const m=p.move
     const waiting=m && this.canStartSignature() && !m.contact && m.age+tick===m.start &&
       this.inReach(p.face,101) && holdOpener(p.skin==='lin',m,keys,p.face,tick)
+    const px=p.x,ex=e.x
     this.move(p,e,waiting)
     this.move(e,p)
     this.space()
+    stepFeet(p,free(p) && !p.y && p.walk ? (p.x-px)*p.face : 0,p.guard?46:duelScale*footCycle)
+    stepFeet(e,free(e) && !e.y && e.walk ? (e.x-ex)*e.face : 0,e.skin==='mist'?60:54)
     this.contact(p,e)
     if (this.phase==='fight') this.contact(e,p)
     this.camera+=(clamp(((p.x+e.x)/2-256)*0.12,-10,10)-this.camera)*0.055

@@ -5,19 +5,13 @@ import { surface } from './render.js'
 // climbing, the prologues and the portrait badges. Coords are per 216×192 cell.
 const poses = {
   0:[83,46,'M60 64L70 46L81 49L87 53L97 56L96 67L80 69H60Z M109 42L118 37H146V72H114L109 64Z'],
-  1:[99,51,'M58 49L80 46L94 43L97 54L93 58L92 64L81 80H58Z M122 52L119 61L116 66L121 72L133 78L152 69V46Z'],
   2:[84,61,'M40 58H62L78 55L87 61L81 68L75 69L70 87L40 88Z M117 62L109 72L108 77L122 80L150 79V56Z'],
   3:[97,82,'M127 85L121 90L128 94L134 101L148 101V84Z'],
   4:[91,46,'M78 54L85 48L90 52L99 56L99 63L76 66Z M114 49L110 55L111 66L136 67V50Z'],
-  5:[104,56,'M69 64L83 56L99 51L102 58L98 62L94 68L80 80H68Z M124 59L118 64L117 70L130 79L149 68V52Z'],
   6:[90,67,'M65 70L79 67L86 67L87 75L81 80H65Z M115 67L110 69L109 80L133 82L143 66Z'],
   7:[105,89,'M125 94L121 99L124 105L148 107V91Z'],
   22:[94,51,'M60 50L84 44L91 53L89 60L92 68L88 74L74 78L62 77Z M121 54L116 59L110 67L122 74L147 69V52Z'],
-  23:[99,50,'M59 49L84 43L96 44L98 54L92 59L88 64L78 79H58Z M121 51L118 60L113 65L128 76L147 64V48Z'],
-  24:[100,54,'M58 53L92 43L84 57L84 63L77 72H56Z M110 54L107 60L101 63L102 72L119 76L139 66L140 46L125 46L111 58Z'],
   25:[99,55,'M67 64L84 55L96 50L101 57L96 61L90 67L92 79L80 80Z M122 59L118 60L115 70L122 77L149 67V57Z'],
-  26:[103,54,'M62 66L83 56L98 49L100 58L95 61L90 67L76 80H63Z M121 54L119 62L115 68L126 77L147 67V50Z'],
-  27:[108,57,'M67 66L97 50L99 56L96 60L90 66L75 80H65Z M121 56L115 61L115 68L119 75L147 70V52Z']
 }
 
 function segment(lin,lower) {
@@ -95,8 +89,8 @@ export function prepareGunPoses(atlas) {
   // For steep aim, straighten the torso over the belt. Running legs still
   // advance; the leaning head no longer passes through the barrel.
   for (const [key,base,dx,dy] of [
-    [1,0,-2,5],[2,0,-10,13],[22,0,-5,5],[23,0,-5,4],[24,0,-7,4],
-    [5,4,-2,6],[6,4,-9,17],[25,4,-6,9],[26,4,-3,6],[27,4,-4,7]
+    [2,0,-10,13],[22,0,-5,5],
+    [6,4,-9,17],[25,4,-6,9]
   ]) {
     const upright=frames[base],waist=base===0?69:68
     const body=surface(216,192,1,c=>{
@@ -105,6 +99,14 @@ export function prepareGunPoses(atlas) {
       c.drawImage(upright.body,0,0,216,waist+2,dx,dy,216,waist+2)
     })
     frames[key].upright={body,x:upright.x+dx/3,y:upright.y+dy/3}
+  }
+  // The articulated legs end at the belt. The two upper-body poses still
+  // expose the same shoulder anchors to the weapon solver for every angle.
+  for (const [key,waist] of [[22,78],[25,82]]) {
+    for(const pose of [frames[key],frames[key].upright]) {
+      const ctx=pose.body.getContext('2d')
+      ctx.clearRect(0,waist,216,192-waist)
+    }
   }
   for (const pilot of ['lu','lin']) frames[pilot]=[segment(pilot==='lin',false),segment(pilot==='lin',true),shoulder(pilot==='lin')]
   return frames

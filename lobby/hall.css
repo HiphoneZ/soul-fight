@@ -280,3 +280,40 @@ tbody td{color:#eef1fa}
   .play-move{width:43px;height:43px;inset:0 0 23px}
   .play-move svg{height:21px;width:21px}
 }
+
+.log-link{
+  position:absolute;top:1.6cqw;right:1.65cqw;display:flex;gap:.52em;align-items:center;
+  padding:.58em .92em;font-size:clamp(13px,1.07cqw,15px);font-weight:650;
+  border-radius:9px;background:#080e1ae8;border:1px solid #ffffff47;box-shadow:0 2px 10px #03080e40
+}
+.log-link b{color:var(--yellow);font:700 1.03em Consolas,monospace}
+.log-link:hover{background:#182433;border-color:var(--yellow)}
+#changelog{width:min(94vw,672px)}
+#log-heading span{color:var(--yellow)}
+.updates{padding:clamp(16px,3vw,30px)}
+.updates details+details{border-top:1px solid var(--edge);margin-top:18px;padding-top:18px}
+.updates summary{display:flex;gap:.7em;align-items:center;list-style:none;cursor:pointer}
+.updates summary::-webkit-details-marker{display:none}
+.updates summary:after{content:"";width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg);margin:-4px 4px 0}
+.updates details[open] summary:after{transform:rotate(225deg);margin-top:4px}
+.updates time{margin-left:auto;color:var(--muted);font:14px Consolas,monospace}
+.updates summary b{color:#171210;background:var(--yellow);font:900 16px Consolas,monospace;border-radius:5px;padding:.32em .52em}
+.updates strong{font-size:19px}
+.updates dl{margin:22px 0 0;display:grid;grid-template-columns:auto 1fr;gap:16px;line-height:1.72;font-size:15px}
+.updates dt{color:var(--yellow);font-weight:700}
+.updates dd{margin:0;color:#dbe4ef}
+@container(max-width:810px){
+  .log-link{top:4cqw;right:4cqw;font-size:12px;border-radius:16px;padding:5px 10px}
+}
+@media(max-width:480px){
+  .updates summary{gap:8px}
+  .updates summary b,.updates strong{font-size:14px}
+  .updates time{font-size:12px}
+  .updates dl{gap:12px 10px;font-size:14px}
+  #log-heading{font-size:17px}
+}
+@media(max-width:365px){
+  .updates summary{flex-wrap:wrap}
+  .updates summary:after{margin-left:auto}
+  .updates time{order:1;flex-basis:100%}
+}

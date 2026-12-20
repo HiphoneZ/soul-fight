@@ -1,3 +1,4 @@
+import { prepareWalker, walkFrame } from './walk-art.js'
 import { flashSprite, lightSprite, surface } from './render.js'
 import { fighterRegions } from './fighter-regions.js'
 
@@ -131,6 +132,7 @@ export async function prepareAtlas(name) {
       c.drawImage(image,x,y,w,h,0,0,c.canvas.width,c.canvas.height)
     })
     const normal = poses || name==='infantry' || name==='motors' ? lightSprite(frame) : frame
+    prepareWalker(key,normal)
     art[key] = {normal, hit:heroMove?normal:flashSprite(normal)}
   }
   if (poses) {
@@ -144,7 +146,8 @@ export async function prepareAtlas(name) {
   prepared.add(name)
 }
 
-export function piece(c,key,x,y,w,h,flash=false) {
+export function piece(c,key,x,y,w,h,flash=false,stride=null) {
+  if (!flash && stride!==null) return walkFrame(c,key,stride,x,y+h/2,w,h)
   c.drawImage(flash?art[key].hit:art[key].normal,x-w/2,y-h/2,w,h)
 }
 
@@ -156,8 +159,9 @@ export function drawMainGun(c,pilot,x,y,width) {
   piece(c,'signature'+index,x,y,width,width*h/w)
 }
 
-export function fighterFrame(c,key,x,y,height,anchor=0.5,hit=false) {
+export function fighterFrame(c,key,x,y,height,anchor=0.5,hit=false,stride=null) {
   const frame=hit?art[key].hit:art[key].normal
   const w=height*frame.width/frame.height
+  if (!hit && stride!==null) return walkFrame(c,key,stride,x+(.5-anchor)*w,y,w,height)
   c.drawImage(frame,x-anchor*w,y-height,w,height)
 }

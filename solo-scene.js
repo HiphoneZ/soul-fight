@@ -579,9 +579,11 @@ function evacuation(c,g,age) {
     const run=age-0.29-door*0.16-Math.floor(i/3)*0.69
     const x=x0+120+door*143+run*(95+door*15)
     if (run<0 || x>g.room.x1+24) continue
-    const step=Math.floor(run*11)%4
-    const height=(i<3?39:36)*(0.68+0.32*Math.min(1,run*4))
-    const y=floor-1-Math.abs(Math.sin(run*17))*1.45
+    const fullHeight=i<3?39:36
+    const distance=run*(95+door*15)
+    const step=Math.floor(4*distance/(fullHeight*1.23))%4
+    const height=fullHeight*(0.68+0.32*Math.min(1,run*4))
+    const y=floor+height*(step%2?.06:.01)
     glow(c,'#07131f',x,floor,15,3,0.93)
     piece(c,(i<3?'runner':'diver')+step,x,y-height/2,height,height)
   }
@@ -796,7 +798,7 @@ export function drawSceneUnit(c,e,t) {
     if (kind==='searchlight') c.rotate(e.angle*e.face)
     const foot = key==='naked' ? floor-y-h/2 : e.h-h/2
     const offset=key==='magnet'?1:key==='sentry'?4:0
-    piece(c,key,0,foot+offset,w,h,e.hit>0.025)
+    piece(c,key,0,foot+offset,w,h,e.hit>0.025,e.stride)
     if (e.aiming || e.flash>0 || e.venting) glow(c,e.venting?'#ff5533':'#ffdb56',-w*0.4,-2,16,15,0.86)
     if (e.fuse) {
       glow(c,'#ff130d',0,0,28,30,0.73+Math.cos(t*47)*0.25)

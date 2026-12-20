@@ -1,3 +1,5 @@
+import { runFighter } from './footwork.js'
+import { footCycle } from './stride.js'
 import { glow, line, ramp, rect } from './render.js'
 import { bounded, smooth, stepRate } from './chase.js'
 import { label, oval, polygon, shade, sprite, truck, enemyCar } from './chase-rig.js'
@@ -169,12 +171,12 @@ function airborneLu(c,a,pose,x,y,scale=1) {
   const h=airHeights[pose]*scale
   sprite(c,a,'soar'+pose,x,y+h*.5,h)
 }
-function sprint(c,a,x,y,h,distance) {
-  const phase=distance/(h*1.85)
-  const i=Math.floor(phase*4)%4
-  const height=h*[.84,.936,.83,.92][i]
-  const rise=Math.sin(phase*2*Math.PI)**2*h*.075
-  sprite(c,a,['dash0','dash1','dash0','dash1'][i],x,y-rise,height)
+function sprint(c,x,y,h,distance) {
+  const scale=h/360
+  c.save()
+  c.translate(x,y)
+  runFighter(c,'lu',distance/(scale*footCycle),false,scale,true)
+  c.restore()
 }
 
 function gripPoint(i,angle,length) {
@@ -414,7 +416,7 @@ export function gorgeScene(c,a,g,action,t,u,low) {
     gallery(c,a,170-u*900,385,.665)
     const x=209+u*42
     shade(c,x,150,15)
-    sprint(c,a,x,150,43,952*u)
+    sprint(c,x,150,43,436*u)
     leaves(c,900*u,t,low)
     return [x,95]
   }
@@ -424,7 +426,7 @@ export function gorgeScene(c,a,g,action,t,u,low) {
     valleyRoad(c,a,1943,t)
     landingShelf(c,a,392-223*u,148)
     if (u<.18) sprite(c,a,'crouch',189,148,34)
-    else sprint(c,a,189+66*ease((u-.18)/.82),148,50,(u-.18)*334)
+    else sprint(c,189+66*ease((u-.18)/.82),148,50,(u-.18)*185)
     leaves(c,1943+u*223,t,low)
     return [321,107]
   }
@@ -447,7 +449,7 @@ export function gorgeScene(c,a,g,action,t,u,low) {
   enemyCar(c,a,leap?346+111*p:166+180*u,floor,98,t*34)
   shade(c,x,floor,53)
   truck(c,a,r,x,floor,t,{scale:z,spin:t*31,state:'stowed'})
-  if (!leap) sprint(c,a,-15+153*u,86,26,153*u)
+  if (!leap) sprint(c,-15+153*u,86,26,153*u)
   else if (p<.88) {
     const h=p/.88
     const y=lerp(74,floor-60*z-12,h)-4*h*(1-h)*55

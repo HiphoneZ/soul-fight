@@ -1,3 +1,6 @@
+import { walkFrame } from './walk-art.js'
+import { deckRun, runFighter } from './footwork.js'
+import { footCycle } from './stride.js'
 import { gorgeScene } from './chase-gorge.js'
 import { line, rect, ramp, glow } from './render.js'
 import { bubble, pavement, water } from './chase-art.js'
@@ -36,22 +39,29 @@ function actor(c,a,key,x,y,h,face=1) {
   shade(c,x,y,h*.32)
   sprite(c,a,key,x,y,h,face)
 }
-function sprint(c,a,who,x,y,h,t) {
-  const frame=Math.floor(t*11)%4
-  const grounded=frame%2
+function sprint(c,who,x,y,h,distance) {
   shade(c,x,y,h*.37)
-  sprite(c,a,who+frame,x,y-(grounded?0:2),grounded?h:h*.94)
+  if (who==='lu' || who==='lin') {
+    const scale=h/348
+    c.save()
+    c.translate(x,y)
+    runFighter(c,who,distance/(scale*footCycle),false,scale)
+    c.restore()
+    return
+  }
+  const phase=distance/(h*(who==='coat'?1.09:1.04))
+  walkFrame(c,who+'0',phase%1,x,y,h*(who==='coat'?1.16:1),h)
 }
 // Advance a stride by distance travelled. The feet stop with the actor
 // even while the camera or a boat behind him continues moving.
-function stride(c,a,x,y,h,distance,face=1,lantern=true) {
-  const frames=lantern?['stride3','stride4','stride5','stride2','stride4','stride5']:
-    ['walk0','walk1','walk2','walk3']
-  const phase=distance/(h*.56)
-  const i=Math.floor(phase*frames.length*.5)%frames.length
-  const rise=Math.sin(phase*Math.PI)**2*h*.027
+function stride(c,x,y,h,distance,face=1,lantern=true) {
+  const phase=distance/(h*(lantern ? .82 : .78))
   shade(c,x,y,h*.32)
-  sprite(c,a,frames[i],x,y-rise,h-rise*.5,face)
+  c.save()
+  c.translate(x,y)
+  c.scale(face,1)
+  walkFrame(c,lantern?'stride4':'walk0',phase%1,0,0,h*(lantern ? .59 : .74),h)
+  c.restore()
 }
 
 function board(c,a,x,y,scale,t,u) {
@@ -78,8 +88,8 @@ function board(c,a,x,y,scale,t,u) {
     c.save()
     c.globalAlpha=1-inside
     if (u<.38) {
-      sprint(c,a,'runQin',qx,y,height,t)
-      sprint(c,a,'lin',lx,y,height*.92,t+.14)
+      sprint(c,'runQin',qx,y,height,53*scale*approach)
+      sprint(c,'lin',lx,y,height*.92,93*scale*approach)
     } else {
       sprite(c,a,'climb'+(Math.floor(up*5)%2),qx,y-20*scale*up,height)
       sprite(c,a,up<.5?'lin1':'landLin',lx,y-20*scale*up,height*.89)
@@ -89,7 +99,7 @@ function board(c,a,x,y,scale,t,u) {
   const leap=ease((u-.18)/.64)
   const luX=x-scale*(7+57*(1-leap))
   const base=y-(y-roof)*leap-25*Math.sin(leap*Math.PI)
-  const pose=u<.18?'lu'+Math.floor(t*11)%4:leap<.85?'lu1':leap<1?'landLu':'lu3'
+  const pose=u<.18?'lu':leap<.85?'lu1':leap<1?'landLu':'lu3'
   sprite(c,a,pose,luX,base,pose==='landLu'?height*.78:height)
 }
 
@@ -122,7 +132,8 @@ function introScene(c,a,g,set,action,t,u,low) {
     rect(c,'#08111c',451,100,61,119)
     for (let j=0;j<6;j++) rect(c,'#ff9a42',446+j*12,88,6,4)
     glow(c,'#ff3731',475,90,42,28,.7)
-    sprint(c,a,'coat',x,floor,84,t)
+    if (escaping && slide===1) actor(c,a,'helan',x,floor,86,-1)
+    else sprint(c,'coat',x,floor,84,x-248)
     c.save()
     c.translate(225,floor)
     c.rotate(.42*slide)
@@ -136,8 +147,8 @@ function introScene(c,a,g,set,action,t,u,low) {
       actor(c,a,'lu',130,floor,70)
       actor(c,a,'lin',62,floor+4,68)
     } else {
-      sprint(c,a,'lu',130+rush*305,floor,70,t)
-      sprint(c,a,'lin',62+rush*315,floor+4,68,t+.14)
+      sprint(c,'lu',130+rush*305,floor,70,rush*305)
+      sprint(c,'lin',62+rush*315,floor+4,68,rush*315)
     }
     return [escaping?130:62+rush*315,145]
   }
@@ -150,8 +161,8 @@ function introScene(c,a,g,set,action,t,u,low) {
       sprite(c,a,'redPod',x,184-155*u,93)
       glow(c,'#ff9324',x,180-155*u,44,47,.86)
       sprite(c,a,'pod',269,231,126)
-      sprint(c,a,'lu',76+138*ease(u),228,64,t)
-      sprint(c,a,'lin',152+126*ease(u),228,67,t+.14)
+      sprint(c,'lu',76+138*ease(u),228,64,138*ease(u))
+      sprint(c,'lin',152+126*ease(u),228,67,126*ease(u))
       return [150+126*ease(u),156]
     }
     cover(c,a.sky,.55+.42*u)
@@ -173,7 +184,7 @@ function introScene(c,a,g,set,action,t,u,low) {
       actor(c,a,'worker',321,224,73,-1)
       const d=ease((u-.42)*1.72)*136
       if (u<.42) actor(c,a,'signal',208,227,100)
-      else stride(c,a,208-d,227,100,d,-1)
+      else stride(c,208-d,227,100,d,-1)
       return [208-d,125]
     }
     c.drawImage(a.sea,0,0,748,288)
@@ -194,7 +205,7 @@ function introScene(c,a,g,set,action,t,u,low) {
     if (landed) plume(c,60,212,t,12,40)
     const leaderX=409+p*216
     enemyCar(c,a,leaderX,222,183,p*20,!landed || u>=.84)
-    if (landed && u<.84) sprint(c,a,'coat',262+u*165,215,58,t)
+    if (landed && u<.84) sprint(c,'coat',262+u*165,215,58,u*165)
     if (p<.6) {
       actor(c,a,'shield',295+p*252,218,47,-1)
       actor(c,a,'ready',333+p*252,220,43)
@@ -203,9 +214,9 @@ function introScene(c,a,g,set,action,t,u,low) {
     if (landed) {
       const qx=boatX+meet*58,qy=170+meet*57-29*Math.sin(meet*Math.PI)
       if (meet===0) sprite(c,a,'lantern',qx,qy,51)
-      else stride(c,a,qx,qy,51,meet*58)
+      else stride(c,qx,qy,51,meet*58)
     } else {
-      sprint(c,a,'runQin',163+p*290,227,51,p*290/129)
+      sprint(c,'runQin',163+p*290,227,51,p*290)
       sprite(c,a,'lamp',151+p*290,215+Math.sin(t*15),12)
     }
     if (!landed || u>.54) {
@@ -213,8 +224,8 @@ function introScene(c,a,g,set,action,t,u,low) {
         actor(c,a,'landLu',77,229,39)
         actor(c,a,'landLin',120,233,36)
       } else {
-        sprint(c,a,'lu',77+p*315,229,52,t)
-        sprint(c,a,'lin',120+p*296,233,49,t+.14)
+        sprint(c,'lu',77+p*315,229,52,p*315)
+        sprint(c,'lin',120+p*296,233,49,p*296)
       }
     }
     return [landed?101:170+p*288,157]
@@ -309,17 +320,18 @@ function interception(c,a,g,action,t,u,low) {
     deck(c,242)
     punctured(c,a,418,218,231,1)
     truck(c,a,r,76,225,t,{scale:1.55,crew:false})
-    if (!p) sprint(c,a,'coat',409+Math.min(165,t*104),221,50,t)
+    if (!p) sprint(c,'coat',409+Math.min(165,t*104),221,50,Math.min(165,t*104))
     if (p>0 && p<1) {
-      sprint(c,a,'lin',115+p*99,242,73,t)
-      actor(c,a,'step'+[0,1,2,1][Math.floor(p*9)%4],202+p*80,244,81)
+      sprint(c,'lin',115+p*99,242,73,p*99)
+      shade(c,202+p*80,244,27)
+      deckRun(c,202+p*80,244,81,p*80/(81*footCycle/342))
     } else {
       actor(c,a,'lin',115+p*99,242,73)
       actor(c,a,u<.5 && action==='lower'?'smg':'standLu',202+p*80,244,81)
     }
     if (r.vest) line(c,'#dad5bf',1,205+p*80,198,213+p*80,192)
     if (action==='lower') actor(c,a,'lowerGun',260,244,86,-1)
-    else stride(c,a,260+p*205,244,86,p*205)
+    else stride(c,260+p*205,244,86,p*205)
     return [265+p*205,153]
   }
   if (action==='sight') {
@@ -465,9 +477,12 @@ function harborScene(c,a,g,action,t,u,low) {
     sprite(c,a,'lamp',279,227,22)
     glow(c,'#ffbf4e',279,219,24,19,.85)
     const p=ease((u-.22)/.62)
-    if (p<1) sprint(c,a,'lin',-28+171*p,230,80,t)
+    if (p<1) sprint(c,'lin',-28+171*p,230,80,171*p)
     else actor(c,a,'lin',143,230,80)
-    actor(c,a,p<1?'step'+(Math.floor(t*10)%3):'standLu',532-213*p,231,87,-1)
+    if (p<1) {
+      shade(c,532-213*p,231,28)
+      deckRun(c,532-213*p,231,87,213*p/(87*footCycle/342),-1)
+    } else actor(c,a,'standLu',319,231,87,-1)
     c.restore()
     return [256,122]
   }
@@ -478,8 +493,8 @@ function harborScene(c,a,g,action,t,u,low) {
   if (action==='lamp') q='lowerLamp'
   if (currentBoat) q='qin'
   const qHeight=['rope','bend','lowerLamp'].includes(q)?82:101
-  if (action==='arrive') stride(c,a,qx,y,qHeight,qx-58)
-  else if (action==='castOff' && u<.62) stride(c,a,qx,y,101,qx-170,1,false)
+  if (action==='arrive') stride(c,qx,y,qHeight,qx-58)
+  else if (action==='castOff' && u<.62) stride(c,qx,y,101,qx-170,1,false)
   else actor(c,a,q,qx,y,qHeight)
   if (action!=='arrive' && action!=='lamp') {
     sprite(c,a,'lamp',215,y+1,23)

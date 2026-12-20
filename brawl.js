@@ -1,3 +1,4 @@
+import { stepFeet, brawlScale, footCycle, guardSteps } from './stride.js'
 import { signatureKeys, signatureEdge, signatureOpener, holdOpener, jumpWindow, signatureTrack, stepSignature } from './signature-moves.js'
 import { play } from './audio.js'
 import { floor } from './sectors.js'
@@ -782,6 +783,7 @@ function playerStep(g,dt,keys,press) {
   if (locked || p.crouch) vx=0
   if (t<b.dodgeUntil) vx=sliding?b.dodgeFace*(b.lin?371:319):0
   p.dash = sliding?0.01:0
+  const beforeStep=p.x
   p.moving = Math.abs(vx)>0
   const right = exitOpen(g) ? r.x1+24 : r.x1-24
   p.x = clamp(p.x+vx*dt,r.x0+13,right)
@@ -802,6 +804,7 @@ function playerStep(g,dt,keys,press) {
     p.vy=0
     p.ground=true
   }
+  stepFeet(p,p.moving && p.ground && !a && !sliding ? (p.x-beforeStep)*p.face : 0,blocking?22:brawlScale*footCycle)
   if (a && elapsed>=a.start && elapsed<a.end) resolveStrike(g,a)
   if (r.index===5 && p.x>=r.x0+140 && !b.blade) {
     b.sequence = {kind:'blade',at:t,start:g.camera}
@@ -945,7 +948,12 @@ export function stepBrawl(g,dt,keys,press) {
     else queueWave(g)
     const tokens={used:g.enemies.filter((e)=>e.swing && e.hp>0).length,limit:b.rage===100?5:2}
     for (const e of g.enemies) {
-      if (e.hp>0 && !e.entry && (!moving || moving.target!==e)) enemyStep(g,e,dt,tokens)
+      if (e.hp>0 && !e.entry && (!moving || moving.target!==e)) {
+        const lastX=e.x
+        enemyStep(g,e,dt,tokens)
+        const walking=!e.jump && !e.launch && e.stun<=0 && !e.swing && !(t<e.downUntil) && e.y===floor-14
+        stepFeet(e,walking?(e.x-lastX)*e.face:0,guardSteps[e.kind])
+      }
       if (g.result) return
     }
   }

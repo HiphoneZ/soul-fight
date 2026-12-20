@@ -29,6 +29,7 @@
     <symbol id="keys" viewBox="0 0 24 24"><rect x="1.6" y="4.4" width="20.8" height="15.2" rx="2"/><path d="M5 8.6h.3m3 0h.3m3.3 0h.3m3.1 0h.3m3.2 0h.3M5 12h.3m3 0h.3m3.3 0h.3m3.1 0h.3m3.2 0h.3M8 15.6h8"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
     <symbol id="reel" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="18" rx="3"/><path d="m10 8 7 4-7 4Z" class="solid"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 3v6h6M3.5 8.5a9 9 0 1 1 .2 7.5M12 7v5l3.5 2.3"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
   </svg>
   <header class="mast"><div class="wrap">
@@ -51,6 +52,9 @@
         <img class="keyart" alt="">
         <div class="feature-copy">
           <div class="category"><svg aria-hidden="true"><use href="#pad"/></svg><span class="players"></span><i></i><span class="genre"></span></div>
+          <button type="button" class="log-link" aria-haspopup="dialog">
+            <svg aria-hidden="true"><use href="#history"/></svg>版本日志 <b></b>
+          </button>
           <h2></h2>
           <div class="english" lang="en"></div>
           <p class="pitch"></p>
@@ -74,6 +78,10 @@
       <span class="time"></span>
     </button>
   </template>
+  <dialog id="changelog" aria-labelledby="log-heading">
+    <div class="bar"><h2 id="log-heading"><span></span>版本日志</h2><button class="close" aria-label="关闭版本日志" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button></div>
+    <div class="updates"></div>
+  </dialog>
   <dialog id="theater" aria-labelledby="film-heading">
     <div class="bar"><h2 id="film-heading"></h2><button class="close" type="button" aria-label="关闭播放器" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button></div>
     <video controls playsinline preload="none" aria-label="预告片"></video>
