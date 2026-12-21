@@ -1645,7 +1645,10 @@ th {
 }
 .lobby-return:hover,.lobby-return:focus-visible{color:#ffca56;border-color:#ffca56}
 main:has(#home[hidden]) .lobby-return,main:has(#overlay:not([hidden])) .lobby-return{display:none}
-@media(max-width:880px){.lobby-return{display:none}}
+@media(max-width:880px){
+  main:has(#home:not([hidden])):has(#overlay[hidden]) .brand-title{display:none}
+  .lobby-return{margin-left:0;white-space:nowrap}
+}
 
 /* Chapters share a frame. Only the middle can scroll on short screens. */
 #panel[data-mode="choose"] {

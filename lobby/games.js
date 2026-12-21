@@ -1,4 +1,4 @@
-// 添加新游戏时在此数组增加一项。入口、封面、标题图和视频地址均相对于大厅首页。
+// 独立大厅读取这里的游戏资料。入口、封面、标题图和视频地址均相对于本游戏首页。
 // titleArt、guide、trailers 可省略。每支预告用自己的封面和片长。
 export const games = [
   {
@@ -8,7 +8,7 @@ export const games = [
     players: '单人',
     genre: '横版动作射击',
     pitch: '开局一双拳，刀枪全靠抢。',
-    entry: './play.html',
+    entry: './',
     hero: 'lobby/heroes.webp',
     titleArt: 'lobby/title.webp',
     guide: 'soul-fight',
