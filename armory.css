@@ -1,7 +1,6 @@
 /* The rack fills the game viewport. The hero's weapon spans both inventory rows. */
 #panel[data-mode="armory"] {
-  --epic: #d4a1ff;
-  --rail: #62748e;
+  --legend: #ff7069;
   width: 94cqw;
   padding: 1.8cqw 2cqw 1.5cqw;
   text-align: left;
@@ -46,16 +45,16 @@
   grid-template-columns: 1.27fr repeat(4, 1fr);
   gap: .92cqw;
 }
-#issueRack [data-grade="精良"] { --grade: #7bc2ff; --halo: #488ef4 }
-#issueRack [data-grade="优良"] { --grade: #7aebaf; --halo: #36d38b }
-#issueRack [data-grade="普通"] { --grade: #f2f1eb; --halo: #c5d3e2 }
-#issueRack [data-grade="史诗"], .issue-letter { --grade: var(--epic); --halo: #b268ff }
+#issueRack [data-grade="精良"] { --grade: #7aebaf; --halo: #36d38b }
+#issueRack [data-grade="稀有"] { --grade: #7bc2ff; --halo: #488ef4 }
+#issueRack [data-grade="史诗"] { --grade: #d4a1ff; --halo: #b268ff }
+#issueRack [data-grade="传说"], .issue-letter { --grade: var(--legend); --halo: #ff303b }
 #issueRack [data-slot] {
   display: flex;
   flex-direction: column;
   position: relative;
   gap: 0;
-  height: 16.3cqw;
+  height: 17.65cqw;
   padding: .72cqw .88cqw .91cqw;
   background:
     linear-gradient(90deg, #d6f3ff07 1px, transparent 1px) 50% 50%/1.45cqw 100%,
@@ -71,9 +70,9 @@
   height: auto;
   padding: .95cqw 1.12cqw 1.2cqw;
   background:
-    linear-gradient(134deg,#ffffff0d,transparent 26%,#af71ff0c 45%,transparent 45%),
-    radial-gradient(ellipse at 50% 35%, #7241aaca, transparent 58%),
-    linear-gradient(170deg,#3b2459,#1c1230 77%);
+    linear-gradient(134deg,#ffffff0d,transparent 26%,#ff77770e 45%,transparent 45%),
+    radial-gradient(ellipse at 50% 35%, #b82331af, transparent 58%),
+    linear-gradient(170deg,#56202a,#220f19 77%);
 }
 #issueRack button:enabled:is(:hover,:focus) {
   outline: .16cqw solid var(--grade);
@@ -109,6 +108,7 @@
 .issue-art {
   position: relative;
   flex: 1;
+  min-height: 0;
   display: grid;
   place-items: center;
   width: 100%;
@@ -120,6 +120,7 @@
   height: auto;
   filter: drop-shadow(0 .3cqw .1cqw #060c15) drop-shadow(0 0 .47cqw var(--halo));
 }
+.issue-art canvas { position: absolute; height: 100%; object-fit: contain }
 .issue-art .guide-sprite::after {
   position: absolute;
   content: "";
@@ -140,7 +141,7 @@
 .issue-art .guide-sprite {
   position: relative;
   aspect-ratio: var(--frame-aspect);
-  filter: drop-shadow(0 .35cqw .12cqw #110927) drop-shadow(0 0 .7cqw #bf72ff) drop-shadow(0 0 .18cqw #efd3ff);
+  filter: drop-shadow(0 .35cqw .12cqw #110927) drop-shadow(0 0 .7cqw #ff3847) drop-shadow(0 0 .18cqw #ffd3cc);
 }
 .issue-pistol .guide-sprite { width:68% }
 #issueRack strong, #issueReply strong {
@@ -150,20 +151,39 @@
   line-height: 1.4;
   text-shadow: 0 .15cqw #000;
 }
-#issueRack [data-slot="0"] strong { font-size: 2.12cqw }
+#issueRack [data-slot="0"] strong { font-size: 1.96cqw }
 #issueRack [data-slot="0"] .issue-line { font-size: 1.34cqw }
-.issue-stats { font-size: 1.16cqw; color: #c7d6e3; font-variant-numeric: tabular-nums; margin-top:.26cqw }
+#issueRack .issue-long { font-size: 1.22cqw; line-height: 1.78 }
+.issue-kind { display: block; font-size: 1.04cqw; color: #c1cdda; letter-spacing: .05em; line-height: 1.55 }
+[data-slot="0"] .issue-kind { font-size: 1.27cqw; color: #ffcfbc }
+.issue-stats {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: .55cqw;
+  padding-top: .54cqw;
+  border-top: 1px solid #b6cce833;
+  color: #b0bfd2;
+  font-size: 1.03cqw;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.issue-stats span + span { border-left: 1px solid #b6cce82e }
+.issue-stats b { display: block; margin-top: .16cqw; color: #f6f8fc; font-size: 1.34cqw }
+[data-slot="0"] .issue-stats { margin-top: 1cqw; padding-top: 1cqw; font-size: 1.16cqw }
+[data-slot="0"] .issue-stats b { font-size: 1.57cqw }
+[data-slot="0"] .issue-stats span:last-child b { color: var(--legend) }
 .issue-power {
   margin-top: 1.08cqw;
-  border-block: 1px solid #ba88f480;
+  border-block: 1px solid #ff676780;
   padding: .6cqw 0;
   width: 100%;
   font-size: 1.35cqw;
-  color: #f1dcff;
+  color: #ffded6;
   line-height: 1.6;
-  background: linear-gradient(90deg,transparent,#bb7bfa30,transparent);
+  background: linear-gradient(90deg,transparent,#ff50432c,transparent);
 }
-.issue-sign { font-size: 1.06cqw; letter-spacing: .16em; color: #d3b5ff; margin-top: 1cqw }
+.issue-sign { font-size: 1.06cqw; letter-spacing: .16em; color: #ffafa5; margin-top: 1cqw }
 .issue-foot { font-size: 1.18cqw; min-height: 1.6cqw }
 .issue-foot b { color: #efc17f }
 .issue-foot b::before {
@@ -190,8 +210,8 @@
   border-top: .4cqw solid #fab443;
   box-shadow: 0 1.7cqw 4cqw #000b;
 }
-.issue-message.issued { border-top-color: #cf8afa }
-.issue-message.issued .issue-meta b { color: #ebc7ff; border-color: #bc78f7; background: #b662ff2b }
+.issue-message.issued { border-top-color: #ff615a }
+.issue-message.issued .issue-meta b { color: #ffc4c0; border-color: #ff756a; background: #ff54452b }
 .issue-letter {
   display: grid;
   align-items: center;
@@ -208,7 +228,7 @@
 #content #issueLine { font-size: 1.6cqw; line-height: 1.68; margin: .52cqw 0 0; color: #f2f1ef }
 .issue-actions { display: flex; gap: 1.2cqw }
 #issueReply button { font-size: 1.45cqw; border-radius: .22cqw; min-height: 3.9cqw }
-#issueReply #issueTake { background: linear-gradient(#744fa1,#432967); color: #faedff; border-color: #ce98ff }
+#issueReply #issueTake { background: linear-gradient(#a3353a,#681d29); color: #fff6eb; border-color: #ff7f72 }
 #issueReply button:focus { outline: .15cqw solid #ffca70; outline-offset: .14cqw }
 @media (prefers-reduced-motion: no-preference) {
   .issue-message { animation: issue-in .17s ease-out }

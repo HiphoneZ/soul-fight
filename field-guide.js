@@ -114,11 +114,11 @@ export const tools = Object.entries(equipment).map(([id,spec])=>{
 export const prologueGear=[
   {id:'cleaver',award:'barehand_blade',name:'工业大刀',hero:'陆骁',stage:'码头突围',from:'scrapper',
     tip:'从拆船打手手中夺下。双手握紧缠柄，踏步横斩能扫过身前的一排敌人。',reach:70,chain:'2 / 2 / 3',finisher:'圆月旋风斩'},
-  {id:'rifle',award:'era_changed',name:'能量步枪',hero:'陆骁',stage:'码头突围',art:['p2-signature',1,2,0],
+  {id:'rifle',award:'era_changed',name:'能量步枪',model:'BR-01「破浪」',hero:'陆骁',stage:'码头突围',art:['p2-signature',1,2,0],
     source:'军备栈桥 · 黑潮军火押运箱',tip:'截下黑潮运往前线的军火，从押运车上取走。自丛林前哨起可装 S 散射弹或 R 速射弹。'},
   {id:'dagger',award:'give_me_that',name:'高频双刃',hero:'林汐',stage:'暗牢脱身',from:'shade',
     tip:'从暗影刺客手中夺下一对弧刃。双手交叉快斩，满气旋斩能逼出身边的隐身刺客。',reach:55,chain:'1 / 2 / 2',finisher:'冰青旋刃绽放'},
-  {id:'pistol',award:'cards_on_table',name:'能量手枪',hero:'林汐',stage:'暗牢脱身',art:['p2-signature',1,2,1],
+  {id:'pistol',award:'cards_on_table',name:'能量手枪',model:'BP-05「流光」',hero:'林汐',stage:'暗牢脱身',art:['p2-signature',1,2,1],
     source:'冰牢军械库 · 黑潮军备箱',tip:'劈开黑潮军械库的封存箱，缴获青光能量手枪。自极夜冰牢起可装 S 散射弹或 R 速射弹。'}
 ]
 

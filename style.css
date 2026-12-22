@@ -1620,7 +1620,7 @@ th {
 }
 
 #panel[data-mode="backups"] {
-  width: min(93%, 54cqw);
+  width: min(94%, 68cqw);
   background: linear-gradient(148deg,#14243b,#0c1726 63%);
 }
 #localSaves svg { color: var(--amber) }
@@ -1637,7 +1637,7 @@ th {
 .save-profile b { display:block; overflow:hidden; white-space: nowrap; text-overflow:ellipsis; font-size:1.75cqw; margin-bottom:.38cqw }
 .save-state { font-size:1.2cqw; color:#88f4cf; border:1px solid #38796f; background:#103837; padding:.45em .6em }
 .save-state[data-warn="true"] {color:#ffc273;background:#42270e;border-color:#996032}
-.save-totals { display:grid; grid-template-columns:repeat(3,1fr); background:#071124; border:1px solid #304864; padding:1.05cqw 0; gap:0 }
+.save-totals { display:grid; grid-template-columns:repeat(4,1fr) 1.28fr; background:#071124; border:1px solid #304864; padding:1.05cqw 0; gap:0 }
 .save-totals div { text-align:center;font-size:1.15cqw;color:#b2c8e4 }
 .save-totals div + div { border-left:1px solid #354960 }
 #content .save-totals strong { display:block; font: bold 2cqw/1.1 Consolas,monospace; padding-top:.48cqw; color:#faf4e1 }

@@ -130,6 +130,15 @@ function leg(c,parts,p) {
   place(c,parts.foot,p.x,p.y,p.a)
 }
 
+function trailingBlade(c,x,y,angle,layer) {
+  c.save()
+  c.translate(x,y)
+  c.rotate(angle)
+  c.scale(1/brawlScale,-1/brawlScale)
+  shipBlade(c,4,0,0,layer)
+  c.restore()
+}
+
 function arms(c,rig,t,near,armed) {
   // Drive the opposite shoulder with the leading knee. Lin's hand
   // clears the rising thigh throughout the crossover.
@@ -141,20 +150,20 @@ function arms(c,rig,t,near,armed) {
   let elbow=lin?1.84+.99*swing:1.67+swing*.91
   let hand=lin ? .1+1.26*swing:elbow-1.46+swing*.21
   if (!near && !armed && !lin) hand-=.45*Math.max(0,-s)
-  if(armed && (!near || lin)) {
+  if(armed && lin) {
     elbow=near?2.64+.22*s:1.14-.13*s
     hand=near?2.32+.24*s:-.34+.12*lift
+  } else if (armed) {
+    // Keep the cleaver trailing behind the near hip. The free arm leads.
+    elbow=near?3.025+.10*s+.025*lift:1.15-.53*s
+    hand=near?2.16+.14*s-.07*lift:-.63-.52*s+.075*lift
   }
   const ex=sx+52*Math.cos(elbow),ey=sy+52*Math.sin(elbow)
   const wx=ex+55*Math.cos(hand),wy=ey+55*Math.sin(hand)
-  const blade=armed && !lin && !near
-  const angle=-.17+.056*lift+.05*s
-  const bx=wx*brawlScale+4*Math.cos(angle),by=wy*brawlScale+4*Math.sin(angle)
-  if(blade) {
-    c.save()
-    c.scale(1/brawlScale,1/brawlScale)
-    shipBlade(c,bx,by,angle,'grip')
-    c.restore()
+  const blade=armed && !lin && near
+  const angle=Math.PI-.163-.014*s+.023*lift
+  if (blade) {
+    trailingBlade(c,wx,wy,angle,'grip')
   } else if(armed && lin) {
     c.save()
     c.translate(wx,wy)
@@ -165,11 +174,8 @@ function arms(c,rig,t,near,armed) {
   }
   place(c,rig.arm,sx,sy,elbow)
   place(c,rig.fist,ex,ey,hand)
-  if(blade) {
-    c.save()
-    c.scale(1/brawlScale,1/brawlScale)
-    shipBlade(c,bx,by,angle,'edge')
-    c.restore()
+  if (blade) {
+    trailingBlade(c,wx,wy,angle,'edge')
   }
 }
 
