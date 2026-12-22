@@ -13,6 +13,7 @@ import { fitBattleCanvas } from './render.js'
 import { loadReactorScene, prepareReactorBackdrop } from './reactor-art.js'
 import { loadSoloScene, prepareSoloScene } from './solo-scene.js'
 import { armoryKey, showArmory } from './armory.js'
+import { playDuration } from './play-stats.js'
 import { createArchive } from './archive.js'
 import { ACHIEVEMENTS } from './achievements.js'
 import { artifacts } from './artifacts.js'
@@ -248,6 +249,9 @@ function show(next) {
   keys.clear()
   press.clear()
   mode = next
+  archive.playStats.enable((next === 'story' ||
+    next === 'play' && !game.result && !game.practice ||
+    next === 'arena' && !duel.practice && !duel.result))
   if (next !== 'play') {
     reactorOverlay.hide()
     $('artifactHold').hidden = true
@@ -560,7 +564,10 @@ function arenaFrame(delta) {
   if (viewportDirty || displayRatio!==devicePixelRatio) fitViewport()
   acc+=delta
   while (acc>=1/tickRate && !duel.result) {
+    const fighter = duel.p
+    const alive = fighter.hp > 0
     duel.tick(keys,press)
+    if (alive && fighter.hp === 0) archive.playStats.down()
     press.clear()
     acc-=1/tickRate
   }
@@ -668,6 +675,7 @@ function chaseFrame(delta) {
   acc+=delta
   while (acc>=1/tickRate && !game.result) {
     game.tick(keys,press)
+    if (game.result === 'lost') archive.playStats.down()
     press.clear()
     acc-=1/tickRate
     if (game.phase!==previous) {
@@ -902,13 +910,15 @@ $('localSaves').onclick = () => {
         <div>战役通关<strong id="campaignCount"></strong></div>
         <div>个人最高分<strong id="localScore"></strong></div>
         <div>战地成就<strong id="localAwards"></strong></div>
+        <div>累计死亡<strong id="localDeaths"></strong></div>
+        <div>游玩时间<strong id="localTime"></strong></div>
       </div>
       <p>${warning?'浏览器阻止了本地存储。关闭页面前请先导出存档。':'进度保存在当前浏览器。更换设备、清理网站数据或退出隐私模式前，请先导出存档。'}</p>
       <div class="save-actions">
         <button class="primary" id="exportSave">导出存档</button><button id="importSave">导入存档</button>
         <input type="file" accept=".json,application/json" id="readSave" hidden>
       </div>
-      <small id="saveResult" role="status">导入会合并两份进度，保留更远的检查点、最高分和已收集的物品。</small>
+      <small id="saveResult" role="status">导入会合并两份进度，保留更远的检查点、最高分和收藏。死亡次数与游玩时间分别取较大值。</small>
     </div>`)
   portrait($('savePortrait'),'lu')
   const result=$('saveResult'),input=$('readSave'),saveBtn=$('exportSave'),loadBtn=$('importSave')
@@ -918,6 +928,9 @@ $('localSaves').onclick = () => {
     const place=next.checkpoint?checkpointLabel(next):'起点'
     $('playerLabel').textContent=playerName(profile)
     $('savePosition').textContent=count===stages.length?'主线已通关':number(count+1)+'  '+stages[count].name+' · '+place
+    const { deaths, ms } = archive.playStats.totals
+    $('localDeaths').textContent=deaths+' 次'
+    $('localTime').textContent=playDuration(ms)
     $('campaignCount').textContent=count+' / '+stages.length
     $('localScore').textContent=$('best').textContent
     $('localAwards').textContent=Object.keys(archive.state.unlocked).length+' / '+ACHIEVEMENTS.length

@@ -1,3 +1,4 @@
+import { createPlayStats } from './play-stats.js'
 import { AchievementTracker, activeAwards, mergeAchievements, eventId } from './achievements.js'
 import { chaseId } from './chase-course.js'
 import { byKind, guideId, emptyCodex, mergeCodex, recordEvent } from './field-guide.js'
@@ -26,8 +27,17 @@ export function createArchive(write, onConnection, onChange, onUnlock) {
     recordEvent(codex,event)
     submit('codex',{event})
   }
+  const playStats = createPlayStats(submit)
   const hooks = {
     ...tracker.hooks,
+    heroDamaged(game,detail) {
+      tracker.hooks.heroDamaged(game,detail)
+      if (detail.hero.hp === 0) playStats.down()
+    },
+    stageEnded(game,detail) {
+      tracker.hooks.stageEnded(game,detail)
+      playStats.enable(false)
+    },
     enemySeen(game,{enemy}) { track(game,'seen',guideId(enemy)) },
     enemyKilled(game,detail) {
       tracker.hooks.enemyKilled(game,detail)
@@ -75,7 +85,8 @@ export function createArchive(write, onConnection, onChange, onUnlock) {
     flush()
   }
 
-  function accept({ achievements, earned, codex:book }) {
+  function accept({ achievements, earned, codex:book, stats }) {
+    if (stats) playStats.accept(stats)
     if (earned) {
       for (const id of Object.keys(earned)) if (!state.unlocked[id]) onUnlock(activeAwards.get(id))
       mergeAchievements(state, { unlocked: earned })
@@ -126,7 +137,7 @@ export function createArchive(write, onConnection, onChange, onUnlock) {
       if (route === 'codex') {
         if (!delta.event) mergeCodex(codex,delta)
       }
-      else if (!delta.event) mergeAchievements(state, delta)
+      else if (route === 'achievements' && !delta.event) mergeAchievements(state, delta)
     }
     onChange()
     flush()
@@ -168,5 +179,5 @@ export function createArchive(write, onConnection, onChange, onUnlock) {
       submit('codex',{artifacts:{C18:artifacts.C18}})
     }
   }
-  return { tracker, hooks, confirmProgress, chaseEvent:track, artifacts, codex, state, load, accept, flush, read, duelTechnique, settleDuel, completeEnding, get pending() { return queue.length>0 } }
+  return { tracker, playStats, hooks, confirmProgress, chaseEvent:track, artifacts, codex, state, load, accept, flush, read, duelTechnique, settleDuel, completeEnding, get pending() { return queue.length>0 } }
 }

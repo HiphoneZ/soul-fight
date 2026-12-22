@@ -5,27 +5,38 @@ import { portrait } from './achievement-ui.js'
 import { drawSurplus } from './armory-art.js'
 
 // The numbers belong to the enemy's requisition slips, not the combat formulas.
-const stock = [
-  ['hunter', '猎手步枪', '精良', 92, 48],
-  ['drum', '转盘轻机枪', '精良', 86, 34],
-  ['folding', '折托冲锋枪', '精良', 57, 83],
-  ['double', '双管猎枪', '优良', 95, 32],
-  ['carbine', '巡逻卡宾枪', '优良', 72, 71],
-  ['pump', '泵动霰弹枪', '优良', 89, 43],
-  ['revolver', '老式左轮', '普通', 77, 54],
-  ['sidearm', '制式手枪', '普通', 43, 88]
+// Each row keeps its weapon class, highest rarity on the left. Slots follow this order.
+const longGuns = [
+  ['hk', 'HK416F', '半自动／全自动步枪', '史诗', 83, 84, 30],
+  ['m4', 'M4A1', '半自动／全自动步枪', '稀有', 78, 82, 30],
+  ['ef', 'EF88', '无托步枪 · 半自动／全自动', '稀有', 80, 81, 30],
+  ['g36', 'HK G36', '半自动／全自动步枪', '精良', 76, 76, 30],
+  ['m10', 'M1014', '半自动霰弹枪', '史诗', 94, 62, 7],
+  ['m3', 'Benelli M3', '泵动／半自动霰弹枪', '稀有', 91, 56, 7],
+  ['r870', 'Remington 870', '泵动式霰弹枪', '精良', 90, 45, 4],
+  ['m26', 'M26 MASS', '直拉栓动式霰弹枪', '精良', 85, 57, 5]
+]
+const shortGuns = [
+  ['m17', 'SIG M17', '击针式半自动手枪', '史诗', 59, 93, 17],
+  ['g17', 'Glock 17 Gen4', '击针式半自动手枪', '稀有', 53, 91, 17],
+  ['p8', 'HK P8', '击锤式半自动手枪', '精良', 51, 86, 15],
+  ['b92', 'Beretta 92 FS', '击锤式半自动手枪', '精良', 56, 82, 15],
+  ['mp7', 'HK MP7', '半自动／全自动冲锋枪', '史诗', 69, 88, 40],
+  ['mp5', 'HK MP5', '半自动／全自动冲锋枪', '稀有', 65, 82, 30],
+  ['evo', 'CZ Scorpion EVO 3 A1', '冲锋枪 · 单发／点射／连发', '稀有', 66, 83, 30],
+  ['pmx', 'Beretta PMX', '半自动／全自动冲锋枪', '精良', 60, 80, 30]
 ]
 const advice = {
   lu: [
     ['押运员的便签', '哥们儿，你手里这把挺好。可箱底那两种弹，只有第一把能量步枪吃得下。'],
-    ['押运单背面', '紫字，史诗级，还白送！隔壁班长打了三年申请，你倒好，往回放了两次。'],
+    ['押运单背面', '红字，传说级，子弹管够！隔壁班长打了三年申请，你倒好，往回放了两次。'],
     ['策划的小字批注', '实话说了吧，能量步枪是我亲儿子。后面那一路的 S 弹、R 弹，全是给它留的。'],
     ['秦望挤进了旁白', '不听老人言，吃亏在眼前。陆骁，劝劝屏幕前那位。船都开走两班了！'],
     ['策划跳上了押运车', '哼，今天你拿也得拿，不拿也得拿！能量步枪我塞你怀里了。车，开走！']
   ],
   lin: [
     ['军械库自动终端', '检索完毕。能同时兼容 S 弹和 R 弹的只有能量手枪。已为您贴心地排在第一位。'],
-    ['军械库自动终端', '您刚刚绕开了全库唯一的史诗装备。请问，是紫色还不够紫吗？'],
+    ['军械库自动终端', '您刚刚绕开了全库唯一的传说装备。需要把「无限」再写大一点吗？'],
     ['终端切到了人工', '林小姐，您下一关举着能量手枪的出场照都拍好了。重拍得从我工资里扣。'],
     ['值班员捂住了话筒', '她又没选！谁给玩家做了九个按钮？……喂？您还听得见啊？'],
     ['终端恢复了自信', '检测到选择困难。已替您把能量手枪塞进枪套。感谢您自愿配合，投诉键已拆除。']
@@ -34,10 +45,15 @@ const advice = {
 const $ = id => document.getElementById(id)
 const mainArt = gun => `<span class="issue-art issue-${gun.id}">${portrait(gun)}</span>`
 
+function stats(power, handling, capacity) {
+  return `<span class="issue-stats"><span>威力<b>${power}</b></span><span>操控<b>${handling}</b></span><span>弹容量<b>${capacity}</b></span></span>`
+}
+
 export function showArmory(g, panel, resume) {
   const scene = g.brawl.sequence
   const lin = g.brawl.lin
   const gun = prologueGear.find(item => item.id === (lin ? 'pistol' : 'rifle'))
+  const stock = lin ? shortGuns : longGuns
   const origin = lin ? '冰牢军械库' : '军备栈桥'
   const mark = lin ? '库存清单' : '押运清单'
   const issuer = lin ? '黑潮军械库' : '黑潮军火押运车'
@@ -45,19 +61,21 @@ export function showArmory(g, panel, resume) {
   panel('armory', '缴获主枪', `
     <div class="issue-meta"><span>${serial}　·　${origin}</span><b>${mark}　/　限领一件</b></div>
     <div id="issueRack" role="group" aria-label="选择缴获的枪械">
-      <button data-slot="0" data-grade="史诗">
-        <span class="issue-line"><i>1</i>史诗</span>
+      <button data-slot="0" data-grade="传说">
+        <span class="issue-line"><i>1</i>传说</span>
         ${mainArt(gun)}
-        <strong>${gun.name}</strong>
-        <span class="issue-stats">威力 ${lin ? 81 : 84}　操控 ${lin ? 96 : 91}</span>
+        <strong>${gun.model}</strong>
+        <span class="issue-kind">${gun.name}</span>
+        ${lin ? stats(81,96,'无限') : stats(84,91,'无限')}
         <span class="issue-power">可装 S 散射弹<br>或 R 速射弹</span>
         <span class="issue-sign">${gun.hero}　·　专属</span>
       </button>
-      ${stock.map(([id,name,grade,power,handling],i) => `<button data-slot="${i+1}" data-grade="${grade}">
+      ${stock.map(([id,name,type,grade,power,handling,capacity],i) => `<button data-slot="${i+1}" data-grade="${grade}">
         <span class="issue-line"><i>${i+2}</i>${grade}</span>
         <span class="issue-art"><canvas width="900" height="300" data-model="${id}" aria-hidden="true"></canvas></span>
-        <strong>${name}</strong>
-        <span class="issue-stats">威力 ${power}　操控 ${handling}</span>
+        <strong${name.length>15 ? ' class="issue-long"' : ''}>${name}</strong>
+        <span class="issue-kind">${type}</span>
+        ${stats(power,handling,capacity)}
       </button>`).join('')}
     </div>
     <div class="issue-foot"><b>${issuer}</b><span>方向键选枪　J / 回车领取　数字 1–9 直选　Esc 暂停</span></div>
@@ -86,7 +104,7 @@ export function showArmory(g, panel, resume) {
       <div class="issue-meta"><span>第 ${scene.refusals} 次申请　·　${stock[scene.slot-1][1]}</span>
         <b>${forced ? '强制发放' : '申请退回'}</b></div>
       <div class="issue-letter">
-        <div>${mainArt(gun)}<strong>${gun.name}</strong></div>
+        <div>${mainArt(gun)}<strong>${gun.model}</strong><span class="issue-kind">${gun.name} · 传说</span></div>
         <div><b id="issueSpeaker">${speaker}</b><p id="issueLine">${line}</p></div>
       </div>
       <div class="issue-actions">

@@ -9,7 +9,7 @@ import { equipment } from './equipment.js'
 const byDuel=new Map(challenges.map(c=>[c.id,c]))
 const schema='soul-fight-web:1'
 export function newProfile() {
-  return {id:1, name:null, stages:[], achievements:emptyAchievements(), codex:emptyCodex()}
+  return {id:1, name:null, stages:[], stats:{ms:0,deaths:0}, achievements:emptyAchievements(), codex:emptyCodex()}
 }
 
 function ensure(ok,msg='存档文件格式不正确') {
@@ -174,8 +174,8 @@ export function checkpoint(p,input){
 }
 
 export function serialize(profile) {
-  const {name,stages,achievements,codex}=profile
-  return JSON.stringify({format:schema,exportedAt:Date.now(),name,stages,achievements,codex},null,2)
+  const {name,stages,achievements,codex,stats}=profile
+  return JSON.stringify({format:schema,exportedAt:Date.now(),name,stages,achievements,codex,stats},null,2)
 }
 const collectionKeys=new Set([...notes.keys(),...vehicleGear.map(w=>w.id)])
 function verifyBook(book) {
@@ -232,6 +232,10 @@ export function parseSave(text) {
     ensure(row.stage===p.stages.length+1)
     keepStage(p,row)
   }
+  if (data.stats !== undefined) {
+    ensure(isObject(data.stats) && integer(data.stats.ms) && integer(data.stats.deaths))
+    p.stats={ms:data.stats.ms,deaths:data.stats.deaths}
+  }
   p.achievements=verifyAwards(data.achievements)
   p.codex=verifyBook(data.codex)
   if(p.codex.artifacts.C18)ensure(cleared(p,chaseId))
@@ -240,6 +244,10 @@ export function parseSave(text) {
 export function mergeSave(p,backup) {
   for(const row of backup.stages)keepStage(p,{...row,score:row.best},true)
   if(!p.name)p.name=backup.name
+  // Backups can overlap; importing the same file twice must not duplicate hours.
+  p.stats ||= {ms:0,deaths:0}
+  p.stats.ms=Math.max(p.stats.ms,backup.stats.ms)
+  p.stats.deaths=Math.max(p.stats.deaths,backup.stats.deaths)
   mergeCodex(p.codex,backup.codex)
   mergeAchievements(p.achievements,backup.achievements)
   bookAwards(p,{})
