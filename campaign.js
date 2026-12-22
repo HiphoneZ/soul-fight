@@ -246,6 +246,7 @@ export const chapters = [
           body: [[2, 2, 16, 10]], nodes: [[-20, 3], [27, 3]]
         },
         hp: 150,
+        componentDamage: 8,
         bossBars: 2,
         recovery: 2.1,
         grenades: true,

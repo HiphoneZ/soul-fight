@@ -1,6 +1,6 @@
 # 魂战突围 · SOUL FIGHT
 
-[版本日志 · V1.1.0](版本说明.md)　·　**[进入游戏大厅](https://hiphonez.github.io/game-room/)**　·　[直接开始游戏](https://hiphonez.github.io/soul-fight/)
+[版本日志 · V1.1.1](版本说明.md)　·　**[进入游戏大厅](https://hiphonez.github.io/game-room/)**　·　[直接开始游戏](https://hiphonez.github.io/soul-fight/)
 
 ![魂战突围](poster.jpg)
 
