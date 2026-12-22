@@ -3,7 +3,7 @@ import { prepareRunners, runLegs } from './footwork.js'
 import { gunScale } from './stride.js'
 import { drawBossArt } from './boss-art.js'
 import { glow, lightSprite, flashSprite } from './render.js'
-import { drawGear, drawVisorShield } from './reactor-combat.js'
+import { drawGear, drawVisorShield, shieldRipple } from './reactor-combat.js'
 import { prepareGunPoses } from './gun-pose.js'
 import { enemyPort, guardMechScale } from './enemies.js'
 import { fighterFrame, piece } from './solo-art.js'
@@ -304,16 +304,16 @@ export function drawHero(c, p, time, hires = false, controlled = true) {
     c.stroke()
   }
   if (p.protected) {
-    if (hires && !p.hidden) drawVisorShield(c, time, low)
-    else field(c, p.hidden, time, low)
-  }
-  if (p.protected && !p.hidden && time - p.deflectAt < 0.2) {
-    const ratio = (time - p.deflectAt) / 0.2
-    c.globalAlpha = 1 - ratio
-    ring(c, 14, 0, 8 + ratio * 19, '#ffedaf', 2)
+    if (p.hidden) field(c,true,time,low)
+    else if (hires) drawVisorShield(c,time,low,p.deflectAt)
+    else {
+      field(c,false,time,low)
+      shieldRipple(c,time-p.deflectAt)
+    }
   }
   c.restore()
 }
+
 // Local coordinates face left. Boots sit at +14; braced poses put the
 // barrel ends on the original enemyPort positions without changing aim.
 function drawInfantry(c,e,time,warning) {

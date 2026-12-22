@@ -9,12 +9,12 @@ import { brawlHealth, ultimateTiming, rearContact } from './brawl.js'
 import { breakout, cleaverStrike, linCounter, twinStance, twinStrike, twinCatch } from './brawl-motion.js'
 import { flurryCooldown } from './flurry.js'
 import { shipBlade } from './shipblade.js'
-import { drawSignature, drawThrow, flyingKicks, fallen, techniqueFrame, techniquePose, kneeLift } from './martial-art.js'
+import { drawSignature, drawThrow, flyingKicks, fallen, techniqueFrame, techniquePose, drivePose, kneeLift } from './martial-art.js'
 
 const rows = {scrapper:0,baton:4,wardenGuard:8,shade:12}
 const heights = [43,40,41,46,42,30,31,41,42,43,51,37]
 const feet = [0.51,0.39,0.43,0.5,0.34,0.43,0.42,0.49,0.49,0.39,0.52,0.39]
-const poses = {jab:1,hook:2,kick:4,rise:3,sweep:5,air:6}
+const poses = {drive:1,jab:1,hook:2,kick:4,rise:3,sweep:5,air:6}
 const tint = (b) => b.lin?'#64faff':'#ffb330'
 const ease = n=>Math.min(1,Math.max(0,n))
 
@@ -206,15 +206,29 @@ function hero(c,g,reduced) {
     const age=t-a.at
     const blade=b.blade && !['air','kick','heel','sweep','knee','recoil'].includes(a.name)
     const u=ease(age/a.duration)
-    c.translate(Math.sin(u*Math.PI)*5,0)
+    // Limit the lead glove to the nearest chin after the half-step.
+    let lean=(!b.lin && !blade && a.name==='jab') || a.forwardOpener || (b.lin && a.driveFollow) ? 0 : 5
+    if (a.forwardOpener) {
+      for (const e of a.contacts.size?a.contacts:g.enemies) {
+        const gap=(e.x-p.x)*a.face
+        if (!e.entry && !e.hidden && gap>=0 && Math.abs(e.y-p.y+14)<24)
+          lean=Math.min(lean,Math.max(-12,gap-(b.lin?33:30)))
+      }
+    }
+    c.translate(a.forwardOpener?Math.min(1,age/a.start,(a.duration-age)/(a.duration-a.end))*lean:Math.sin(u*Math.PI)*lean,0)
     if (blade) {
       cleaverStrike(c,a,age,p,heroFrame)
     } else {
-      const tech=techniquePose(p.pilot,a.name,age,a.start,a.end)
+      const tech=techniquePose(p.pilot,a.name,age,a.start,a.end,b.lin && a.driveFollow)
       if (a.name==='knee') c.translate(0,-kneeLift(age,a.start,a.end))
       if (a.name==='back' && rearContact(a,age)) c.scale(-1,1)
       if (b.blade) sheathe(c,b.lin)
+      if (b.lin && a.driveFollow && a.name==='hook'){
+        c.translate(-5*Math.max(0,1-age/a.start),0)
+      }
+      if(!tech && (a.name==='hook'||a.name==='jab'||a.name==='drive')) c.translate(0,b.lin?2:0.85)
       if (tech) techniqueFrame(c,tech[0],tech[1],0,0,1)
+      else if (a.forwardOpener) heroFrame(c,p,drivePose(age,a.start,a.end))
       else heroFrame(c,p,age>=a.start?poses[a.name]:7)
     }
   } else if (p.dash>0) {
@@ -260,32 +274,7 @@ function drawScene(c,g,cam,reduced) {
     return
   }
   if (scene.kind==='blackout') {
-    if (age<4.12) {
-      rect(c,'#112033',p.x-15,206,31,38)
-      rect(c,'#758698',p.x-17,206,4,42)
-      rect(c,'#8498ab',p.x+13,206,4,42)
-      if (age<2.98) {
-        fighterFrame(c,'lin7',p.x,p.y,36)
-        line(c,'#777c81',4,p.x-16,226,p.x+17,226)
-      } else hero(c,g,reduced)
-      if (age<3.05) {
-        c.save();c.translate(154,248);c.scale(-1,1)
-        fighterFrame(c,'crew'+(Math.floor(age*3)%2?9:8),0,0,44)
-        c.restore()
-      }
-      const weight=93+124*ease((age-2.83)*5)**2
-      line(c,'#182236',3,154,0,154,82)
-      piece(c,'magnetHook',154,46,54,70)
-      piece(c,'ballast',154,weight,68,65)
-    } else hero(c,g,reduced)
-    if (age>2.91 && age<4.5) {
-      rect(c,'#020817'+Math.floor(222*ease((4.45-age)*1.4)).toString(16).padStart(2,'0'),cam-6,-6,525,301)
-      c.fillStyle='#cffdff'
-      c.font='bold 13px "Microsoft YaHei",sans-serif'
-      c.fillText('三十秒后  ·  备用电源启动',cam+172,136)
-    }
-    if (age>=3.8 && age<=5)
-      for(let i=0;i<6;i++) if (age>3.8+i*0.13) glow(c,'#b2faff',43+i*85,57,87,160,0.49)
+    hero(c,g,reduced)
     return
   }
   const rush=ease(age/0.58)

@@ -64,7 +64,19 @@ export function drawGear(c,p,time,controlled,arms,frame,dx,dy,low) {
   line(c, '#ffffe5', 1, 4, -3, 7, 0, 4, 3)
 }
 
-export function drawVisorShield(c, time, low) {
+// Both the gun deck and the campaign draw from the character's boot origin.
+export function shieldRipple(c, age) {
+  if (age < .2) {
+    const f=age/.2
+    c.globalAlpha=1-f
+    c.beginPath()
+    c.arc(14,0,8+19*f,0,2*Math.PI)
+    c.lineWidth=2
+    c.strokeStyle='#ffedaf'
+    c.stroke()
+  }
+}
+export function drawVisorShield(c, time, low, deflectAt) {
   const r = (low ? 21 : 25) + Math.sin(time * 7) * 0.65
   c.translate(0, low ? -12 : -17)
   c.scale(1.04, 1)
@@ -94,6 +106,7 @@ export function drawVisorShield(c, time, low) {
     c.lineWidth = 0.88
     c.stroke()
   }
+  shieldRipple(c,time-deflectAt)
 }
 
 

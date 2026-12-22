@@ -1,3 +1,4 @@
+import { deckY } from './dune-surface.js'
 import { play } from './audio.js'
 import { updateSoloUnit } from './solo-units.js'
 import { updateDuoUnit } from './duo-units.js'
@@ -86,7 +87,7 @@ function sprayFlame(e, game, target, dt) {
   e.flame = null
   if (e.sprayAt === undefined && reach > 60 && reach < 255) {
     const to = e.x + side * 39 * dt
-    if (game.platforms.some((p) => Math.abs(e.base + 14 - p.y) <= 4 && to > p.x + 9 && to < p.x + p.w - 9)) e.x = to
+    if (game.platforms.some((p) => Math.abs(e.base + 14 - deckY(p,e.x)) <= 4 && to > p.x + 9 && to < p.x + p.w - 9)) e.x = to
   }
   e.cool -= dt
   if (e.sprayAt === undefined) {

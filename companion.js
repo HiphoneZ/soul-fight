@@ -1,3 +1,4 @@
+import { deckY, landsOn } from './dune-surface.js'
 import { beamHits, bossContact, bossCore, bossExposed } from './bosses.js'
 import { enemyPort, sniperSpeed } from './enemies.js'
 
@@ -7,7 +8,7 @@ export const motion = { speed: 144, jump: 332, gravity: 650 }
 // intersection with each deck, including landings beyond the dodge horizon.
 function canLand(hero, platforms, direction) {
   for (const deck of platforms) {
-    const discriminant = motion.jump ** 2 + 2 * motion.gravity * (deck.y - hero.y)
+    const discriminant = motion.jump ** 2 + 2 * motion.gravity * (deckY(deck,hero.x) - hero.y)
     if (discriminant < 0) continue
     const time = (motion.jump + Math.sqrt(discriminant)) / motion.gravity
     const x = hero.x + direction * motion.speed * time
@@ -65,14 +66,15 @@ export function chooseCompanionMove(hero, leader, platforms, shots, enemies, lef
     let danger = 0
     for (let frame = 1; frame <= 6; frame++) {
       const time = frame * 0.08
+      const lastX=x
       x = Math.max(left, Math.min(right, x + move.dx * motion.speed * 0.08))
       const previousY = y
       y += vy * 0.08 + (motion.gravity * 0.08 ** 2) / 2
       vy += motion.gravity * 0.08
       if (vy >= 0) {
-        const landing = platforms.find((s) => x >= s.x - 5 && x <= s.x + s.w + 5 && previousY <= s.y && y >= s.y)
+        const landing = platforms.find((s) => landsOn(s,x,lastX,y,previousY))
         if (landing) {
-          y = landing.y
+          y = deckY(landing,x)
           vy = 0
         }
       }

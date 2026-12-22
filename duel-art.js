@@ -6,7 +6,7 @@ import { routeBuilding } from './entry-art.js'
 import { fighterFrame, prepareAtlas, readArt } from './solo-art.js'
 import { glow, line, rect, ramp, surface } from './render.js'
 import { artifacts } from './artifacts.js'
-import { drawSignature, fallen, flyingKicks, drawThrow, techniqueFrame, techniquePose, isTechnique, kneeLift } from './martial-art.js'
+import { drawSignature, fallen, flyingKicks, drawThrow, techniqueFrame, techniquePose, drivePose, isTechnique, kneeLift } from './martial-art.js'
 
 const ground=248
 const clamp=(v,l,r)=>Math.max(l,Math.min(r,v))
@@ -20,18 +20,18 @@ const textFont=' "Microsoft YaHei", sans-serif'
 export async function prepareDuel(info) {
   const sheets=['p4-act','p4-form','p4-'+info.skin,info.hero,
     'tech-'+info.hero,'flurry-'+info.hero,'toss-'+info.hero,'toss-rivals','chain-'+info.hero,'chain-rivals']
-  if (info.hero==='lu') sheets.push('backfist-lu','combos-lu','wheel-lu','torrent-kick','torrent-lu','torrent-cross','torrent-rivals')
+  if (info.hero==='lu') sheets.push('jab-lu','backfist-lu','combos-lu','wheel-lu','torrent-kick','torrent-lu','torrent-cross','torrent-rivals')
   if (info.skin==='anchor') sheets.push('p4-shen')
   if (info.hero==='lin' || info.ending)
     sheets.push('spin-lin','spin-rivals','swallow-vault','swallow-strike','swallow-rivals','lin-counters','combos-lin','wheel-lin')
   if (info.ending) sheets.push('lin','chain-lin','tech-lin','flurry-lin','toss-lin','p4-staff','p4-lesson')
-  const [scene,prize]=await Promise.all([readArt('p4-'+info.art),readArt('artifact-'+info.artifact.toLowerCase()),
-    prepareRunners(), ...sheets.map(prepareAtlas)])
+  const [scene,prize,coat]=await Promise.all([readArt('p4-'+info.art),readArt('artifact-'+info.artifact.toLowerCase()),
+    info.ending ? readArt('pilot-change') : null,prepareRunners(), ...sheets.map(prepareAtlas)])
   const card=surface(96,96,3,c=>{
     c.imageSmoothingQuality='high'
     c.drawImage(prize,0,0,96,96)
   })
-  return {scene,prize:card}
+  return {scene,prize:card,coat}
 }
 
 function words(c,text,x,y,size,color,align='center',slant=false) {
@@ -184,9 +184,11 @@ function selectPose(f,d) {
     if (f.y>4 || !f.hp && d.age<18) return hero?['act',i+1]:[skin,10]
     return hero?['act',i+2]:[skin,11]
   }
+  if (f.stun && f.jabRecoil) return [skin,0]
   if (f.stun && (f.hit || f.crack || f.stun>4)) return hero?['act',i+1]:[skin,10]
   if (m && hero) {
-    const tech=techniquePose(skin,m.name,m.age,m.start,m.end)
+    if (m.forwardOpener && !lin) return [skin,drivePose(m.age,m.start,m.end)]
+    const tech=techniquePose(skin,m.name,m.age,m.start,m.end,m.fromPalm)
     if (tech) return tech
     if (m.name==='step') return ['form',i+2]
     if (m.name==='super') {
@@ -224,7 +226,15 @@ function arc(c,x,y,r,a,b,color,width) {
 }
 
 function actor(c,f,d,reduced) {
-  const m=f.move, x=f.x, y=ground-f.y, t=d.time
+  const m=f.move, y=ground-f.y, t=d.time
+  let x=f.x
+  if (m && m.forwardOpener) {
+    // Shorten the visible step when the opponent is already within reach.
+    const gap=(d.e.x-f.x)*f.face
+    const weight=Math.min(1,m.age/m.start,(m.duration-m.age)/(m.duration-m.end))
+    x-=f.face*clamp((f.skin==='lin'?69:65)-gap,0,18)*weight
+  }
+  if (m && m.fromPalm) x-=f.face*18*ease(1-m.age/m.start)
   if (f.launch && f.launch.frame>0) {
     groundShadow(c,x,f.y)
     const kind=f.skin==='anchor' && f.half?'shen':f.skin
@@ -235,7 +245,8 @@ function actor(c,f,d,reduced) {
   const telegraph=m && (tellColor[m.level] || tellColor[m.tell])
   const flashing=telegraph && m.age<m.start
   const blink=m && m.age<m.blink
-  const turn=f.thrown && f.down?tau*(1-f.down/30):0
+  const recoil=f.stun && f.jabRecoil ? -.14*ease((16-f.stun)/5)*ease(f.stun/10) : 0
+  const turn=f.thrown && f.down?tau*(1-f.down/30):recoil
   groundShadow(c,x,f.y)
   const stride=!m && !f.down && !f.stun && !f.y && f.hp && !f.low && f.walk?f.stride:null
   const sway=(stride==null && !m && !f.down && f.hp && !f.stun && !f.y)?0.9*(1+Math.sin(t*5+x*0.05)):0
@@ -261,13 +272,15 @@ function actor(c,f,d,reduced) {
     c.save()
     c.globalAlpha=0.15
     c.translate(0,ground*1.55);c.scale(1,-0.55)
-    pose(c,skin,index,x,y,f.face,false,0,stride)
+    pose(c,skin,index,x,y,f.face,false,recoil,stride)
     c.restore()
   }
   c.save()
   if (blink) c.globalAlpha=0.11
   if (f.safe && !bright && !reduced) c.globalAlpha*=.87+.09*Math.sin(t*35)
-  const hop=m && m.name==='knee'?2.15*kneeLift(m.age,m.start,m.end):0
+  // Align the transparent margins in the original punch frames with the new sheets.
+  const settle=[0,1,2,7].includes(index) && stride==null ? (skin==='lin'?4:skin==='lu'?1.9:0) : 0
+  const hop=m && m.name==='knee'?2.15*kneeLift(m.age,m.start,m.end):-settle
   pose(c,skin,index,x,y-sway-hop,f.face,f.hit>3,turn,stride)
   c.restore()
   c.save()
@@ -378,7 +391,94 @@ function effects(c,d,reduced) {
   }
 }
 
-function theatre(c,d) {
+const changeFrames=[
+  [62,14,294,422,.55],[456,14,312,422,.5],[873,14,327,422,.5],
+  [1248,20,513,416,.34],[16,457,395,425,.41],[421,495,440,387,.41],
+  [886,550,412,244,.5],[1397,454,218,425,.5]
+]
+function changePose(c,sheet,i,x,y,h,angle=0,dir=1) {
+  const [sx,sy,sw,sh,pivot]=changeFrames[i]
+  const w=h*sw/sh
+  c.save()
+  c.translate(x,y)
+  c.rotate(angle)
+  c.scale(dir,1)
+  c.drawImage(sheet,sx,sy,sw,sh,-pivot*w,-h,w,h)
+  c.restore()
+}
+
+function lampRack(c,d,sheet,reduced) {
+  // The lamp post exists before the first round, and keeps the coat even on a
+  // direct retry of round two. The throw never draws a second copy on the hook.
+  const swapping=d.phase==='switch', beat=d.lineAge/60
+  const later=d.round===2
+  const hung=later || swapping && (d.lineIndex>1 || d.lineIndex===1 && beat>=1.31)
+  const t=reduced?0:d.time
+  const x=462
+  rect(c,'#101929',x-4,139,8,103)
+  rect(c,'#956341',x-2.5,139,4.5,101)
+  rect(c,'#eab45a',x-2.5,139,1,94)
+  for(const y of [140,150,219,231]) {
+    rect(c,'#0b1221',x-6,y,12,5)
+    rect(c,'#b27c44',x-5,y+1,10,2)
+  }
+  rect(c,'#171929',x-14,235,28,7)
+  line(c,'#d39850',1,x-12,235,x+12,235)
+  for (const dx of [-12,12]) {
+    line(c,'#32191b',4,x,161,x+dx,157,x+dx,153)
+    line(c,'#e5aa65',1.7,x,160,x+dx,156,x+dx,153)
+  }
+  if(hung) {
+    const swing=later || d.lineIndex!==1 || reduced ? .02*Math.sin(t*2) :
+      -.26*Math.sin((beat-1.31)*8)*Math.exp(-2.8*(beat-1.31))
+    c.save()
+    c.translate(461,151)
+    c.rotate(swing)
+    changePose(c,sheet,7,0,70,72)
+    c.restore()
+  }
+  // The warm rack lamp stays on the pier. The green staff is lifted out.
+  rect(c,'#261e22',x-7,122,14,18)
+  rect(c,'#ffae44',x-5,124,10,13)
+  rect(c,'#fff4b6',x-3,125,6,11)
+  rect(c,'#222131',x-9,121,18,3)
+  glow(c,'#ffbc55',x,131,29,38,.59+Math.sin(t*3.6)*.07)
+  if (later || (swapping && (d.lineIndex>1 || d.lineIndex===1 && beat>=2.61))) return
+  const grab=swapping && d.lineIndex===1?ease((beat-2.3)/.31):0
+  c.save()
+  c.translate(432-15*grab,240-14*grab)
+  c.rotate(.10+.16*grab)
+  line(c,'#18101c',4.2,0,0,0,-78)
+  line(c,'#b77027',2.6,0,0,0,-78)
+  line(c,'#ffe083',.75,-.7,0,-.7,-78)
+  rect(c,'#28221d',-6,-94,12,18)
+  rect(c,'#67e697',-4,-91,8,12)
+  rect(c,'#e6ffcf',-2,-90,4,10)
+  for(const y of [-94,-78,-73,-7]) rect(c,'#dc9d47',-5,y,10,2)
+  glow(c,'#5dfda8',0,-85,19,21,.58)
+  c.restore()
+}
+
+function changeMaster(c,d,sheet) {
+  const i=d.lineIndex,t=d.lineAge/60,x=372
+  groundShadow(c,x)
+  if(i===0) {
+    const clap=t<1.52
+    if(clap) changePose(c,sheet,0,x,248,97+1.4*Math.sin(12*t),0,-1)
+    else changePose(c,sheet,t<2.16?1:2,x,248,97)
+  } else if(i===1 && t<2.61) {
+    const poseId=t<.41?2:t<.88?3:t<1.95?4:5
+    changePose(c,sheet,poseId,x,248,poseId===5?88:97)
+    if(t>=.88 && t<1.31) {
+      const a=(t-.88)/.43
+      changePose(c,sheet,6,432+29*a,209-24*Math.sin(a*Math.PI)-9*a,42+.6*a,a*1.23-.42)
+    }
+  } else {
+    pose(c,'staff',i===1?8:i===2?9:t<.62?8:0,x,248,-1)
+  }
+}
+
+function theatre(c,d,coat) {
   const {info,p,e,phase,age,lineIndex:i,lineAge}=d
   const skin=e.skin==='anchor'?'shen':e.skin
   const beat=lineAge/60
@@ -413,17 +513,27 @@ function theatre(c,d) {
   }
   if (phase==='switch') {
     const intro=i<2
-    const k=i===2?ease(beat*1.75):i===3?1:0
-    const u=i===2?ease((beat-0.65)*2.1):i===3?1:0
-    const a=154-87*u, b=45+45*k+70*u
-    groundShadow(c,a);groundShadow(c,b);groundShadow(c,380)
+    const k=i===2?ease(beat/.58):i===3?1:0
+    const u=i===2?ease((beat-.84)/.66):i===3?1:0
+    const a=154-87*u, b=34+63*k+63*u
+    groundShadow(c,a)
     if (intro) pose(c,'act',3,a,248,1)
     else {
-      pose(c,'act',u===1?3:10,a,248,u===1?1:-1)
-      pose(c,'act',u===1?4:11,b,248-12*Math.sin(k*Math.PI),1)
-      if (k>0.9 && u<0.25) glow(c,gold,118,179,24,24,0.8)
+      groundShadow(c,b)
+      if (u===1) {
+        pose(c,'act',3,a,248,1)
+        pose(c,'lin',0,b,248,1)
+      } else if (u>0) {
+        pose(c,'lu',0,a,248,-1,false,0,1.32*u)
+        pose(c,'lin',0,b,248,1,false,0,1.1*u)
+      } else {
+        pose(c,'act',10,a,248,-1)
+        if (k<.67) pose(c,'lin',0,b,248,1,false,0,k)
+        else pose(c,'act',11,b,248-7*Math.sin(k*Math.PI),1)
+        if (k>.94) glow(c,gold,120,162,15,15,.88*ease((.84-beat)*5))
+      }
     }
-    pose(c,i?'staff':'pilot',i?i===3?8:0:9,380,248,-1)
+    changeMaster(c,d,coat)
     return [i>=2?b:a,380]
   }
   if (phase==='ko' && e.skin==='staff' && !e.hp) {
@@ -586,7 +696,8 @@ export function paintDuel(c,d,assets,reduced) {
     c.translate(Math.sin(d.time*187)*strength,Math.cos(d.time*211)*strength*.48)
   }
   arena(c,d,assets.scene,reduced)
-  const coords=theatre(c,d)
+  if (assets.coat) lampRack(c,d,assets.coat,reduced)
+  const coords=theatre(c,d,assets.coat)
   if (!coords) {
     columns(c,d)
     if (d.finisher) drawFinisher(c,d)

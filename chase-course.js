@@ -4,7 +4,7 @@ export const chaseId = 'breakwater_chase'
 export const chaseLength = 9600
 export const sectors = [
   [0,'抢修码头'],[840,'风机栈桥'],[1960,'海底隧道'],[3200,'翻浪礁'],
-  [4520,'并行货运线'],[5780,'吊装码头'],[6760,'断桥飞渡'],[8040,'逆光防潮堤'],[9120,'雾口渡台']
+  [4520,'并行货运线'],[5780,'吊装码头'],[6760,'断桥飞渡'],[8040,'逆光防潮堤'],[9120,'白礁山口']
 ]
 export const chaseRooms = [
   { id: 'launch', name: '南堤起步', checkpoint: 0, width: chaseLength, kind: 'chase' },
@@ -36,32 +36,47 @@ export const road = [
   [8060, 'fuel', 1], [8160, 'plate', 0], [8420, 'engine', 2],
   [8700, 'plate', 1], [8700, 'ramp', 2], [8722, 'rocks', 2], [9000, 'fuel', 0]
 ].map(([m, kind, lane]) => ({ m, kind, lane, id: kind + (m/2) }))
-export const ammoLifts = [1440, 3040, 4620, 6200, 7400, 8040]
+// Alternate earlier pickup sites in long gaps. Each pair shares a single
+// pickup. Both sides of a site leave room to steer clear of the next hazard.
+export const reliefGaps=[[1146,1600],[2570,2960],[3200,3480],[4320,4620],[5150,5640],[5780,6220]]
+export const roadSight=130
 // Each transport has a finite manifest. Use fixed IDs, including the original
 // guards, so waiting for a second shot never creates a second score event.
 const originalGuards = [200,430,620,856,1050,1220,1460,2040,2310,2590,2970,3260,3620,3740,3800,3940,4020,4036]
+const wavesPerCarrier = 30
 export const carriers = [
   { first:122, last:6180, cutoff:6790 },
   { first:234, last:7430, cutoff:8100 },
   { first:346, last:8940, cutoff:9420 }
 ].map(({first,last,cutoff},lane)=>({
   id:'carrier'+lane, kind:'carrier', lane, cutoff,
-  crew:Array.from({length:22},(_,i)=>{
+  crew:Array.from({length:wavesPerCarrier*2},(_,i)=>{
     const n=i*3+lane
     return { id:n<originalGuards.length?'guard'+originalGuards[n]:'g'+n,
-      kind:'guard', m:Math.round(first+i*(last-first)/21), lane, angle:0 }
+      kind:'guard', m:Math.round(first+Math.floor(i/2)*(last-first)/(wavesPerCarrier-1)), lane, angle:0 }
   })
 }))
+// Keep the original escort IDs while moving their passes outside the gunships
+// and tunnel. Each gunship has its own non-overlapping 920 m flight.
+export const gunships = [620,3890,8200]
+// One belt per gunship, after the first pass begins. Never restock on a timer.
+export const ammoLifts = gunships.map(m=>m+120)
+export const beltCapacity=30, beltRounds=20
+export const crewHp=6, escortHp=9, gunshipHp=45
+// Local retry points are between air patrols. Persistence stays at launch / pier.
+export const regroupAt = [1960,3200,5050,6760,8040]
 export const threats = [
-  [1042,'escort',1], [1458,'escort',2], [3340,'escort',2], [3700,'escort',1],
-  [4300,'escort',2], [4960,'escort',1], [5540,'escort',2], [6240,'escort',1],
-  [7340,'escort',1], [7728,'escort',2], [8200,'blackFalcon']
-].map(([m, kind, angle = 0]) => ({ m, kind, angle, id: kind + (m/2) }))
+  [280,'escort',1,521], [gunships[0],'blackFalcon'], [1640,'escort',2,729],
+  [3280,'escort',2,1670], [3570,'escort',1,1850], [gunships[1],'blackFalcon'],
+  [4860,'escort',2,2150], [5250,'escort',1,2480], [5610,'escort',2,2770],
+  [6240,'escort',1], [7340,'escort',1], [7728,'escort',2], [gunships[2],'blackFalcon']
+].map(([m, kind, angle = 0, key=m/2]) => ({ m, kind, angle, id: kind + key }))
 export const passes = [
-  { start:8200, end:8320, angle:1 },
-  { start:8400, end:8640, angle:2 },
-  { start:8760, end:9000, angle:0 }
+  { start:0, end:120, angle:1 },
+  { start:200, end:440, angle:2 },
+  { start:560, end:800, angle:0 }
 ]
+export const patrolLength=passes.at(-1).end+120
 export const supplies = new Set(['fuel','engine','plate'])
 const values = { fuel:100, engine:100, plate:100, guard:100, carrier:300, escort:150, blackFalcon:500 }
 const opportunities = [...road,...threats,...carriers,...carriers.flatMap(c=>c.crew)]

@@ -1,6 +1,8 @@
+import { soundscape } from './soundscape.js'
 import { score } from './score.js'
 
 let audio, master, musicGain, ambienceGain, sfxGain, renderer, texture, noise, torch
+let field, blackout=false
 let preparedContext
 // One filtered bed plus the shared sub-bass. Higher cutoffs need less gain.
 const roomTone = {
@@ -67,7 +69,7 @@ export function unlock() {
     const depth = audio.createGain()
     rumble.frequency.value = 47
     depth.gain.value = 0.062
-    rumble.connect(depth).connect(ambienceGain)
+    rumble.connect(depth)
     rumble.start()
     const wobble = audio.createOscillator()
     const pulse = audio.createGain()
@@ -79,7 +81,10 @@ export function unlock() {
     const samples = noise.getChannelData(0)
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
     texture = noiseVoice('lowpass', 126, 0.16, true)
-    texture.gain.connect(ambienceGain)
+    field = soundscape(audio,noise,ambienceGain,sfxGain)
+    field.reset(activeStage)
+    depth.connect(field.room)
+    texture.gain.connect(field.room)
     renderer = new Worker('synth.js')
     renderer.onmessage = ({ data: { name, left, right, rate } }) => {
       if (!loops.has(name)) return
@@ -184,14 +189,16 @@ export function pauseMusic() {
 function syncAmbience() {
   if (!audio) return
   const now = audio.currentTime
-  const audible = volume > 0 && !silence && !paused && !document.hidden
-  const fade = silence || document.hidden ? 0.001 : audible ? 0.16 : 0.01
+  const audible = volume > 0 && !blackout && !silence && !paused && !document.hidden
+  const fade = blackout || silence || document.hidden ? 0.001 : audible ? 0.16 : 0.01
   ambienceGain.gain.setTargetAtTime(audible ? volume : 0, now, fade)
   sfxGain.gain.setTargetAtTime(silence || document.hidden ? 0 : 1, now, 0.001)
   texture.filter.frequency.setTargetAtTime(frequency, now, 0.25)
 }
 
-export function setStageAudio(stageId = '', room = 0, quiet = false) {
+export function setStageAudio(stageId = '', room = 0, quiet = false, dark = false) {
+  blackout = dark
+  if (field) field.reset(stageId)
   if (stageId!=='breakwater_chase') chaseMotor(0)
   activeStage = stageId
   const core = stageId === 'reactor_core'
@@ -201,6 +208,14 @@ export function setStageAudio(stageId = '', room = 0, quiet = false) {
   silence = quiet
   if (quiet || !core) setTorch(false)
   syncAmbience()
+}
+
+export function stageAmbience() {
+  if (enabled && field && !silence && !blackout && !paused && !document.hidden) field.update()
+}
+
+export function cellSound(event,pan=0) {
+  if (enabled && field && !silence && !document.hidden) field.cell(event,pan)
 }
 
 // Share the ambience bus so pausing or hiding the page also mutes the
@@ -285,6 +300,9 @@ const cues = {
   tireBurst:[132,29,.34,'triangle',.15],
   tireSkid:[873,245,1.55,'triangle',.06],
   engineStart:[46,159,0.85,'sawtooth',0.058],
+  duneRev:[78,233,.55,'sawtooth',.064],
+  duneBrake:[165,44,.56,'triangle',.13],
+  lampDot:[658,658,.14,'sine',.096],
   diesel:[48,64,0.32,'triangle',0.07],
   axle:[82,38,0.105,'triangle',0.12],
   chopper:[90,50,0.13,'sine',0.15],
@@ -365,6 +383,8 @@ const textures = {
   tireBurst:['highpass',1820,.22,.59],
   tireSkid:['bandpass',2300,.14,1.47],
   engineStart:['lowpass',350,0.24,1.2],
+  duneRev:['bandpass',238,.14,.53],
+  duneBrake:['highpass',1440,.13,.57],
   diesel:['bandpass',154,0.08,0.35],
   axle:['bandpass',371,0.095,0.12],
   chopper:['lowpass',290,0.12,0.12],
@@ -389,6 +409,7 @@ const textures = {
 }
 export function play(cue, delay = 0) {
   if (!enabled || !audio || silence || document.hidden) return
+  field.fight(cue)
   const [a, b, duration, type, volume] = cues[cue]
   const osc = audio.createOscillator()
   const gain = audio.createGain()

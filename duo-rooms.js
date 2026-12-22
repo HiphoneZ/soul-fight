@@ -1,3 +1,4 @@
+import { shapeSand } from './dune-surface.js'
 import { sector, port, unit, supply } from './sectors.js'
 
 // Local coordinates. Checkpoint 2 has two sections, so the gate can be
@@ -5,6 +6,7 @@ import { sector, port, unit, supply } from './sectors.js'
 const lead = {checkpoint:1}
 const passed = {checkpoint:2}
 const gatePoint = {checkpoint:2,section:1}
+const rappel=(type,x,y)=>({...unit(x,'guard',y),rappel:type})
 const part = (id,x,y=221) => ({id,x,y})
 const service = (x=102) => port('supply','sideDoor',x)
 const door = id => ({...part(id,422),door:524})
@@ -27,7 +29,8 @@ function gate(id,name,art,waves,options) {
   return sector(id,name,864,{...gatePoint,art:'p3-'+art,kind:'arena',
     lock:{...lock(584),cameraLimit:72,right:568,enemyLeft:45,
       waves:waves.map(row=>row.map((kind,i)=>({
-        port:ports[i].id,kind,drop:i===0?'H':i===2?'G':undefined
+        // A shield enters at the forward shutter, its shooter through the right door.
+        port:ports[row[0]==='shield' && i<2 ? 1-i : i].id,kind,drop:i===0?'H':i===2?'G':undefined
       })))},
     spawnPorts:ports,
     shelves:[[90,184,121],[245,132,108],[355,175,110],[593,182,113],[717,130,109]],
@@ -45,7 +48,7 @@ function finale(name,art,devices,low=183) {
 export const dunesRooms=[
   route('landfall','搁浅渡口','shoal',{
     shelves:[[184,184,121],[370,140,127],[604,187,149],[808,132,108]],
-    enemies:[unit(364,'guard'),unit(447,'tower',126),unit(549,'runner'),unit(661,'guard',173),
+    enemies:[rappel('dropship',364),unit(447,'tower',126),unit(549,'runner'),unit(661,'guard',173),
       unit(743,'shield'),unit(876,'guard',118),unit(923,'lobber')],items:[supply(192,'S'),supply(496,'G'),supply(961,'H')]}),
   route('trench','铁锚沟','ribcage',{
     shelves:[[139,174,121],[314,149,108],[481,190,121],[693,145,116],[863,181,104]],gaps:[[400,179]],
@@ -65,24 +68,24 @@ export const dunesRooms=[
     items:[supply(572,'G',166)],gimmicks:[part('cacheBell',725)]}),
   route('bellHatch','雾钟声门','ribcage',{...lead,
     shelves:[[154,182,137],[362,138,100],[716,182,112],[851,134,97]],
-    enemies:[unit(232,'air'),unit(414,'tower',124),unit(681,'flamer'),unit(768,'guard',168),
+    enemies:[unit(232,'air'),unit(414,'tower',124),unit(681,'flamer'),rappel('dropship',768,168),
       unit(810,'escort',106),unit(932,'air')],spawnPorts:[service(291)],gimmicks:[door('soundLock')],
-    props:[part('prow',611,217)],artifact:find('C04',616),items:[supply(380,'G',119),supply(958,'H')]}),
+    artifact:find('C04',616),items:[supply(380,'G',119),supply(958,'H')]}),
   elite('chimePit','晶甲回音谷','dryhold',[unit(422,'scorpion',216,'H')],[part('fogBell',206)]),
   route('spine','沙脊撞角','ribcage',{...passed,kind:'arena',lock:{...lock(1024),trigger:550,enemyLeft:550},
     shelves:[[119,186,107],[273,153,123],[519,188,123],[751,149,137]],gaps:[[336,147]],
-    enemies:[unit(220,'guard'),unit(314,'air',139),unit(392,'escort',96),unit(591,'flamer'),unit(868,'breaker',235,'H'),
+    enemies:[rappel('dropship',220),unit(314,'air',139),unit(392,'escort',96),unit(591,'flamer'),unit(868,'breaker',235,'H'),
       unit(798,'sniper',135),unit(949,'repair',126)],items:[supply(307,'R',134),supply(629,'G')]}),
   gate('duneGate','发射塔外围','badlands',[
     ['shield','lobber','guard','sniper'],['air','guard','runner','guard','repair'],
     ['flamer','shield','air','tower','escort']]),
   finale('掘沙者','badlands',[part('oilDrum',182,228)],202)
-]
+].map(shapeSand)
 
 export const ivyRooms=[
   route('roots','红树栈道','wetlands',{
     shelves:[[166,186,121],[327,141,110],[529,184,155],[735,136,116]],gaps:[[435,138],[816,78]],
-    enemies:[unit(248,'shield'),unit(349,'guard'),unit(397,'tower',127),unit(474,'escort',108),
+    enemies:[unit(248,'shield'),rappel('canopy',349),unit(397,'tower',127),unit(474,'escort',108),
       unit(592,'guard',170),unit(667,'ambush'),unit(742,'sniper',122),unit(939,'guard')],
     items:[supply(203,'G'),supply(596,'R',165),supply(922,'H')]}),
   route('splice','断缆间','relay',{
@@ -94,8 +97,8 @@ export const ivyRooms=[
     [unit(346,'guard',119),unit(505,'guard',163)],[[86,180,120],[246,133,127],[450,177,116]]),
   route('treetop','垂藤吊梁','wetlands',{...lead,
     shelves:[[117,188,112],[254,126,134],[437,170,143],[663,144,139],[847,185,102]],gaps:[[339,275]],
-    enemies:[unit(221,'welder'),unit(318,'tower',112),unit(502,'guard',156),unit(532,'escort',94),
-      unit(643,'runner'),unit(703,'lobber',130),unit(777,'shield'),unit(869,'guard',171),unit(945,'welder')],
+    enemies:[unit(221,'welder'),unit(318,'tower',112),rappel('canopy',502,156),unit(532,'escort',94),
+      unit(643,'runner'),unit(703,'lobber',130),unit(777,'shield'),rappel('canopy',869,171),unit(945,'welder')],
     items:[supply(272,'G',107),supply(524,'S',151),supply(956,'H')]}),
   route('tapeRoom','封存机柜室','reels',{...lead,
     shelves:[[157,184,135],[324,137,115],[673,181,133],[828,125,117]],
@@ -234,7 +237,7 @@ export const bridgeRooms=[
   route('swingArm','传动连廊','gyroscope',{...gatePoint,
     shelves:[[118,188,121],[274,133,139],[457,184,119],[643,126,141],[829,179,123]],gaps:[[183,220],[507,135],[771,96]],
     enemies:[unit(167,'tower',174),unit(298,'guard',119),unit(355,'glider',82),unit(426,'lightblade'),
-      unit(488,'shield',170),unit(521,'sniper',170),unit(695,'spider',76),unit(743,'guard',112),unit(894,'air'),unit(951,'shield')],
+      unit(488,'shield',170),unit(521,'sniper',170),unit(695,'spider',76),unit(743,'guard',112),unit(894,'shield'),unit(951,'air')],
     items:[supply(331,'R',114),supply(556,'H',165),supply(902,'G',160)]}),
   route('zenith','引航臂基座','darksun',{...gatePoint,kind:'arena',lock:{...lock(1024),trigger:570,enemyLeft:568},
     shelves:[[132,183,111],[303,134,131],[540,187,104],[713,135,132],[847,180,121]],gaps:[[321,189]],

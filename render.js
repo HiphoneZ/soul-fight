@@ -1,3 +1,28 @@
+// Draw the same health meter wherever a campaign hero is controlled.
+export function drawHealth(c,hp,maxHp,x,y,width) {
+  c.save()
+  c.translate(x,y)
+  c.scale(width/82,width/82)
+  for (let i=0;i<maxHp;i++) {
+    c.fillStyle=i<hp?'#ff4b4e':'#47526b'
+    if (maxHp===5) {
+      const left=i*17
+      c.fillRect(left,0,5,6)
+      c.fillRect(left+7,0,5,6)
+      c.fillRect(left+2,2,8,6)
+      c.fillRect(left+4,7,4,3)
+    } else c.fillRect(i*5,2,4,8)
+  }
+  if (maxHp!==5) {
+    c.textAlign='right'
+    c.textBaseline='alphabetic'
+    c.font='bold 9px monospace'
+    c.fillStyle='#fff'
+    c.fillText(hp+'/'+maxHp,82,9)
+  }
+  c.restore()
+}
+
 // Keep physics, HUD coordinates and input in the original 512 × 288 space.
 // Match the actual display pixels to avoid a second fractional resampling pass.
 export function fitBattleCanvas(c, hires, displayRatio) {

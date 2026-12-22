@@ -5,6 +5,36 @@ import { facade } from './entry-art.js'
 import { equipment } from './equipment.js'
 import { floor } from './sectors.js'
 
+// Beam hit testing (also used by the companion) samples three overlapping
+// paths. Paint the combined envelope once, so the actors stay legible.
+export function deckCannon(c,e,t,reduced) {
+  const paths=e.beams || e.tell
+  if (!paths) return
+  const [left,y,right]=paths[0]
+  const top=y-11, width=right-left, height=floor-top
+  const firing=!!e.beams
+  const k=firing?1:clamp(e.cycle/1.7,0,1)
+  c.save()
+  c.globalAlpha=firing?.77:.28+k*.4
+  rect(c,ramp(c,0,top,0,height,'#ff414f7d','#ff232827','#ff585893'),left,top,width,height)
+  if(!firing) c.setLineDash([7,5])
+  for(const h of [top,floor-1]) line(c,'#ff785d',1.2,left,h,right,h)
+  c.setLineDash([])
+  if (firing) {
+    for(const [,sy] of paths) {
+      line(c,'#ff373782',7,left,sy,right,sy)
+      line(c,'#fff2cb',1.3,left,sy,right,sy)
+    }
+  } else {
+    for(let j=0;j<width-20;j+=29) {
+      const x=left+j+(reduced?0:(t*47)%29)
+      line(c,'#ff9b7fba',1,x,top+7,x+5,top+2,x+10,top+7)
+    }
+  }
+  glow(c,'#ff412a',e.x-21,222,8+22*k,9+24*k,.83)
+  c.restore()
+}
+
 const tau=2*Math.PI
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v))
 const pulse=(t,hz=7)=>0.74+0.25*Math.sin(t*hz)
@@ -311,34 +341,12 @@ export function drawDuoDevice(c,g,d,reduced) {
 }
 
 // Background coordinates scroll independently of world-space bullets and decks.
-export function drawDuoDistance(c,g,cam,reduced,boat) {
+export function drawDuoDistance(c,g,cam,reduced) {
   const {time:t,stageId:id,room:r}=g
   const dunes=id==='shipwreck_dunes',forest=id==='ivy_relay',sky=id==='cloud_spire'
   const dock=id==='moonlit_shipyard',bridge=id==='black_tide_bridge'
   const tint=dunes?'#ffd091':forest?'#aaf297':sky?'#f2d7ff':dock?'#ff9a4a':bridge?'#ff3267':'#ffdf9d'
-  if (dunes || sky || forest) rect(c,ramp(c,0,60,0,178,'#0d1b2c0c','#1822395c','#0d1b2c93'),0,60,512,189)
-  if (r.id==='landfall') boat(c,144-cam*0.18-Math.max(0,t-1.7)*45,155,0.92,t)
-  if (r.id==='farewell') {
-    const x=108-cam*0.38+Math.max(0,t-1.15)*116
-    boat(c,x,152,0.88,t)
-    if(t>1) {
-      glow(c,'#47ffba',x+29,128,49,25,pulse(t,14))
-      if(t>1.4 && t<4.1) {
-        for(let i=0;i<3;i++) {
-          const u=(t+i*0.29)%0.82
-          line(c,'#ff8f65',1.5,488-u*(490-x),57+u*112,493-u*(490-x),55+u*112)
-        }
-      }
-    }
-  }
-  if (g.finale) {
-    const u=clamp((t-g.finale.startedAt-0.41)*1.12)
-    boat(c,-58+u*184,143-Math.sin(u*Math.PI)*25,1.24,t)
-    if (u>0.54) {
-      for(const hero of g.party) line(c,'#70fedd97',1,153,110,hero.x-cam,hero.y-18)
-      glow(c,'#46ffa3',156,111,36,37,0.94)
-    }
-  }
+  if (sky || forest) rect(c,ramp(c,0,60,0,178,'#0d1b2c00','#18223912','#0d1b2c38'),0,60,512,189)
   if (g.info.finalBattle && g.bossForm===2) {
     const age=g.time-g.director.introAt
     const q=clamp(age*2)
@@ -512,10 +520,7 @@ export function drawDuoFinish(c,g,cam,reduced) {
       ring(c,x,y+11-u*31,9+u*12,3+u*3,'#a6ffe8bb')
     }
   }
-  if(id==='shipwreck_dunes') {
-    piece(c,'prow',pos,210,81,82)
-    glow(c,'#75fff7',pos,173,28,13,0.56)
-  } else if (id==='ivy_relay') {
+  if (id==='ivy_relay') {
     line(c,'#ff132b70',8,pos,173,pos+92,0)
     line(c,'#ffd3ce',1.6,pos,173,pos+92,0)
     glow(c,'#ff2947',pos,172,28,31,0.95)
@@ -541,7 +546,7 @@ export function drawDuoFinish(c,g,cam,reduced) {
     piece(c,'console',pos,214,68,65)
     piece(c,'core',pos,167+Math.sin(age*4)*2,16,29)
     glow(c,'#8bfceb',pos,163,22,26,0.85)
-  } else {
+  } else if (g.info.finalBattle) {
     for(let i=0;i<12;i++) {
       const x=cam+36+i*42
       const y=173+Math.sin(i*3.8)*21

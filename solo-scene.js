@@ -1,3 +1,6 @@
+import { dunePlate, drawCover, sandWake } from './dune-art.js'
+import { paintTerrain, terrainArt } from './terrain-art.js'
+import { canopy } from './rope-entry.js'
 import { surface, line, glow, ramp, rect } from './render.js'
 import { readArt, prepareAtlas, piece } from './solo-art.js'
 import { drawHero, drawRobot } from './sprites.js'
@@ -31,20 +34,26 @@ export async function loadSoloScene(info) {
     ? ['tech-'+info.pilot,'wheel-'+info.pilot,'combos-'+info.pilot,
       'p4-form','toss-crew','toss-'+info.pilot,'flurry-impact','flurry-'+info.pilot,
       'crew','boarders','sidearms',...(info.blade==='cleaver'
-        ? ['lu','dao','staff','backfist-lu','steel-lu','burst-lu','burst-dao','torrent-kick','torrent-lu','torrent-cross','torrent-crew']
+        ? ['lu','dao','staff','jab-lu','backfist-lu','steel-lu','burst-lu','burst-dao','torrent-kick','torrent-lu','torrent-cross','torrent-crew']
         : ['lin','lin-counters','crosscut-lin','burst-lin','burst-twin','twin-step','twin-cut','twin-edge','twin-kick','twin-flow',
           'spin-lin','spin-rivals','swallow-vault','swallow-strike','swallow-crew'])]
     : ['infantry','motors']
   if (info.mode!=='brawl' && (info.pilot==='lin' || info.stageId==='neon_harbor')) sheets.push('coast')
   if (info.stageId==='polar_prison') sheets.push('rescue')
   if (info.duo) sheets.push('patrol','armor','elite','parts')
-  const [props,pairs] = await Promise.all([
+  const extra=info.stageId==='shipwreck_dunes'
+    ? {drop:'boarding-party',ribs:'ship-ribs',ship:'stranded',salvage:'salvage',bluffs:'windcut',
+       hillside:'dune-shoulder',rider:'dune-courier'}
+    : info.stageId==='ivy_relay' ? {drop:'boarding-party',branch:'overhang'}
+    : info.stageId==='prison_escape' ? {cast:'cellcast'} : {}
+  const [props,pairs,extras,terrain] = await Promise.all([
     loadReactorScene(true,info.duo),
     Promise.all(names.map(async(name)=>[name,await readArt(name)])),
-    loadAccessArt(info.stageId),
+    Promise.all(Object.entries(extra).map(async([key,file])=>[key,await readArt(file)])),
+    terrainArt(info.stageId,readArt),loadAccessArt(info.stageId),
     ...['works','gear',...sheets].map(prepareAtlas)
   ])
-  return { props, backgrounds:Object.fromEntries(pairs) }
+  return { props, terrain, extras:Object.fromEntries(extras), backgrounds:Object.fromEntries(pairs) }
 }
 
 function cable(c,x,y,w,drop,color,width=2) {
@@ -59,135 +68,19 @@ function bolt(c,x,y) {
   rect(c,'#080e19',x,y,2.6,2.6)
   rect(c,'#a2a5a9',x+0.5,y+0.5,1.3,1.3)
 }
-function support(c,x,y,hue) {
-  rect(c,'#081120',x-5,y,11,288-y)
-  rect(c,hue,x-3.5,y,3.5,288-y)
-  rect(c,'#647381',x-4,y,0.7,288-y)
-  for(let i=y+7;i<288;i+=33) {
-    rect(c,'#161c2a',x-6,i,13,4)
-    rect(c,'#55677c',x-5,i,11,1)
-    bolt(c,x-1,i+1)
-  }
-}
-function structure(c,r,g,layout) {
-  const [edge,hue,shade,light]=moods[g.stageId]
-  const wild=g.stageId==='jungle_outpost' || g.stageId==='ivy_relay'
-  const cold=g.info.art==='cells'||g.stageId==='prison_escape'||r.art==='p3-uplink'
-  const wet=g.info.art==='abyss'||g.info.art==='storm'||r.art==='p3-shoal'||r.art==='p3-wetlands'
-  for(const s of r.platforms) {
-    const x=s.x-r.x0, y=s.y, w=s.w
-    if (s.ground) continue
-    const pit=r.pits.some(gap=>s.x+s.w-14>gap.x && s.x+14<gap.x+gap.w)
-    if(pit) {
-      for(const xx of [x+9,x+w-9]) {
-        line(c,'#060b18dd',2.6,xx,0,xx,y-7)
-        for(let h=2;h<y-9;h+=7) rect(c,'#aeafb39c',xx-1,h,0.85,4)
-        // Swaged sleeve and clevis on the far edge of the suspended deck.
-        rect(c,'#080f1d',xx-2.5,y-14,5,7)
-        rect(c,hue,xx-1.5,y-13,3,4)
-        rect(c,edge,xx-1.5,y-12,1,3)
-        line(c,'#090e1b',4,xx-4,y-2,xx,y-8,xx+4,y-2)
-        line(c,'#697987',1.4,xx-4,y-2,xx,y-8,xx+4,y-2)
-        rect(c,'#142133',xx-6,y-5,12,2)
-        rect(c,edge,xx-5.5,y-5,11,.6)
-      }
-    } else {
-      support(c,x+14,y+8,hue)
-      support(c,x+w-14,y+8,hue)
-      for (const side of [0,1]) {
-        const a=x+14+side*(w-28), b=x+w-14-side*(w-28)
-        line(c,'#081222',4,a,y+9,b,floor)
-        line(c,shade,1.5,a,y+8,b,floor-1)
-      }
-      if(wet || cold) {
-        line(c,'#080d19',6,x+14,y+16,x+14,y+31,x+w-16,y+31,x+w-16,y+19)
-        line(c,hue,3,x+14,y+16,x+14,y+30,x+w-16,y+30,x+w-16,y+19)
-      }
-    }
-  }
-  for(const s of r.platforms) {
-    const x=s.x-r.x0,y=s.y,w=s.w
-    if (s.ground) {
-      for(let v=x+14;v<x+w;v+=56) {
-        rect(c,'#0a1528c9',v,y-25,3,27)
-        rect(c,hue,v,y-25,0.8,26)
-      }
-      line(c,'#091323d4',2.5,x,y-25,x+w,y-25)
-      line(c,hue+'b0',0.75,x,y-26,x+w,y-26)
-      line(c,'#111723ba',1.5,x,y-13,x+w,y-13)
-      rect(c,'#091120',x,y,w,42)
-      for(let v=x;v<x+w-42;v+=46) {
-        rect(c,shade,v+1,y+15,42,19)
-        rect(c,'#090e1c',v+4,y+18,36,11)
-        for(let k=0;k<7;k++) rect(c,'#2e4050',v+6+k*5,y+18,1,11)
-        if (Math.floor((v-x)/46)%3===1) {
-          rect(c,hue,v+3,y+17,38,15)
-          rect(c,'#0a1122',v+5,y+19,34,11)
-          for(let j=0;j<4;j++) rect(c,light+'bf',v+8+j*7,y+20,4,6)
-          glow(c,light,v+21,y+22,28,12,0.48)
-        }
-        line(c,'#080f1d',2.3,v,y+29,v+23,y+34,v+46,y+29)
-      }
-    }
-    const depth=s.ground?19:13
-    rect(c,'#070e1a',x,y-3,w,depth+2)
-    rect(c,ramp(c,0,y,0,depth,hue,shade,'#121323'),x+1,y,w-2,depth-3)
-    rect(c,'#151c26',x,y+4,w,2)
-    for(let v=x+2;v<x+w-8;v+=26) {
-      const panel=Math.min(25,x+w-v-2)
-      rect(c,'#080f20a8',v,y+6,panel,depth-9)
-      rect(c,hue,v+2,y+7,panel-4,1)
-      if(panel>=15 && (s.ground || v<x+28 || v>x+w-36)) {
-        line(c,wild?'#729d42':'#ecac53',1.7,v+3,y+depth-4,v+7,y+6.5)
-        line(c,wild?'#adbf5b':'#ecac53',1.7,v+9,y+depth-4,v+13,y+6.5)
-      }
-      bolt(c,v+panel-3,y+1)
-      rect(c,'#141c29',v,y-1,1,5)
-    }
-    rect(c,ramp(c,0,y-3,0,5,edge,hue,shade),x,y-3,w,5)
-    rect(c,edge,x+0.5,y-2.6,w-1,0.9)
-    for (let k=x+4;k<x+w-4;k+=13) {
-      rect(c,'#091525a9',k,y-2,0.7,3)
-      rect(c,'#f8ffff70',k+2,y-1,4,0.5)
-    }
-    if (wild) {
-      for (let k=x+5;k<x+w-7;k+=7) {
-        const l=Math.cos(k*12)*3
-        line(c,'#345734',2.1,k,y+4,k+l,y+10+l)
-        line(c,'#9ac750',1.3,k,y-1,k+2,y-4-l)
-        if (l>2) cable(c,k,y+6,7,l*4,'#72a442',0.9)
-      }
-    }
-    if (cold) {
-      for(let k=x+3;k<x+w-9;k+=13) {
-        line(c,'#88d8eda0',2,k,y+depth-3,k+1,y+depth+4+Math.sin(k)*5)
-        rect(c,'#cef6ff99',k,y-4,7,1)
-      }
-    }
-    for (let k=x+26;k<x+w-12;k+=114) {
-      rect(c,'#050916',k,y+6,13,4)
-      rect(c,light,k+1,y+7,11,1.5)
-      glow(c,light,k+6,y+7,13,6,0.48)
-      if (wet) glow(c,light,k+4,y-3,27,2,0.45)
-    }
+function structure(c,r,g,layout,extras,terrain) {
+  if (g.stageId==='shipwreck_dunes') dunePlate(c,r,extras)
+  else {
+    if (g.stageId==='ivy_relay') canopy(c,r,extras)
+    paintTerrain(c,r,g.stageId,terrain,moods[g.stageId],layout.sites)
   }
   c.save()
   c.translate(-r.x0,0)
   paintAccess(c,layout)
   c.restore()
-  for(const v of [0,r.width-1]) {
-    rect(c,'#09111f',v-6,0,13,floor-27)
-    rect(c,hue,v-4,0,2,floor-27)
-    for(let y=19;y<216;y+=56) {
-      rect(c,shade,v-6,y,12,7)
-      bolt(c,v-2,y+2)
-    }
-    rect(c,light,v-4,69,2,27)
-    glow(c,light,v,82,16,41,0.35)
-  }
 }
 
-export function prepareSoloScene(game,image,{props,backgrounds}) {
+export function prepareSoloScene(game,image,{props,backgrounds,extras,terrain}) {
   prepareProps(props)
   backgrounds[game.info.art]=image
   const plates=[]
@@ -197,8 +90,12 @@ export function prepareSoloScene(game,image,{props,backgrounds}) {
     else plates.push({art:room.art,start:room.x0,end:room.x1,image:backgrounds[room.art]})
   }
   const access=game.rooms.map(r=>planAccess(game.stageId,r))
-  const walls=game.rooms.map(room=>surface(room.width,288,2,c=>structure(c,room,game,access[room.index])))
+  const walls=game.rooms.map(room=>surface(room.width,288,2,c=>structure(c,room,game,access[room.index],extras,terrain)))
   const vignette=surface(512,288,1,c=>{
+    // Reserve the deepest values for real doorways and pits.
+    const exposure={shipwreck_dunes:.08,jungle_outpost:.22,polar_prison:.28,
+      ivy_relay:.21,cloud_spire:.2,storm_bridge:.33,tidal_tunnel:.34}
+    c.globalAlpha=exposure[game.stageId] || .53
     rect(c,ramp(c,0,0,0,288,'#060f286b','#07152a0c','#07152a22','#06172883'),0,0,512,288)
     rect(c,ramp(c,0,0,512,0,'#09112976','#04112600','#09112970'),0,0,512,288)
   })
@@ -211,7 +108,10 @@ export function prepareSoloScene(game,image,{props,backgrounds}) {
     }
   })
   const truck=game.stageId==='harbor_breakout' ? surface(140,76,3,cargoTruck) : null
-  return {plates,walls,access,vignette,cables,truck}
+  const seam=plates.length>1 && surface(84,288,3,c=>{
+    c.fillStyle=ramp(c,0,0,84,0,'#0000','#0002','#0008','#000d','#000')
+  }).getContext('2d')
+  return {plates,walls,access,vignette,cables,truck,cast:extras.cast,extras,seam}
 }
 
 // The convoy backs up to the pier and departs once the rifle is issued.
@@ -275,6 +175,42 @@ function convoy(c,g,crate,reduced) {
   }
 }
 
+function lampOn(t) {
+  const k=t%3.4
+  return k<.26 || k>.44 && k<.7 || k>.99 && k<1.88
+}
+
+// Follow the open-water corridor in the cliff panorama. The boat recedes
+// towards the horizon, behind the next cliff, before the elevator comes in.
+function cliffBoat(c,t,shift) {
+  const u=clamp((t-1.1)/4.9,0,1)
+  const x=319+213*u-shift,y=184-48*u,scale=.48-.31*u
+  signalBoat(c,x,y,scale,t)
+  if (t>1.4 && t<4.1) {
+    for(let i=0;i<3;i++) {
+      const k=(t+i*.29)%.82/.82
+      const tx=473+(x-473)*k,ty=76+(y-76)*k
+      line(c,'#ffae80',.9,tx,ty,tx+5,ty-3)
+    }
+  }
+}
+
+// The relief tug is on the surface. Below it, only the green flashes
+// refracting through the tunnel's observation glass are visible.
+function underwaterSignal(c,t) {
+  if (t>=5.28 || !lampOn(t)) return
+  const x=167+41*t
+  c.save()
+  c.beginPath()
+  c.moveTo(x-8,27);c.lineTo(x+9,27)
+  c.lineTo(x-5,172);c.lineTo(x-88,172);c.closePath()
+  c.fillStyle=ramp(c,0,40,0,132,'#bffffd38','#55ffcb30','#4aefde00')
+  c.fill()
+  c.restore()
+  glow(c,'#43ffba',x-14,74,47,23,.83)
+  glow(c,'#c0fff4',x-14,74,9,4,.94)
+}
+
 function signalBoat(c,x,y,size,t) {
   c.save()
   c.translate(x,y+Math.sin(t*3)*1.3)
@@ -284,8 +220,11 @@ function signalBoat(c,x,y,size,t) {
     rect(c,'#c0ffffaa',-38-phase*67,16+Math.sin(phase*56)*1.9,6+8*phase,0.85)
   }
   piece(c,'tug',0,-4,88,76)
-  const k=t%3.4
-  if(k<0.26 || k>0.44 && k<0.7 || k>0.99 && k<1.88) {
+  for(let i=0;i<8;i++) {
+    const u=(i*.11+t*.57)%1
+    line(c,'#cefbffb0',1.1,-43+u*66,25, -34+u*66,25+Math.sin(i)*1.2)
+  }
+  if(lampOn(t)) {
     glow(c,'#41ffba',34,-26,25,25,1)
     rect(c,'#dbfff0',32,-28,4,4)
   }
@@ -301,8 +240,23 @@ export function drawSoloDistance(c,g,cam,reduced) {
     const travel=plate.end-plate.start-512
     const shift=travel<=0?(w-512)/2:(w-512)*clamp((cam-plate.start)/travel,0,1)
     c.save()
-    c.beginPath();c.rect(plate.start-cam,0,plate.end-plate.start,288);c.clip()
+    if (image.seam && plate.start>cam) {
+      // Roll the next view in at the room boundary. Only the narrow join
+      // can contain both skies; the rest of each panorama stays opaque.
+      const seam=image.seam
+      const edge=Math.round((plate.start-cam)*596/512)-84
+      seam.clearRect(0,0,84,288)
+      seam.drawImage(plate.image,-edge,0,w,288)
+      seam.globalCompositeOperation='destination-in'
+      seam.fillRect(0,0,84,288)
+      seam.globalCompositeOperation='source-over'
+      c.drawImage(seam.canvas,edge,0,84,288)
+      c.beginPath();c.rect(edge+84,0,512,288);c.clip()
+    } else if (!image.seam) {
+      c.beginPath();c.rect(plate.start-cam,0,plate.end-plate.start,288);c.clip()
+    }
     c.drawImage(plate.image,-shift,0,w,288)
+    if (plate.art==='p3-cliff') cliffBoat(c,t,shift)
     c.restore()
   }
   c.drawImage(image.vignette,0,0)
@@ -318,17 +272,12 @@ export function drawSoloDistance(c,g,cam,reduced) {
     glow(c,'#ff962c',boat+4,base-3,42,12,0.32)
   }
   if (g.info.duo) {
-    drawDuoDistance(c,g,cam,reduced,signalBoat)
+    drawDuoDistance(c,g,cam,reduced)
     return
   }
   if (id==='harbor_breakout' && g.room.index===0) signalBoat(c,171+t*43-cam*0.6,164,0.92,t)
-  if (id==='tidal_tunnel' && g.challenge.signalAt) {
-    const age=t-g.challenge.signalAt
-    c.save();c.globalAlpha=0.54
-    signalBoat(c,-54+age*69,83,0.69,age)
-    c.restore()
-  }
-  if(id!=='jungle_outpost') {
+  if (g.room.id==='seaWindow' && g.challenge.signalAt) underwaterSignal(c,t-g.challenge.signalAt)
+  if(id!=='jungle_outpost' && id!=='polar_prison' && id!=='storm_bridge' && id!=='harbor_breakout') {
     const offset=(cam*0.46)%380
     for(let i=0;i<3;i++) c.drawImage(image.cables,380*i-offset,-24,380,76)
   }
@@ -581,11 +530,11 @@ function evacuation(c,g,age) {
     if (run<0 || x>g.room.x1+24) continue
     const fullHeight=i<3?39:36
     const distance=run*(95+door*15)
-    const step=Math.floor(4*distance/(fullHeight*1.23))%4
+    const phase=(distance/(fullHeight*1.23))%1
+    const step=Math.floor(4*phase+.5)%4
     const height=fullHeight*(0.68+0.32*Math.min(1,run*4))
-    const y=floor+height*(step%2?.06:.01)
     glow(c,'#07131f',x,floor,15,3,0.93)
-    piece(c,(i<3?'runner':'diver')+step,x,y-height/2,height,height)
+    piece(c,(i<3?'runner':'diver')+step,x,floor-height/2,height,height,false,phase)
   }
 }
 
@@ -683,6 +632,7 @@ export function drawSoloRoom(c,g,cam,reduced) {
         glow(c,'#fc7628',x,258,26,28,(1-drop)*0.83)
       }
     } else c.drawImage(wall,r.x0,0,r.width,288)
+    if(r.covers.length) drawCover(c,r,g.image.extras,t)
     for(const port of r.spawnPorts) {
       if(port.x<cam-43 || port.x>cam+555) continue
       const entry=g.enemies.find(e=>e.entry && e.entry.port===port)
@@ -747,11 +697,12 @@ export function drawSoloRoom(c,g,cam,reduced) {
       glow(c,'#020617',g.teammate.x,g.teammate.y,17,4,0.93)
     for(const e of [p,...g.enemies]) {
       if (e.x<cam-30 || e.x>cam+542 || e.entry) continue
-      if (e===p ? e.ground : Math.abs(e.y+e.h-floor)<8) {
+      if (e===p ? e.ground : Math.abs(e.y+e.h-(e.followsGround?e.base+14:floor))<8) {
         const w=e===p?19:e.w+6
-        glow(c,'#020617',e.x,e===p?p.y:floor,w,4,0.97)
+        glow(c,'#020617',e.x,e===p?p.y:e.followsGround?e.base+14:floor,w,4,0.97)
       }
     }
+    if(g.stageId==='shipwreck_dunes' && !reduced) sandWake(c,g,t)
     if(g.result==='win') {
       departure(c,g,cam,reduced)
       if (g.info.duo) drawDuoFinish(c,g,cam,reduced)
@@ -898,16 +849,6 @@ export function drawToolBadge(c,g,y) {
 }
 
 export function drawSoloForeground(c,g,cam,reduced) {
-  const light=moods[g.stageId][3]
-  if (!g.brawl || g.time>g.brawl.hintUntil) {
-    const dx=(1.08*cam)%200
-    for(let x=-dx;x<512;x+=200) {
-      cable(c,x,274,200,17,'#070d1bd9',4)
-      rect(c,'#0c1320',x,268,16,28)
-      rect(c,'#424c59',x+2,269,12,1)
-      rect(c,light,x+5,272,6,2)
-    }
-  }
   if(!reduced && g.shake>3 && !g.result) {
     glow(c,'#ff6343',256,291,217,38,0.32)
   }

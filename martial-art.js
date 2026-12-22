@@ -6,8 +6,11 @@ const ease=n=>Math.max(0,Math.min(1,n))
 
 // Each row is anticipation, contact, recovery. Heights and hip pivots stay
 // independent of canvas resolution. The arena shares the street choreography.
-const techniqueRows={drive:0,knee:3,plunge:9}
+const techniqueRows={knee:3,plunge:9}
 const techniquePoses={
+  'jab-lu':[
+    [43,.55],[43,.45],[43,.395],[43,.53]
+  ],
   'wheel-lu':[
     [40,.5],[40,.5],[43,.38],[43,.37],
     [47,.43],[43,.51],[35,.5],[41,.5]
@@ -43,8 +46,23 @@ const techniquePoses={
 }
 // Both modes call this with the attack's own time units. Show the strike
 // through hitstop, then carry the spinning heel up before the leg folds.
-export function techniquePose(skin,name,age,start,end) {
+export function drivePose(age,start,end) {
+  // Normalized phases work with seconds in the street and frames in the ring.
   const wind=age/start, strike=(age-start)/(end-start)
+  return wind<1/3?0:wind<.999?7:strike<5/3?1:strike<8/3?7:0
+}
+export function techniquePose(skin,name,age,start,end,fromPalm=false) {
+  if (fromPalm && name==='hook' && age<start) {
+    const u=age/start
+    return u<.3?['tech-lin',1]:u<.6?['tech-lin',0]:['combos-lin',3]
+  }
+  const wind=age/start, strike=(age-start)/(end-start)
+  if (name==='drive' && skin==='lin')
+    return ['tech-lin',wind<.50?0:wind<.999?1:strike<1.01?2:strike<1.5?1:0]
+  if (name==='jab' && skin==='lu') {
+    // Keep the guard high. Extend only through contact, then snap back.
+    return ['jab-lu',wind<.34?0:wind<.999?1:strike<1?2:strike<1.67?1:strike<3?3:0]
+  }
   if (name==='recoil')
     return ['wheel-'+skin,wind<.28?0:wind<.57?1:wind<.93?2:
       strike<.36?3:strike<1.1?4:strike<1.75?5:strike<2.7?6:7]

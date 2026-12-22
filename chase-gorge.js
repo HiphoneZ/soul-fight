@@ -87,6 +87,7 @@ export class Crossing {
       this.age=0
       this.sound('gorgeWind')
     } else if (this.mode==='air' && this.age>=this.airSteps) {
+      this.lastRelease={angle:this.endAngle,step:this.time,duration:this.airSteps}
       this.index++
       this.age=0
       this.rescue=false
@@ -96,7 +97,7 @@ export class Crossing {
   }
 }
 
-function panorama(c,a,progress,t) {
+export function panorama(c,a,progress,t) {
   const width=337*a.gorge.width/a.gorge.height
   c.drawImage(a.gorge,-(width-512)*progress,-18,width,337)
   for (let i=0;i<9;i++) {
@@ -183,25 +184,23 @@ function gripPoint(i,angle,length) {
   return {x:i*span+Math.sin(angle)*length,y:ropes[i].y+Math.cos(angle)*length}
 }
 
-function valleyRoad(c,a,scroll,t) {
-  // The vehicles take the long bends below. They disappear behind rock
-  // pillars between glimpses of the viaduct.
-  const shift=wrap(scroll*.59,101)
-  rect(c,'#274463',0,247,512,7)
-  rect(c,'#a28f70',0,246,512,1.6)
-  for (let x=-shift;x<530;x+=101) {
-    rect(c,'#244763',x,251,9,42)
-    line(c,'#294461',5,x+3,278,x+23,250,x+86,250,x+105,278)
-    rect(c,'#c8a365',x,252,3,39)
-    rect(c,'#ffdf87',x,247,17,.9)
+// Both vehicles are under the mountain. Only air, water and cliff
+// silhouettes move below the vines until the exit comes into view.
+function valleyMist(c,a,scroll,t) {
+  for(let i=0;i<3;i++) {
+    const x=wrap(i*449-scroll*.64,1347)-246 // parallax
+    if(x< -208 || x>728) continue
+    // The valley floor is well below the route. Use the treetops of
+    // the mountainside, with neither a walkable lip nor a bridge in sight.
+    c.save()
+    c.globalAlpha=.75
+    c.drawImage(a.gallery,0,0,2172,375,x-205,214+12*(i%2),410,96)
+    c.restore()
   }
-  const x=wrap(t*58-scroll*.37,578)-50
-  enemyCar(c,a,x+88,246,44,t*39)
-  sprite(c,a,'truck',x,246,20,1,59)
-  glow(c,'#fffbb6',x+26,236,8,5,.68)
-  for (let j=0;j<2;j++) {
-    const px=wrap(635*j-scroll*.83,1110)-285
-    sprite(c,a,'ridge',px,342+12*j,132,1,470)
+  for(let i=0;i<10;i++) {
+    const x=wrap(i*161-scroll*.26+t*8,710)-99
+    const y=247+9*Math.sin(i*2.3+t*.5)
+    glow(c,'#c1f5ff',x,y,111,28,.09)
   }
 }
 
@@ -241,23 +240,76 @@ function prompt(c,v) {
   }
 }
 
-export function paintCrossing(c,a,v,low) {
-  const i=v.index,t=v.time/stepRate
+// One camera travels from the tunnel roof through all six grips. Scene
+// changes only hand over input; the same art, clock and anchors keep moving.
+const firstGrip=gripPoint(0,launchAngle,ropes[0].length)
+const followX=189
+const startScroll=-1270, springX=-262, springScroll=springX-followX
+const landingX=span*ropes.length-100
+const lastScroll=landingX-followX
+const ledgeHeight=151
+const exitScale=.43, exitLip=302, exitHeight=238-359*exitScale
+const landingScale=.67, landingInset=102
+const exitWalk=2141*exitScale-exitLip+128-landingInset*exitScale/landingScale
+function landscape(c,a,scroll,t) {
+  const progress=bounded((scroll+300)/(span*ropes.length),0,1)
+  panorama(c,a,progress,t)
+  valleyMist(c,a,scroll,t)
+  if (scroll< -224) {
+    // Where the tunnel ends the rock lip hides its cut side.
+    if (scroll< -610) {
+      c.save()
+      c.beginPath()
+      const end=-610-scroll
+      c.moveTo(0,0)
+      c.lineTo(end-84,0)
+      c.lineTo(end-41,145)
+      c.lineTo(end-29,156)
+      c.lineTo(end,260)
+      c.lineTo(end,288)
+      c.lineTo(0,288)
+      c.clip()
+      gallery(c,a,170+startScroll-scroll,385,.665)
+      c.restore()
+      const anchor=219+startScroll-scroll
+      sprite(c,a,'branch',anchor+47,166,27,1,165)
+      vine(c,anchor,154,anchor-61,254,12)
+    }
+    if (scroll> -1256) {
+      const x=-483-scroll
+      c.drawImage(a.gallery,758,199,1400,182,x-254,163,493,129)
+      sprite(c,a,'ridge',x,291,190,1,523)
+    }
+  }
+  if (scroll>landingX-635) {
+    gallery(c,a,landingX-landingInset-scroll,148+359*landingScale,landingScale)
+  }
+}
+
+function drawApproachVines(c,a,scroll) {
+  for (let j=0;j<2;j++) {
+    const x=j*span-scroll
+    if (x>731) continue
+    sprite(c,a,'branch',x,ropes[j].y+12,71,1,438)
+    const end=gripPoint(j,launchAngle+(j===1 ? .35:0),ropes[j].length)
+    vine(c,x,ropes[j].y,end.x-scroll,end.y,31)
+  }
+}
+
+export function paintCrossing(c,a,v,low,t) {
+  const i=v.index
   const flying=v.mode==='air'
   const last=i===ropes.length-1
   const u=flying?v.age/v.airSteps:0
   const slip=v.mode==='slip'?31*(1-ease(v.age/slipSteps)):0
   const grip=gripPoint(i,v.angle,v.reach-slip)
-  const dest=last?{x:(i+1)*span-100,y:148}:gripPoint(i+1,launchAngle,ropes[i+1].length)
+  const dest=last?{x:landingX,y:148}:gripPoint(i+1,launchAngle,ropes[i+1].length)
   const arc=ease((v.angle-launchAngle)/(v.endAngle-launchAngle))
   const drift=low?0:42*arc*(1-ease(u))
-  const scroll=lerp(grip.x,dest.x,u)-189-drift
-  panorama(c,a,bounded((scroll+300)/(span*ropes.length),0,1),t)
-  valleyRoad(c,a,scroll,t)
+  const scroll=lerp(grip.x,dest.x,u)-followX-drift
+  landscape(c,a,scroll,t)
   c.save()
   c.translate(-scroll,0)
-  if (i===0) sprite(c,a,'ridge',-483,287,116,1,523)
-  if (last) landingShelf(c,a,dest.x+203,dest.y)
   for (let j=Math.max(0,i-1);j<=Math.min(i+1,ropes.length-1);j++) {
     const {y,length}=ropes[j]
     const x=j*span
@@ -266,7 +318,9 @@ export function paintCrossing(c,a,v,low) {
       vine(c,x,y,grip.x,grip.y,31-(v.reach-slip-length))
     } else {
       const approaching=launchAngle+.35*(1-ease(u))
-      const theta=j>i?approaching:j===i?v.endAngle*Math.cos(u*Math.PI*.74):-.61*Math.cos(.937+t*2.4)
+      const last=v.lastRelease
+      const theta=j>i?approaching:j===i?v.endAngle*Math.cos(u*Math.PI*.74):
+        last.angle*Math.cos((1+(v.time-last.step)/last.duration)*Math.PI*.74)
       const free=gripPoint(j,theta,length)
       vine(c,x,y,free.x,free.y,31)
     }
@@ -284,6 +338,7 @@ export function paintCrossing(c,a,v,low) {
   }
   c.restore()
   leaves(c,scroll,t,low)
+  rect(c,'#050a13',0,0,512,10)
   prompt(c,v)
 }
 
@@ -292,27 +347,6 @@ export function paintCrossing(c,a,v,low) {
 // the beam by five units. A standing rider cannot fit.
 function gallery(c,a,left,floor,scale) {
   c.drawImage(a.gallery,left-13*scale,floor-540*scale,2172*scale,724*scale)
-}
-
-function landingShelf(c,a,x,y) {
-  // Continue the rock face below the lip rather than leaving an unsupported
-  // island hovering above the viaduct in the last wide shot.
-  c.save()
-  c.beginPath()
-  c.moveTo(x-206,y+18)
-  c.lineTo(x+226,y+18)
-  c.lineTo(x+201,y+86)
-  c.lineTo(x+179,y+151)
-  c.lineTo(x-131,y+151)
-  c.lineTo(x-152,y+93)
-  c.lineTo(x-181,y+78)
-  c.closePath()
-  c.clip()
-  c.drawImage(a.gallery,211,190,936,209,x-220,y+12,470,157)
-  c.fillStyle=ramp(c,0,y+20,0,y+160,'#06172c55','#102745aa','#0b2238')
-  c.fillRect(x-220,y+12,470,157)
-  c.restore()
-  sprite(c,a,'ridge',x,y+83,114,1,554)
 }
 
 function mountainRoad(c,a,d,floor) {
@@ -335,19 +369,21 @@ function mountainRoad(c,a,d,floor) {
   line(c,'#ffcd80',.7,0,floor-73,512,floor-73)
 }
 
-function entrance(c,a,r,action,t,u,low) {
+function entrance(c,a,r,action,t,u,low,clock) {
   const warning=action==='lowGate',fold=action==='fold',jump=action==='launchLu'
   const climb=action==='ascend',over=climb?ease(u/.88):0
-  const floor=230+155*over
+  const settle=warning?ease(u/.72):1
+  const floor=lerp(r.base,230,settle)+155*over
   const lip=warning?565-185*u:fold?380-105*u:jump?275-45*u:230-60*over
   const top=floor-235
-  const tx=warning?119:fold?119+19*u:jump?138+132*u:270+609*u
+  const tx=warning?lerp(128,119,settle):fold?119+19*u:jump?138+132*u:270+609*u
   const px=lip-12
-  const ax=lip+23,ay=top+4
+  const ax=lip+49,ay=top+4
   const py=floor-131
   const q=warning?0:fold?u:1
-  panorama(c,a,0,t)
-  mountainRoad(c,a,162*t,floor)
+  panorama(c,a,0,clock)
+  if (climb) valleyMist(c,a,startScroll,clock)
+  mountainRoad(c,a,162*t+r.m*9.6,lerp(195,floor,settle))
   gallery(c,a,lip,floor,.665)
   if (!climb || u<.65) {
     rect(c,'#211c1a',lip+5,floor-116,58,24)
@@ -356,9 +392,14 @@ function entrance(c,a,r,action,t,u,low) {
     if (Math.sin(t*12)>-.2) glow(c,'#ff6130',lip+14,floor-84,14,8,.87)
   }
   const limo=359+96*bounded(t/2.55,0,1)+Math.max(0,t-2.55)*94
-  enemyCar(c,a,limo,floor,126,t*32)
+  c.save()
+  c.beginPath()
+  c.rect(-25,0,lip+28,350)
+  c.clip()
+  enemyCar(c,a,lerp(r.rivalX,limo,settle),lerp(r.rivalY,floor,settle),lerp(122,126,settle),t*32)
   shade(c,tx,floor,87)
-  truck(c,a,r,tx,floor,t,{spin:t*32,state:q<.28?'empty':'stowed'})
+  truck(c,a,r,tx,floor,clock,{spin:t*32,state:q<.28?'empty':'stowed'})
+  c.restore()
   const handY=py-101*ease(u/.76)*(climb?1:0)
   const handX=px+(ax-px)*(py-handY)/(py-ay)
   sprite(c,a,'branch',ax+47,ay+12,27,1,165)
@@ -373,9 +414,9 @@ function entrance(c,a,r,action,t,u,low) {
       sprite(c,a,'ascend'+i,handX-8,handY+34,36)
     } else if (u<.9) {
       const up=ease((u-.7)/.2)
-      sprite(c,a,'vault',ax-7+up*18,top+24-up*12,36)
-    } else sprite(c,a,'crouch',ax+16,top+2,26)
-    leaves(c,over*51,t,low)
+      sprite(c,a,'vault',ax-7+up*27,top+23-up*20,36)
+    } else sprite(c,a,'crouch',ax+24,top+2,26)
+    leaves(c,startScroll-51+over*51,clock,low)
   } else if (jump) {
     const launch=ease(u/.95)
     const x=lerp(153,handX-12,launch)
@@ -386,74 +427,137 @@ function entrance(c,a,r,action,t,u,low) {
     const crouched=fold && u>.43
     sprite(c,a,crouched?'crouch':'vest',tx-7+q*22,floor-60,crouched?23:30)
   }
-  return jump?[180,75]:[warning?tx+66:tx-56,140]
+  return jump?[180,75]:[warning?tx+66:tx-56,Math.min(floor-94,122)]
 }
 
-function firstVine(c,a,t,u,low) {
-  const catchPoint=gripPoint(0,launchAngle,ropes[0].length)
-  const x=189-catchPoint.x
-  panorama(c,a,0,t)
-  valleyRoad(c,a,-x,t)
-  sprite(c,a,'ridge',x-483,287,116,1,523)
-  sprite(c,a,'branch',x,34,71,1,438)
-  vine(c,x,22,189,catchPoint.y,31)
-  if (u<.87) {
-    const p=u/.87
-    const hx=lerp(41,169,p)
-    const hy=lerp(180,catchPoint.y+23,p)-4*p*(1-p)*42
-    if (p<.46) sprite(c,a,'reachUp',hx,hy+25,51)
-    else airborneLu(c,a,3,hx,hy)
-  } else suspended(c,a,0,189,catchPoint.y)
-  leaves(c,-x,t,low)
-  return [205,115]
+function ridgeTrack(c,a,g,action,u,low) {
+  const t=g.trackingTime, run=action==='ridgeRun'
+  // The runner accelerates from the crouched pose. At the edge he keeps
+  // the same screen position while his forward momentum carries him out.
+  const stride=u<.16?u*u/.32:u-.08
+  const distance=(springScroll-startScroll)*stride/.92
+  const jump=bounded(u/.88,0,1)
+  const travel=1-(1-jump)*(1-jump)
+  const scroll=run?startScroll+distance:lerp(springScroll,firstGrip.x-followX,travel)
+  landscape(c,a,scroll,t)
+  drawApproachVines(c,a,scroll)
+  if (run) {
+    const dx=54*ease(u/.63)
+    const x=followX+54-dx
+    if (u<.06) sprite(c,a,'crouch',x,ledgeHeight+1,26)
+    else sprint(c,x,ledgeHeight,43+5*ease(u),distance-dx)
+  } else if (jump<1) {
+    const y=lerp(ledgeHeight-24,firstGrip.y+23,jump)-4*jump*(1-jump)*39
+    if (jump<.4) sprite(c,a,'reachUp',followX,y+24,49)
+    else airborneLu(c,a,3,followX-20*ease((jump-.4)/.6),y)
+  } else suspended(c,a,g.crossing.key==='l'?4:0,followX,firstGrip.y)
+  leaves(c,scroll,t,low)
+  return [followX,104]
+}
+
+// The last vine lands on the same shelf the camera follows down to the
+// tunnel mouth. The road is hidden behind rock until the camera clears it.
+function lastLedge(c,a,t,u,low) {
+  const pull=ease(u)
+  const scale=lerp(landingScale,exitScale,pull)
+  const y=lerp(148,exitHeight,pull)
+  // Accelerate after landing, then match the slower jog along the lip.
+  const stride=t=>t<.16 ? t*t/.32 : t-.08-1.3*Math.max(0,t-.76)**2
+  const walk=exitWalk*stride(u)/stride(1)*scale/exitScale
+  const x=lerp(followX,128,pull)
+  const left=x-landingInset*scale/landingScale-walk // the same rock passes under his feet
+  const floor=y+359*scale
+  valleyMist(c,a,lastScroll+walk,t)
+  if (floor<362) mountainRoad(c,a,t*220,floor)
+  gallery(c,a,left,floor,scale)
+  const branchX=(ropes.length-1)*span-lastScroll-walk
+  sprite(c,a,'branch',branchX,ropes.at(-1).y+12,71,1,438)
+  if (u<.075) sprite(c,a,'crouch',x,y,34*scale/landingScale)
+  else sprint(c,x,y,48*scale/landingScale,walk)
+  leaves(c,lastScroll+walk,t,low)
+  return [x,92]
+}
+
+// Continue the landing shot through the entire rack-to-shoulder motion.
+// Camera scale is applied about the boot contact, including the deck, shadow,
+// tyres and the receding vehicles. Time derives from the current dialogue
+// beat so an early Enter still starts the following beat at its correct pose.
+function shoulder(c,a,r,action,t,u,low) {
+  const elapsed=action==='backOnDeck'?1.75*u:action==='pace'?1.75+1.85*u:3.6+1.7*u
+  const push=ease(elapsed/5.3)
+  const z=lerp(.64,low?3.55:5.15,push)
+  const lx=lerp(282,186,ease(elapsed/4.6))
+  const feet=lerp(238-60*.64,226,push)
+  const x=lx+7*z,floor=feet+60*z
+  const mouth=-60-155*elapsed
+  const shift=ease((elapsed-.4)/2.35)
+  if(shift>0) {
+    c.save()
+    c.globalAlpha=shift
+    c.translate(512,0)
+    c.scale(-1,1)
+    c.drawImage(a.estuary,-(1-shift)*304,-15,816,314)
+    c.restore()
+  }
+  if(elapsed>3) {
+    c.save()
+    c.globalAlpha=ease((elapsed-3)/2.15)
+    const w=288*a.port.width/a.port.height
+    c.drawImage(a.port,-(w-512)*ease((elapsed-3)/2.3),0,w,288)
+    c.restore()
+  }
+  if (floor<365) {
+    mountainRoad(c,a,t*220,floor)
+    if (mouth> -72) gallery(c,a,mouth-2141*.43,floor,.43)
+  }
+  const front=lx+175*z/.64
+  if(front<610) enemyCar(c,a,front,floor,98*z/.64,t*34)
+  shade(c,x,floor,83*z)
+  truck(c,a,r,x,floor,t,{scale:z,spin:t*31,state:'stowed'})
+  const landing=elapsed<.42
+  const ready=elapsed<1.18
+  const kneel=ease((elapsed-2.55)/1.23)
+  const pose=landing?'crouch':ready?'standLu':elapsed<2.93?'sight0':elapsed<3.76?'sight1':'sight2'
+  const height=landing?25:lerp(30,24,kneel)
+  const bounce=Math.sin(t*31)*.52+Math.sin(t*50)*.25
+  c.save()
+  c.translate(lx,feet+bounce*z)
+  c.rotate(low?0:landing?-.08*(1-elapsed/.42):.055*Math.sin(Math.PI*kneel))
+  sprite(c,a,pose,0,0,height*z)
+  c.restore()
+  return [lx+(action==='pace'?-57:27),feet-height*z-7]
 }
 
 export function gorgeScene(c,a,g,action,t,u,low) {
-  const r=g.run
-  if (['lowGate','fold','launchLu','ascend'].includes(action)) return entrance(c,a,r,action,t,u,low)
-  if (action==='ridgeRun') {
-    panorama(c,a,.05*u,t)
-    gallery(c,a,170-u*900,385,.665)
-    const x=209+u*42
-    shade(c,x,150,15)
-    sprint(c,x,150,43,436*u)
-    leaves(c,900*u,t,low)
-    return [x,95]
-  }
-  if (action==='firstVine') return firstVine(c,a,t,u,low)
-  panorama(c,a,1,t)
-  if (action==='lastLedge') {
-    valleyRoad(c,a,1943,t)
-    landingShelf(c,a,392-223*u,148)
-    if (u<.18) sprite(c,a,'crouch',189,148,34)
-    else sprint(c,189+66*ease((u-.18)/.82),148,50,(u-.18)*185)
-    leaves(c,1943+u*223,t,low)
-    return [321,107]
-  }
+  const r=g.run,clock=g.trackingTime
+  if (['lowGate','fold','launchLu','ascend'].includes(action)) return entrance(c,a,r,action,t,u,low,clock)
+  if (action==='ridgeRun' || action==='firstVine') return ridgeTrack(c,a,g,action,u,low)
+  panorama(c,a,1,clock)
+  if (action==='lastLedge') return lastLedge(c,a,clock,u,low)
+  if (action==='backOnDeck' || action==='pace' || action==='sight') return shoulder(c,a,r,action,clock,u,low)
   const floor=238
-  mountainRoad(c,a,t*220,floor)
-  if (action==='backOnDeck') {
-    const x=183-u*29
-    shade(c,x,floor,140)
-    truck(c,a,r,x,floor,t,{scale:1.54,spin:t*25,state:'empty'})
-    sprite(c,a,u<.33?'crouch':'sight0',x-13,floor-92,u<.33?34:46)
-    enemyCar(c,a,448,floor,158,t*36)
-    return [x,91]
-  }
+  mountainRoad(c,a,clock*220,floor)
   const leap=action==='returnJump'
-  const p=leap?u:0
-  const lip=leap?165-225*p:165
-  const x=leap?179+108*p:-92+271*u
+  const lip=leap?165-225*u:exitLip-137*u
+  const x=leap?179+108*u:132+47*u
+  const front=leap?346+111*u:241+105*u
   const z=.64
-  gallery(c,a,lip-2141*.43,floor,.43)
-  enemyCar(c,a,leap?346+111*p:166+180*u,floor,98,t*34)
+  gallery(c,a,lip-2141*exitScale,floor,exitScale)
+  c.save()
+  c.beginPath()
+  c.rect(lip-3,0,640,300)
+  c.clip()
+  enemyCar(c,a,front,floor,98,clock*34)
   shade(c,x,floor,53)
-  truck(c,a,r,x,floor,t,{scale:z,spin:t*31,state:'stowed'})
-  if (!leap) sprint(c,-15+153*u,86,26,153*u)
-  else if (p<.88) {
-    const h=p/.88
-    const y=lerp(74,floor-60*z-12,h)-4*h*(1-h)*55
-    airborneLu(c,a,h<.42?5:h<.66?0:7,lerp(138,268,h),y,.53)
-  } else sprite(c,a,'crouch',x-5,floor-60*z,16)
+  truck(c,a,r,x,floor,clock,{scale:z,spin:clock*31,state:'stowed'})
+  c.restore()
+  if (!leap) {
+    sprint(c,128+10*u,exitHeight,31,exitWalk+147*u)
+    leaves(c,lastScroll+exitWalk+137*u,clock,low)
+  } else {
+    const y=lerp(exitHeight, floor-60*z,u)-4*u*(1-u)*68
+    airborneLu(c,a,u<.36?5:u<.67?0:7,lerp(138,282,u),y-11,.53)
+    leaves(c,lastScroll+exitWalk+137+225*u,clock,low)
+  }
   return [leap?224:bounded(x+40,75,300),155]
 }

@@ -81,35 +81,9 @@ export function rescueVolley(wreck, cannons) {
   return shots
 }
 
-export function drawRescueBoat(c, x, y, time) {
-  c.save()
-  c.translate(Math.round(x), Math.round(y))
-  c.fillStyle = '#101c2e'
-  c.beginPath()
-  c.moveTo(-52, -7)
-  c.lineTo(-38, -18)
-  c.lineTo(28, -18)
-  c.lineTo(52, -4)
-  c.lineTo(35, 10)
-  c.lineTo(-42, 10)
-  c.closePath()
-  c.fill()
-  c.fillStyle = '#c87936'
-  c.fillRect(-36, -13, 66, 20)
-  c.fillStyle = '#ffce74'
-  c.fillRect(-34, -11, 70, 3)
-  c.fillRect(24, 3, 14, 4)
-  c.fillStyle = '#293d51'
-  c.fillRect(-12, -29, 29, 16)
-  c.fillStyle = '#89f1ea'
-  c.fillRect(-10, -26, 10, 8)
-  c.fillRect(3, -26, 12, 8)
-  c.fillStyle = '#e3eeec'
-  c.fillRect(-23, -33, 2, 19)
-  c.fillRect(-29, -34, 14, 2)
-  c.fillStyle = Math.floor(time * 12) % 2 ? '#91fff1' : '#d2f9b3'
-  c.fillRect(-50, -4, 16, 3)
-  c.fillRect(35, -7, 9, 4)
-  c.fillRect(-11, 10, 25, 2)
-  c.restore()
-}
+// Both the headland lamp and its sound use the same two-short, one-long code.
+export const beaconFlashes = [[1.01,.12],[1.21,.12],[1.41,.53]]
+export const rescueCues = [
+  [.04,'duneRev'],[.27,'duneRev'],[.59,'duneBrake'],
+  ...beaconFlashes.map(([at,length])=>[at,length<.2?'lampDot':'beaconTone'])
+]

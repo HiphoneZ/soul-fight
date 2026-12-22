@@ -20,7 +20,7 @@ function moves(lin) {
     air:skill('air', 75, 12, 9, {level:'high'}),
     rise:skill('rise', 48, 13, 10, {anti:true, push:26}),
     back:skill('back', lin?79:71, 14, 10, {push:44}),
-    drive:skill('drive', lin?62:55, 10, 9, {advance:25,push:21}),
+    drive:skill('drive', lin?62:55, 10, 9, {advance:25,light:true,forwardOpener:true,...(lin?{push:4}:{})}),
     knee:skill('knee', 55, 12, 10, {advance:37,push:35}),
     recoil:skill('recoil', 85, 14, 9, {advance:-12}),
     plunge:skill('plunge', 63, 11, 9, {level:'high',push:17}),

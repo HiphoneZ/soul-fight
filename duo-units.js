@@ -212,12 +212,14 @@ function elite(e,g,p,t,dt) {
     if (e.rolling) e.x+=e.face*dt*251
     if (t>=2.44) e.x+=clamp(left+308-e.x,-126*dt,126*dt)
   } else if (e.kind==='archon') {
-    // A full-height marker on the active deck, always crossing the tower.
-    const beam=[e.x-22,222,left+16,222]
-    if (t<1.7) e.tell=[beam]
-    else if (t<2.18) {
+    // Covers both ends of the main deck. The raised ledges stay clear.
+    // A calibrated mirror intercepts at muzzle time, before contact checks
+    // on this tick. Machinery handles the reflected hit on the following tick.
+    if (!e.deck) e.deck=[211,225,239].map(y=>[left,y,g.room.x1,y])
+    if (t<1.7) e.tell=e.deck
+    else if (t<2.18 && e.reflectedRound!==e.round) {
       e.firing=true
-      e.beams=[beam]
+      if (!g.challenge.devices.some(d=>d.id==='siegeMirror' && d.aligned)) e.beams=e.deck
       if (!e.fired) { e.fired++;play('beam') }
     } else if (t>2.66 && e.fired<2) {
       e.fired=2

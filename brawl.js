@@ -1,9 +1,10 @@
 import { stepFeet, brawlScale, footCycle, guardSteps } from './stride.js'
 import { signatureKeys, signatureEdge, signatureOpener, holdOpener, jumpWindow, signatureTrack, stepSignature } from './signature-moves.js'
 import { play } from './audio.js'
+import { advanceCell } from './cell-break.js'
 import { floor } from './sectors.js'
 import { applyEnemyHit } from './combat.js'
-import { attacks, airStrike, groundStrike, isAirStrike, kickStart, punchStart,
+import { attacks, cleaverThrust, airStrike, groundStrike, isAirStrike, kickStart, punchStart,
   launchFrames, launchLift, launchTravel, pursuitArc } from './martial-frames.js'
 import { beginFlurry, advanceFlurry } from './flurry.js'
 import { throwInput, throwTrack, sampleThrow } from './grapple.js'
@@ -28,7 +29,8 @@ function strikeDamage(e) {
 // Animation frames at 60 fps. Combat runs at twice that rate.
 export function strikeSpec(name, lin, armed) {
   const fist = ['jab','hook','smash'].indexOf(name)
-  const [start, active, recovery] = attacks[name][Number(lin)]
+  const luDrive = name==='drive' && !lin
+  const [start, active, recovery] = luDrive && armed ? cleaverThrust : attacks[name][Number(lin)]
   const rate = lin && armed && fist >= 0 ? 75 : 60
   let reach, damage, energy
   if (fist >= 0) {
@@ -59,7 +61,7 @@ export function strikeSpec(name, lin, armed) {
     damage = name === 'sweep' && !armed || name === 'kick' && lin ? 1 : 2
     energy = 9
   }
-  return { name, reach, damage, energy, travel:travel[name], start:start/rate, end:(start+active)/rate,
+  return { name, reach, damage, energy, forwardOpener:name==='drive' && !armed, travel:travel[name], start:start/rate, end:(start+active)/rate,
     duration:(start+active+recovery)/rate, contacts:new Set(), gained:0 }
 }
 
@@ -77,6 +79,7 @@ export function enterBrawlRoom(g) {
   b.sequence = null
   b.attack = null
   b.buffer=null
+  b.driveCombo=false
   b.corpses.length = 0
   b.cleared = false
   b.hint = ''
@@ -85,7 +88,7 @@ export function enterBrawlRoom(g) {
   const n = g.room.index
   if (!n) {
     if (b.lin) {
-      b.sequence = { kind:'blackout', at:g.time, phase:-1 }
+      b.sequence = { kind:'blackout', at:g.time, beat:0, dark:false }
       g.until = 0
     } else {
       g.say('lu','武器棚塌了？行，拿拳头开路！',g.p,2.2)
@@ -152,21 +155,7 @@ function cinematic(g, press) {
   const age = t-scene.at
   const skip = age > 0.35 && (press.has('confirm') || press.has('j') || press.has('k'))
   if (scene.kind === 'blackout') {
-    const phase = age < 1.05 ? 0 : age < 2.91 ? 1 : age < 3.77 ? 2 : age < 4.65 ? 3 : age < 6.62 ? 4 : 5
-    if (phase !== scene.phase) {
-      scene.phase = phase
-      if (phase === 0) g.say('foe','说不说！说不说！',{x:154,y:230},1.05)
-      if (phase === 1) g.say('lin','……你倒是问呐，都打了我两个小时了。',p,1.85)
-      if (phase === 2) { play('hammerHit'); g.shake = 6 }
-      if (phase === 3) play('metalDoor')
-      if (phase === 4) g.director.radio(g,'herlan','全狱切备用电，封锁跨海通道！',2)
-      if (phase === 5) g.say('lin','省得摸黑了！去黑潮军械库抢把枪！',p,2.6)
-    }
-    if (age < 7.15 && !skip) return
-    if (skip) {
-      g.director.bubbles.clear()
-      g.director.transmission = null
-    }
+    if (!advanceCell(g,scene,age,skip)) return
     g.emit('breakout', {})
     b.hintUntil = t+6
   } else if (scene.kind === 'armory') {
@@ -356,10 +345,13 @@ function takeAction(g,keys,press,dx) {
   b.buffer = null
   const chain = chains[key]
   const index = key === b.previous && t < b.chainUntil ? (b.combo+1)%chain.length : 0
-  const name = p.ground ? groundStrike(key,dir,p.face,low,chain[index]) : airStrike(key)
+  const continueDrive = p.ground && b.driveCombo && index>0 && key==='j' && !low && (!dir||dir===p.face) && !b.blade
+  const name = continueDrive ? chain[index] : p.ground ? groundStrike(key,dir,p.face,low,chain[index]) : airStrike(key)
   b.previous = name === chain[index] ? key : ''
   b.combo = index
   startStrike(g,name)
+  b.driveCombo=continueDrive && index===1
+  b.attack.driveFollow=continueDrive
 }
 
 function startStrike(g,name) {
@@ -394,6 +386,7 @@ function breakObject(g,prop) {
 
 function resolveStrike(g,a) {
   const {brawl:b,p,time:t,room:r} = g
+  if (a.forwardOpener && a.contacts.size) return
   const name = a.name
   const back = name==='back'
   const low = name==='sweep'
@@ -441,11 +434,17 @@ function resolveStrike(g,a) {
     }
     if (e.hidden) banner(g,'COUNTER!','#aaffff')
     const heavy = name==='smash' || name==='heel' || low || name==='rise' || back ||
-      name==='drive' || name==='knee' || name==='recoil' || name==='plunge'
+      (name==='drive' && !a.forwardOpener) || name==='knee' || name==='recoil' || name==='plunge'
     const knock = leg || heavy || name==='air'
     const stunned = leg && b.lastBreak === t
     if (punchStart(name) && !e.hidden) a.opener={target:e,hp:e.hp}
-    scatter(g,e,stunned?7:back?49:knock?38:6,stunned?0.8:heavy?0.48:0.27)
+    // Leave room for the next punch even at the tip of the opening hit.
+    let push=6
+    if (a.forwardOpener || a.driveFollow && name==='hook') {
+      const reach=b.lin?32:34
+      push=clamp(reach-dx,0,b.lin || a.forwardOpener?2:6)
+    }
+    scatter(g,e,stunned?7:back?49:knock?38:push,stunned?0.8:heavy?0.48:0.27)
     if (name==='recoil') {
       e.launch={frame:0,initial:Math.max(0,floor-14-e.y),dx:a.face}
       e.jump=null
@@ -457,6 +456,11 @@ function resolveStrike(g,a) {
     // The strongest ordinary hits must still leave room for the hidden moves.
     const damage=Math.min(singleLimit[e.kind],a.damage*(counter?1.25:1))
     hit(g,e,damage,name)
+    if (a.forwardOpener) {
+      b.driveCombo=true
+      b.previous='j'
+      b.combo=0
+    }
     if (name==='recoil' && e.hp && !a.lifted) a.lifted=e
     const gain = Math.min(a.energy,16-a.gained)
     a.gained += gain
@@ -464,7 +468,7 @@ function resolveStrike(g,a) {
     const power=back || name==='recoil'
     b.hitstop = (stunned?8:power?7:heavy?5:3)/60
     g.shake = power ? 3.2 : heavy ? 2.4 : 1.2
-    const height=low?5:isAirStrike(name)?26:name==='rise'||name==='recoil'?30:back?26:22
+    const height=low?5:a.forwardOpener?29:name==='jab'&&!b.lin&&!b.blade?32:isAirStrike(name)?26:name==='rise'||name==='recoil'?30:back?26:22
     g.burst(e.x-6*(Math.sign(dx)||1)*a.face,e.y+14-height,6,b.blade?'#83faff':'#ffb942')
     play(power ? 'hammerHit' : heavy || leg ? 'heavy' : 'jab')
     if (!heavy) b.nextSwing = Math.min(b.nextSwing,a.at+a.end+0.055)
@@ -764,13 +768,14 @@ function playerStep(g,dt,keys,press) {
     b.nextSwing+=dt
     b.chainUntil+=dt
   }
-  const elapsed = a && t-a.at
+  const forwardOpener = a && a.forwardOpener
+  const elapsed = a && (forwardOpener ? Math.round((t-a.at)/dt)*dt : t-a.at)
   const sliding = t<b.dodgeUntil-8/60 && t>=b.dodgeUntil-22/60
   const blocking = !a && !locked && !dodging && dx===-p.face && p.ground
   p.guard = blocking
   p.crouch = p.ground && keys.has('s') && !a
   let vx = dx*(b.lin?161:145)
-  if (a) vx *= 0.25
+  if (a) vx *= a.driveFollow?0:0.25
   if (a && a.travel) {
     const stride=clamp((a.start-elapsed)/dt,0,1)
     vx=a.face*a.travel*stride/a.start
@@ -789,7 +794,8 @@ function playerStep(g,dt,keys,press) {
   p.x = clamp(p.x+vx*dt,r.x0+13,right)
   if (!sliding && p.ground && !locked) {
     for (const e of g.enemies) {
-      if (e.entry || e.hidden || e.stun>0 || Math.abs(e.y-p.y+15)>21 || Math.abs(e.x-p.x)>=16) continue
+      // A follow-up can start before the first strike's short stun ends.
+      if (e.entry || e.hidden || (e.stun>0 && !forwardOpener) || Math.abs(e.y-p.y+15)>21 || Math.abs(e.x-p.x)>=16) continue
       p.x=clamp(e.x+16*(Math.sign(p.x-e.x)||-p.face),r.x0+13,right)
     }
   }

@@ -1,4 +1,5 @@
 import { legacyRoomDefinitions } from './sectors.js'
+import { shapeTrails } from './dune-surface.js'
 
 const spawnWarning = 0.35
 const spawnTraversal = 0.40
@@ -24,6 +25,7 @@ export function buildRooms(definitions) {
     return {
       index, id, name, width, x0, x1: edge, kind, checkpoint, section, enterOffset, lock,
       checkpointId: saveRoom.id, art: definition.art, waves: definition.waves,
+      covers: definition.covers ? definition.covers.map(world) : [],
       props: definition.props ? definition.props.map(world) : [],
       artifact: definition.artifact && world(definition.artifact),
       spawnPorts: spawnPorts.map(world), gimmicks: gimmicks.map(world), platforms: platforms.map(world),
@@ -33,7 +35,7 @@ export function buildRooms(definitions) {
 }
 
 export function stageRooms(info) {
-  return buildRooms(info.rooms ?? legacyRoomDefinitions(info))
+  return shapeTrails(info.stageId,buildRooms(info.rooms ?? legacyRoomDefinitions(info)))
 }
 
 export function roomAt(rooms, x) {
