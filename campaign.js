@@ -298,7 +298,7 @@ export const chapters = [
         grenades: true,
         rescueIntro: {
           speaker: '老引航长 · 秦望', portrait: 'qin',
-          line: '救援艇接通双灯了！顶回炮火、绕开锁定——两短一长，一起打！'
+          line: '看我的灯，两短一长！腕灯接上了，一起把炮火顶回去！'
         },
         hp: 140,
         bossBars: 3,
@@ -311,7 +311,7 @@ export const chapters = [
         tip: '看清沙浪的间隔再跳。击碎钻尖亮起的硬沙壳，能把掘沙者卡在原地。',
         lines: ['看看脚下，不顺从黑潮的船全埋在这儿。','掠夺残骸也配叫秩序？交出发射塔！'],
         cleared: '只剩一副空壳。船队还在听假航令！',
-        clearRadio: '真信号来自荒漠背后的古红树林旧中继站！'
+        clearRadio: '假航令来自红树林的旧中继站！你们追，我回渡口拦船。'
       },
       {
         stageId: 'ivy_relay', rooms: ivyRooms, tools: ['welder'], artifactId:'C10',

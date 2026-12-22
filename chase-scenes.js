@@ -3,9 +3,9 @@ import { deckRun, runFighter } from './footwork.js'
 import { footCycle } from './stride.js'
 import { gorgeScene } from './chase-gorge.js'
 import { line, rect, ramp, glow } from './render.js'
-import { bubble, pavement, water } from './chase-art.js'
-import { label, oval, shade, enemyCar, transport, polygon, sprite, truck } from './chase-rig.js'
-import { bounded, smooth } from './chase.js'
+import { bubble, pavement, water, horizon, occupiedCarrier } from './chase-art.js'
+import { label, oval, shade, enemyCar, polygon, sprite, truck } from './chase-rig.js'
+import { bounded, smooth, carrierWidth, columnX, deckX, laneY } from './chase.js'
 
 const ease=n=>smooth(bounded(n,0,1))
 function cover(c,image,focus=.5) {
@@ -97,7 +97,7 @@ function board(c,a,x,y,scale,t,u) {
     c.restore()
   }
   const leap=ease((u-.18)/.64)
-  const luX=x-scale*(7+57*(1-leap))
+  const luX=x+scale*(-64+(deckX-64)*leap)
   const base=y-(y-roof)*leap-25*Math.sin(leap*Math.PI)
   const pose=u<.18?'lu':leap<.85?'lu1':leap<1?'landLu':'lu3'
   sprite(c,a,pose,luX,base,pose==='landLu'?height*.78:height)
@@ -204,7 +204,7 @@ function introScene(c,a,g,set,action,t,u,low) {
     sprite(c,a,'pod',64,216-(landed?94*(1-ease(u*2.1)):0),67)
     if (landed) plume(c,60,212,t,12,40)
     const leaderX=409+p*216
-    enemyCar(c,a,leaderX,222,183,p*20,!landed || u>=.84)
+    enemyCar(c,a,leaderX,222,133,p*20,!landed || u>=.84)
     if (landed && u<.84) sprint(c,'coat',262+u*165,215,58,u*165)
     if (p<.6) {
       actor(c,a,'shield',295+p*252,218,47,-1)
@@ -230,37 +230,53 @@ function introScene(c,a,g,set,action,t,u,low) {
     }
     return [landed?101:170+p*288,157]
   }
-  const title=set==='title',climb=action==='climb',vest=action==='vest'
-  const travel=title?u:action==='ignition'?u*.18:0
-  const zoom=title?1.46-ease(u)*.46:low?1.6:vest?2.32:2.08
-  cover(c,a.quay,.5+travel*.44)
-  pavement(c,a,t*travel*103,t)
-  const x=title?242-114*ease(u):230+travel*70
-  const y=title?246-ease(u)*33:248
+  const title=set==='title',climb=action==='climb',vest=action==='vest',start=action==='ignition'
+  const pull=title?ease(u):0
+  // Across ignition (1.8 s) and the title (3 s), move exactly one road
+  // tile. At the handoff, the lane marks meet the first frame at 98 km/h.
+  const p=title ? .375+.625*u : start ? .375*u : 0
+  const road=512*p*p*(.55+.45*p)
+  const phase=title?road-512:road
+  const clock=title?(u-1)*g.beat[0]:t
+  const zoom=title?1.46-.46*pull:low?1.6:vest?2.32:start?2.08-.62*ease(u):2.08
+  if (!title || u<.73) cover(c,a.quay,.5+(title ? .08+.36*u : start ? .08*u : 0))
+  if (title) {
+    c.save()
+    c.globalAlpha=ease(u/.73)
+    horizon(c,a,0,clock)
+    c.restore()
+  }
+  pavement(c,a,phase,clock)
+  const x=title?242-114*pull:230+(start?12*ease(u):0)
+  const y=title?248-pull*35:248
   if (title) {
     const follow=ease((u-.3)/.7)
-    enemyCar(c,a,570-follow*95,213,96,t*20)
+    enemyCar(c,a,570-follow*95,laneY(0),84,phase/7)
     for (let lane=0;lane<3;lane++) {
-      const tx=624-(624-[385,363,406][lane])*ease((u-.32-.055*lane)/.56)
-      shade(c,tx,176+lane*37,57)
-      transport(c,a,lane,tx,176+lane*37,115,t*27)
+      const tx=624-(624-columnX[lane])*ease((u-.32-.055*lane)/.56)
+      shade(c,tx,laneY(lane),carrierWidth*.49)
+      occupiedCarrier(c,a,lane,tx,laneY(lane),phase/7.6,3)
     }
   }
-  shade(c,x,y,zoom*83)
+  shade(c,x,y,zoom*78)
   const kit=vest && u<.36?'suit':vest && u<.68?'strap':'smg'
-  truck(c,a,r,x,y,t,{scale:zoom,spin:travel*t,state:climb?'empty':kit,crew:!climb || u>=.95})
+  truck(c,a,r,x,y,clock,{scale:zoom,spin:phase/12.9,state:title?'battle':climb?'empty':kit,
+    crew:!climb || u>=.95,deploy:start?ease((u-.11)/.51):0})
   if (climb) {
     board(c,a,x,y,zoom,t,u)
     return [x+66*zoom-150*(1-ease(u/.44)),y-56*zoom]
   }
   if (vest) {
-    glow(c,'#ffc256',x-7*zoom,y-79*zoom,44,31,.15+.14*Math.sin(u*4))
+    glow(c,'#ffc256',x+(deckX-128)*zoom,y-79*zoom,44,31,.15+.14*Math.sin(u*4))
     return [x+51*zoom,y-78*zoom]
   }
   if (title) {
+    c.save()
+    c.globalAlpha=ease((1-u)/.16)
     rect(c,ramp(c,0,52,512,52,'#03132500','#061326ed','#061326ec','#06132600'),0,47,512,54)
     label(c,'15   /   逐 浪 长 堤',256,66,18,'#ffe3a0','center',900)
     label(c,'南堤抢修道　 · 　白礁港',256,89,8.6,'#effdff','center')
+    c.restore()
   }
   return [x+99,y-91]
 }
@@ -268,25 +284,13 @@ function introScene(c,a,g,set,action,t,u,low) {
 function punctured(c,a,x,y,w,turn,spin=0) {
   // The rear sidewall stays collapsed after the skid, including in the
   // disembarkation shot. Only the intact front wheel still rolls.
-  const pose=turn<.25?'flat':turn<.74?'swerve':'halt'
-  const h=w*.204
-  c.save()
-  c.translate(x,y)
-  c.rotate(-.024*(1-turn))
-  sprite(c,a,pose,0,0,h*(1+.12*turn),1,w*(1-.27*turn))
-  if (spin && pose==='flat') {
-    c.save()
-    c.translate(w*.238,-h*.292)
-    c.rotate(spin)
-    sprite(c,a,'tire',0,h*.281,h*.562)
-    c.restore()
-  }
-  c.restore()
+  const scale=1-.21*turn
+  enemyCar(c,a,x,y,w*scale,spin,turn<.94,turn<.58?1:2)
 }
 
 function puncture(c,a,u,t,low) {
-  const x=312,y=221,w=525
-  const tyreX=x-w*.306,tyreY=y-w/15
+  const x=308,y=228,w=357
+  const tyreX=x-w*.245,tyreY=y-w*.12
   const collapse=ease((u-.1)/.41)
   shade(c,x,y,w*.53)
   if (u<.19) enemyCar(c,a,x,y,w,t*15)
@@ -318,7 +322,7 @@ function interception(c,a,g,action,t,u,low) {
     const p=action==='depart'?ease(u):0
     pavement(c,a,423,t)
     deck(c,242)
-    punctured(c,a,418,218,231,1)
+    punctured(c,a,409,218,181,1)
     truck(c,a,r,76,225,t,{scale:1.55,crew:false})
     if (!p) sprint(c,'coat',409+Math.min(165,t*104),221,50,Math.min(165,t*104))
     if (p>0 && p<1) {
@@ -334,18 +338,9 @@ function interception(c,a,g,action,t,u,low) {
     else stride(c,260+p*205,244,86,p*205)
     return [265+p*205,153]
   }
-  if (action==='sight') {
-    const zoom=low?3.6:4.8+.42*ease(u)
-    const x=212-26*ease(u)
-    const foot=225
-    truck(c,a,r,x+7*zoom,foot+60*zoom,t,{scale:zoom,crew:false})
-    const f=u<.24?0:u<.57?1:2
-    sprite(c,a,'sight'+f,x,foot,zoom*[30,26,24][f])
-    return [x+54,foot-zoom*30]
-  }
   if (action==='steady') {
     const zoom=low?2.4:4.28
-    truck(c,a,r,247-66*zoom+12*ease(u),146+44*zoom,t,{scale:zoom,spin:t*26,state:'braced'})
+    truck(c,a,r,247-66*zoom+12*ease(u),146+44*zoom,t,{scale:zoom,spin:t*26,state:'stowed'})
     return [262,106]
   }
   if (action==='puncture') {
@@ -353,31 +348,26 @@ function interception(c,a,g,action,t,u,low) {
     puncture(c,a,u,t,low)
     return [155,148]
   }
-  if (action==='pace' || action==='round') {
-    const shot=action==='round'
-    pavement(c,a,t*(shot?174:491),t)
-    const x=shot?102:128+21*ease(u),y=shot?222:r.base+(220-r.base)*ease(u)
-    const limo=shot?410:370+38*ease(u)
-    const w=shot?186:137+43*ease(u)
+  if (action==='round') {
+    pavement(c,a,t*174,t)
+    const x=102,y=222,limo=410,w=186
     shade(c,limo,224,w*.52)
     enemyCar(c,a,limo,224,w,t*37)
     shade(c,x,y,97)
-    truck(c,a,r,x,y,t,{scale:shot?1.28:1.06,spin:t*31,state:shot?'empty':'strap'})
-    if (shot) {
-      const rx=x-9,ry=y-76.8
-      const recoil=Math.max(0,1-u*2)
-      sprite(c,a,u<.53?'sight3':'sight2',rx-2*recoil,ry,31)
-      const sx=rx+15,sy=ry-18
-      const tx=limo-w*46/150,ty=224-w/15
-      const px=sx+(tx-sx)*u,py=sy+(ty-sy)*u
-      if (u<.23) {
-        glow(c,'#ffbb5f',sx,sy,29,19,1-u*4)
-        polygon(c,'#fffad2',sx,sy-4,sx+25,sy+8,sx,sy+3)
-      }
-      line(c,'#99f5ff',1.2,px-(tx-sx)*.1,py-(ty-sy)*.1,px,py)
-      glow(c,'#75ffff',px,py,10,7,.94)
-      oval(c,'#ffffff',px,py,3.3,1.65)
+    truck(c,a,r,x,y,t,{scale:1.28,spin:t*31,state:'stowed'})
+    const rx=x-9,ry=y-76.8
+    const recoil=Math.max(0,1-u*2)
+    sprite(c,a,u<.53?'sight3':'sight2',rx-2*recoil,ry,31)
+    const sx=rx+15,sy=ry-18
+    const tx=limo-w*.245,ty=224-w*.12
+    const px=sx+(tx-sx)*u,py=sy+(ty-sy)*u
+    if (u<.23) {
+      glow(c,'#ffbb5f',sx,sy,29,19,1-u*4)
+      polygon(c,'#fffad2',sx,sy-4,sx+25,sy+8,sx,sy+3)
     }
+    line(c,'#99f5ff',1.2,px-(tx-sx)*.1,py-(ty-sy)*.1,px,py)
+    glow(c,'#75ffff',px,py,10,7,.94)
+    oval(c,'#ffffff',px,py,3.3,1.65)
     return [x-59,y-74]
   }
   const slide=action==='swerve'
@@ -387,7 +377,7 @@ function interception(c,a,g,action,t,u,low) {
   const road=slide?423*(2*u-u*u):423
   pavement(c,a,road,t)
   const cx=360+55*Math.sin(p*3)-9*p,cy=178+44*p
-  const width=202+86*p
+  const width=159+57*p
   const dx=low?0:Math.sin(p*13)*4*(1-stop)
   for (let k=0;k<2;k++) {
     const start=cx-55+k*84
@@ -420,7 +410,46 @@ function gate(c,a,y,open) {
   glow(c,open>.7?'#71ffb6':'#ffa053',203,y-22,7,7,.7)
 }
 
+// Match cuts on the wrist and eyeline. Keep the cape on the seaward side
+// and leave the opposite half of the frame open for the reply.
+const reverseShots={
+  askAgain:['defy',0,1], three:['listen',0,1],
+  channel:['listen',0,.55],ships:['question',.55,1],
+  rescue:['grip',0,.32],lost:['grip',.32,.67],late:['openHand',.67,1],
+  order:['argue',0,1],dissent:['listen',0,.55],who:['question',.55,1],
+  wrong:['question',0,1],kill:['resolute',0,1],
+  refuse:['decline',0,.45],forgive:['listen',.45,1],
+  return:['defy',0,.45],vow:['argue',.45,1]
+}
+function pierClose(c,a,g,action,t,u,low) {
+  const [pose,start,end]=reverseShots[action]
+  const q=g.beat[3]==='qin'
+  const move=low?0:start+(end-start)*ease(u)
+  const memory=action==='rescue'||action==='lost'||action==='late'
+  c.save()
+  c.translate(q?-86:-176,-42)
+  c.scale(1.54,1.41)
+  cover(c,a.pier,q?.26:.72)
+  water(c,t,209)
+  c.restore()
+  rect(c,ramp(c,0,0,0,267,'#0c113455','#29345c37','#05112bdf'),0,0,512,268)
+  glow(c,'#ff9754',q?138:350,142,133,150,.43)
+  if(!low) for(let j=0;j<16;j++) {
+    const x=(j*113+15*t)%524,y=204+Math.cos(j*37+t*.85)*39
+    oval(c,'#ffe2a168',x,y,1.3+j%4*.64,.41)
+  }
+  const breath=low?0:1.14*Math.sin(t*2.6)
+  const h=232+move*12
+  // When he says "再掉头", the hand hesitates. By "晚了" it is empty.
+  const key=action==='lost' && u>.31 || action==='late' && u<.21 ? 'loosen' : pose
+  const x=(q?115:385)+(q?1:-1)*move*9
+  sprite(c,a,key,x,270+breath,h)
+  if(memory) glow(c,'#ffb453',x-82,187,36,45,key==='grip'?.21:.11)
+  return [q?350:157,116]
+}
+
 function harborScene(c,a,g,action,t,u,low) {
+  if (reverseShots[action]) return pierClose(c,a,g,action,t,u,low)
   const i=g.index
   const list=['ask','askAgain','pause','three','why','channel','ships','rescue','lost','late',
     'order','dissent','who','silence','another','wrong','armor','judge','kill','refuse','forgive','return','vow','heard']
@@ -545,16 +574,18 @@ export function paintScene(c,g,low) {
   const [,set,action,pilot,text]=g.beat
   const t=g.poseTime/120,u=g.fraction
   const [x,y]=set==='gorge'?gorgeScene(c,g.art,g,action,t,u,low):g.phase==='intro'?introScene(c,g.art,g,set,action,t,u,low):
-    set==='handoff' || g.phase==='intercept'?interception(c,g.art,g,action,t,u):
+    set==='handoff' || g.phase==='intercept'?interception(c,g.art,g,action,t,u,low):
       harborScene(c,g.art,g,action,t,u,low)
-  rect(c,ramp(c,0,0,0,288,'#060e26a8','#10112800','#10152900','#00091da9'),0,0,512,288)
+  if (set==='title') c.globalAlpha=ease((1-u)/.16)
+  if (set!=='gorge') rect(c,ramp(c,0,0,0,288,'#060e26a8','#10112800','#10152900','#00091da9'),0,0,512,288)
   rect(c,'#050a13',0,0,512,10)
   rect(c,'#050a13',0,265,512,23)
   if (text) {
     const top=bounded(y-21,32,131)
-    bubble(c,pilot,text,x,top,x,y-3,true)
+    if (reverseShots[action] && g.phase==='meeting') bubble(c,pilot,text,x,top,pilot==='qin'?x-147:x+147,y+15,true)
+    else bubble(c,pilot,text,x,top,x,y-3,true)
   }
-  label(c,set==='gorge'?'白礁山口　 · 　飞越山谷':g.phase==='meeting'?'南堤会面　 · 　准许离队':g.phase==='intro'?'白礁南堤　 · 　破晓前':'雾口渡台　 · 　最后一枪',
+  label(c,set==='gorge' && g.phase==='approach'?'白礁山口　 · 　飞越山谷':g.phase==='meeting'?'南堤会面　 · 　准许离队':g.phase==='intro'?'白礁南堤　 · 　破晓前':'雾口渡台　 · 　最后一枪',
     12,276,8.2,'#f4cf88')
   label(c,'Enter  继续    ·    长按跳过本段',499,276,7.8,'#b7c4d3','right')
   if (g.hold) rect(c,'#ffcc6a',376,283,123*g.hold/120,1.4)

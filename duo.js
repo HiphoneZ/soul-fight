@@ -49,7 +49,9 @@ export function enterDuoEncounter(g) {
     // The lighthouse assembly is new, not corroded like the bridge.
     if (mirror && s.insulator) mirror.clean=true
   }
-  if (r.id==='landfall') g.director.radio(g,'qin','我去外海盯住假灯。你俩看好彼此，Tab 换人。',4.1)
+  if (r.id==='landfall') g.director.radio(g,'qin','外海的假灯我盯着。你们从浅滩走，按 Tab 换人。',4.8)
+  if (r.id==='pitchLocker') g.director.radio(g,'qin','护航队接班了。我刚在旧渡口上岸。',4)
+  if (r.id==='duneGate') g.director.radio(g,'qin','借了辆越野摩托。我抄老盐道，塔下见！',4.4)
   if (r.id==='roots') g.director.radio(g,'qin','双灯充满按 U 清弹！留神，黑潮在跟踪满蓄的灯光。',4.2)
   if (r.id==='farewell') g.director.radio(g,'qin','雷达盘留在箱子边了。护卫舰追我的灯，你们上！',3.9)
   if (targets.length) {
@@ -263,6 +265,10 @@ function machinery(g,dt) {
       d.reflected=t
       d.hits++
       e.beams=e.tell=null
+      // Stun freezes the cycle clock. Consume the entire reflected volley,
+      // including its unspent frames when the archon recovers.
+      e.firing=false
+      e.reflectedRound=e.round
       e.stunnedUntil=t+0.73
       impact(g,d.x,d.y)
       if (e.hp===1) broken(g,e,['acid','air'].slice(s.insulator?1:0))

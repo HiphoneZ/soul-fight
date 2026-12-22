@@ -1,6 +1,7 @@
-import { glow, line, ramp, rect } from './render.js'
-import { laneY, carrierWidth, wheelX, roadScale, roadOffset, rampWidth, rampHeight, bounded, smooth } from './chase.js'
-import { road, supplies, sectors, chaseLength } from './chase-course.js'
+import { glow, line, ramp, rect, drawHealth } from './render.js'
+import { panorama } from './chase-gorge.js'
+import { laneY, carrierWidth, wheelX, roadScale, roadOffset, rampWidth, rampHeight, bounded, smooth, stepRate, luHearts, plateStrength, shieldTicks, repairTicks, plateX, gunBaseX, guardFloor, guardBarrel } from './chase.js'
+import { roadSight, supplies, sectors, chaseLength, gunships } from './chase-course.js'
 import { sprite, shade, oval, label, polygon, rotorcraft, transport, truck, enemyCar } from './chase-rig.js'
 
 export { loadChaseArt } from './chase-rig.js'
@@ -55,7 +56,7 @@ export function water(c,t,y=130) {
   }
 }
 
-function horizon(c,a,m,t) {
+export function horizon(c,a,m,t) {
   const sea=(img,u)=>{
     c.drawImage(img,-bounded(u,0,1)*112,-32,624,218)
   }
@@ -79,9 +80,24 @@ function horizon(c,a,m,t) {
   if (m<2320) blend(a.breaker,1550,1630,(m-1560)/780)
   if (m<3480) blend(a.port,2190,2320,(m-2200)/1250)
   if (m<4120) blend(a.fleet,3343,3480,(m-3345)/820)
-  if (m<4675) blend(a.sea,3985,4120,(m-3950)/720)
-  blend(a.port,4540,4675,(m-4530)/340)
-  if (m<960 || m>1600) water(c,t,124)
+  if (m<4420) blend(a.sea,3985,4120,(m-3950)/720)
+  // The sea opens into an inlet. Follow the coast from the cranes to the
+  // waterfall, then meet the very same cliff and flock used at the tunnel.
+  if (m>4310 && m<4800) {
+    const progress=smooth(bounded((m-4320)/407,0,1))
+    const w=823,h=w*a.estuary.height/a.estuary.width
+    c.save()
+    c.globalAlpha=smooth(bounded((m-4310)/110,0,1))
+    c.drawImage(a.estuary,-(w-512)*progress,133-h*.666,w,h)
+    c.restore()
+  }
+  if (m>4690) {
+    c.save()
+    c.globalAlpha=smooth(bounded((m-4690)/110,0,1))
+    panorama(c,a,0,t)
+    c.restore()
+  }
+  if (m<960 || m>1600 && m<4410) water(c,t,124)
   if (m>1600 && m<2260) {
     for (let i=0;i<56;i++) {
       const x=wrap(67.9*i-405*t,545)
@@ -204,10 +220,11 @@ function launchRamp(c,a,r,x,y,d,lane) {
 }
 
 function roadItems(c,a,r) {
+  const road=r.route
   for (let i=Math.max(0,r.nextRoad-4);i<road.length;i++) {
     const item=road[i]
     const distance=item.m-r.m
-    if (distance>130) break
+    if (distance>roadSight) break
     const followsRamp=i>0 && road[i-1].kind==='ramp' && road[i-1].lane===item.lane
     const x=wheelX+roadOffset(distance,item.kind==='ramp' || followsRamp)
     if (x< -40 || i<r.nextRoad && supplies.has(item.kind)) continue
@@ -253,8 +270,9 @@ function roadItems(c,a,r) {
     if (distance<0) continue
     if (good) {
       polygon(c,tint,x-3,y1-24,x+3,y1-24,x,y1-21)
-      if (distance<96 && r.driver) {
-        rect(c,'#06162ace',x-11,y-35,22,9)
+      if (r.driver && (item.urgent || distance<96)) {
+        if (item.urgent) rect(c,tint,x-12,y-36,24,11)
+        rect(c,'#06162a',x-11,y-35,22,9)
         label(c,kind==='fuel'?'油箱':kind==='engine'?'机芯':'钢板',x,y-30.5,6.8,tint,'center')
       }
     } else if (!jump && (r.lane===item.lane || r.targetLane===item.lane) && !r.flight) {
@@ -279,18 +297,18 @@ function roadItems(c,a,r) {
 function boarder(c,a,r,e) {
   const out=e.exposure
   if (e.fall) {
-    const u=e.fall/50
+    const u=e.fall/42
     c.save()
     c.globalAlpha=bounded(3*(1-u),0,1)
     sprite(c,a,u<.46?'stagger':'down',e.x-19*u,e.y+11+12*u-5*Math.sin(u*Math.PI),u<.46?23:14)
     c.restore()
     return
   }
-  const aiming=e.warning>0 && e.warning<120
-  const lean=aiming && e.aimY<e.y-15
+  const aiming=e.warning>0 && e.warning<120 || Boolean(e.volley) || r.frame-e.fired<5
+  const lean=aiming && e.lean
   const pose=out<.27?'duck':out<.74?'stepOut':e.flash?'stagger':
-    lean?'upShot':aiming?'aim':e.attacked?'brace':'ready'
-  const h=(pose==='duck'||pose==='brace')?18:pose==='stepOut'?21:24
+    lean?'upShot':aiming && e.deckAim?'aim':!aiming && e.attacked?'brace':'ready'
+  const h=(pose==='duck'||pose==='brace')?18:pose==='stepOut'?21:e.deck?28:26
   c.save()
   const foot=e.y+11
   if (out<1) {
@@ -302,9 +320,14 @@ function boarder(c,a,r,e) {
   sprite(c,a,pose,e.x,foot,h,pose==='stepOut'?-1:1)
   if (e.flash) glow(c,'#ffdf92',e.x,e.y,10,9,.65)
   if (aiming) {
-    const f=1-e.warning/120
-    glow(c,'#ff7928',e.x-8,e.y-(lean?10:3),3+6*f,3+4*f,f)
-    if (f>.55) oval(c,'#fff1ae',e.x-8,e.y-(lean?10:3),1.4,1)
+    if (e.deckAim && !r.driver && !e.cover) {
+      polygon(c,'#ff4052',e.x-4,e.y-24,e.x+4,e.y-24,e.x,e.y-18)
+      polygon(c,'#ffe8a6',e.x-2,e.y-23,e.x+2,e.y-23,e.x,e.y-20)
+    }
+    const f=r.frame-e.fired<5?1:e.warning?1-e.warning/120:.4
+    const muzzle=foot-guardBarrel(e)
+    glow(c,'#ff7928',e.x-9,muzzle,3+6*f,3+4*f,f)
+    if (f>.55) oval(c,'#fff1ae',e.x-9,muzzle,1.4,1)
   }
   c.restore()
 }
@@ -325,15 +348,28 @@ function winch(c,r,e) {
   glow(c,'#ffc677',tx,ty,6,4,.65)
 }
 
+// Keep the same seated pairs while the opening shot pulls back to the road.
+export function occupiedCarrier(c,a,lane,x,y,spin,seats) {
+  transport(c,a,lane,x,y,carrierWidth,spin)
+  c.save()
+  c.globalAlpha=.56
+  for (let j=0;j<seats;j++) for(let row=0;row<2;row++) {
+    const px=x+5-j*17,py=y-guardFloor(row)-2
+    sprite(c,a,'brace',px,py,14)
+    rect(c,'#ffc856',px-3,py-12,2.4,.7)
+  }
+  c.restore()
+}
+
 function convoy(c,a,r) {
   const spin=r.m*roadScale
-  const w=r.disabled<3?96:96+41*smooth(bounded((457-r.rivalX)/58,0,1))
+  const w=r.disabled<3?84:84+38*smooth(bounded((457-r.rivalX)/58,0,1))
   shade(c,r.rivalX,r.rivalY,w*.52)
   enemyCar(c,a,r.rivalX,r.rivalY,w,spin/7)
   for (const v of r.convoy) {
     if (v.gone) continue
     const {x,y,lane,skid,remaining,unit:e}=v
-    shade(c,x,y,57)
+    shade(c,x,y,carrierWidth*.49)
     if (skid) {
       const length=Math.min(170,skid*2.3)
       for (const k of [-2,1]) line(c,'#11111cba',1.5,x-31,y+k,x-31+length,y+k-6)
@@ -351,35 +387,35 @@ function convoy(c,a,r) {
       }
       continue
     }
-    transport(c,a,lane,x,y,carrierWidth,spin/7.6)
-    // A short guard rail and open boarding step behind the rolled canvas.
-    rect(c,'#142131',x-65,y-12,21,2)
-    rect(c,'#cf9066',x-65,y-12,21,.7)
+    // Only remove a pair from the seats when they actually deploy.
+    occupiedCarrier(c,a,lane,x,y,spin/7.6,Math.min(3,(v.crew.length-v.released)/2))
+    for(const guard of v.decks) if(guard) {
+      boarder(c,a,r,guard)
+      if (guard.support) winch(c,r,guard)
+    }
     if (e) {
-      if (e.kind==='guard') boarder(c,a,r,e)
-      else {
-        const size=17*e.exposure
-        glow(c,e.flash?'#fff9ce':'#ff8a27',e.x,e.y,17,14,.78+.15*Math.sin(r.time*14))
-        sprite(c,a,'engine',e.x,e.y+size*.52,size)
-        for (const k of [-1,1]) {
-          const px=e.x+12*k
-          line(c,'#ffdf7a',1,px-k*3,e.y-9,px,e.y-9,px,e.y+9,px-k*3,e.y+9)
-        }
+      const size=17*e.exposure
+      glow(c,e.flash?'#fff9ce':'#ff8a27',e.x,e.y,17,14,.78+.15*Math.sin(r.time*14))
+      sprite(c,a,'engine',e.x,e.y+size*.52,size)
+      for (const k of [-1,1]) {
+        const px=e.x+12*k
+        line(c,'#ffdf7a',1,px-k*3,e.y-9,px,e.y-9,px,e.y+9,px-k*3,e.y+9)
       }
       if (e.support) winch(c,r,e)
     }
     // The counter moves with its carrier and leaves the stripes visible.
-    const left=Math.min(471,x-18)
+    const left=x-78
     const exposed=e && e.kind==='carrier'
-    const width=exposed?38:26
-    rect(c,'#07101dd9',left,y-16,width,11)
+    const width=exposed?38:26.5
+    const py=y-94
+    rect(c,'#07101df5',left,py,width,10)
     if (exposed) {
-      label(c,'机芯',left+2,y-10.5,6.8,'#ffe698')
-      rect(c,'#782d30',left+18,y-12.5,17,4)
-      rect(c,'#ffbd3d',left+18,y-12.5,17*e.hp/e.maxHp,4)
+      label(c,'机芯',left+2,py+5,6.8,'#ffe698')
+      rect(c,'#782d30',left+18,py+3,17,4)
+      rect(c,'#ffbd3d',left+18,py+3,17*e.hp/e.maxHp,4)
     } else {
-      label(c,'兵',left+3,y-10.6,6.7,'#ffb695')
-      label(c,String(remaining).padStart(2,'0'),left+23,y-10.5,7.9,'#fff4cf','right')
+      label(c,'兵',left+3,py+5,6.7,'#ffcf79')
+      label(c,String(remaining).padStart(2,'0'),left+23,py+5,7.9,'#fff4cf','right')
     }
   }
 }
@@ -397,19 +433,19 @@ function airborne(c,a,r) {
       c.restore()
       if (e.hp>0) {
         c.save()
-        c.translate(x+[-28,28,-14][e.angle],y+8)
+        c.translate(x+(e.angle===1?33:-33),y+10)
         c.rotate(e.cannon)
-        line(c,'#0e1021',3.7,0,0,14,0)
-        line(c,'#776f73',1.65,4,-.45,14,-.45)
+        line(c,'#0e1021',3.7,0,0,19,0)
+        line(c,'#937554',1.65,4,-.45,19,-.45)
         oval(c,'#1f202b',0,0,4,3)
         if (r.frame-e.fired<6) {
-          glow(c,'#ff6529',14,0,11,8,.9)
-          polygon(c,'#fff4a5',14,-1.8,23,0,14,1.8)
+          glow(c,'#ff6529',19,0,11,8,.9)
+          polygon(c,'#fff4a5',19,-1.8,28,0,19,1.8)
         }
         c.restore()
         const bar=256,by=39
         rect(c,'#101525ed',bar-54,by-7,108,15)
-        label(c,'黑隼',bar-50,by+.7,8,'#ffe0ba')
+        label(c,'黑隼'+(gunships.indexOf(e.m)+1),bar-50,by+.7,7.5,'#ffe0ba')
         rect(c,'#703546',bar-30,by-2,58,5)
         rect(c,'#fc5d49',bar-30,by-2,58*e.hp/e.maxHp,5)
         rect(c,'#ffc28e',bar-30,by-2,58*e.hp/e.maxHp,1)
@@ -450,9 +486,12 @@ function particles(c,a,r) {
   for (const b of r.hostile) {
     if (r.frame<b.start) continue
     if (b.sweep) line(c,'#ff8339',1.9,b.x-b.dx*5,b.y-b.dy*5,b.x,b.y)
-    glow(c,'#ff4132',b.x,b.y,10,9,.86)
-    oval(c,'#f6382e',b.x,b.y,b.white?3.6:2.7,b.white?3.6:2.7)
-    oval(c,b.white?'#fff':'#ffe772',b.x,b.y,1.8,1.8)
+    // Start on the visible muzzle, converging to the projected path by the roof.
+    const mix=b.offsetX || b.offsetY ? Math.max(0,(b.x-plateX-3)/(b.origin-plateX-3)) : 0
+    const x=mix?b.x+b.offsetX*mix:b.x, y=mix?b.y+b.offsetY*mix:b.y
+    glow(c,'#ff4132',x,y,10,9,.86)
+    oval(c,'#f6382e',x,y,b.white?3.6:2.7,b.white?3.6:2.7)
+    oval(c,b.white?'#fff':'#ffe772',x,y,1.8,1.8)
   }
   for (const e of r.effects) {
     const u=e.age/e.life
@@ -544,39 +583,66 @@ function trackDetails(c,r,lowMotion) {
   }
 }
 
+function deckStatus(c,r) {
+  const active=r.shield>0
+  const tint=active?'#ffcc56':r.shieldWait?'#b8c3dc':'#fff09d'
+  drawHealth(c,r.hp,luHearts,229,3.5,70)
+  const skill=active?'免伤 '+(r.shield/stepRate).toFixed(1)+'s':r.shieldWait?'冷却 '+Math.ceil(r.shieldWait/stepRate)+'s':'光盾就绪'
+  label(c,'I  '+skill,265,19,7.5,tint,'center')
+  if (active) rect(c,tint,232,24,66*r.shield/shieldTicks,1)
+  const repairing=r.plateRepair>0
+  const rim=repairing?'#ffc271':r.sheltered?'#8affdd':r.plateHp<3?'#ff856b':'#9ad2f1'
+  label(c,repairing?'抢修':'挡板',320,8.6,7.5,rim,'center')
+  if(repairing) {
+    label(c,Math.ceil(r.plateRepair/stepRate)+'s',320,18.5,7.5,rim,'center')
+    rect(c,rim,306,24,28*(1-r.plateRepair/repairTicks),1)
+  } else for(let i=0;i<plateStrength;i++)rect(c,i<r.plateHp?rim:'#374159',305+i*5,16,4,4.5)
+  if (!r.driver && r.hp && (r.danger || r.ducking) && !r.flight && !r.shield && !r.safeDeck) {
+    const air=r.danger==='air'
+    const safe=r.sheltered && !air
+    const signal=air?(r.shieldWait?'避空袭':'I 开盾'):safe?'防正面':r.plateRepair?'快躲开':!r.behindPlate?'退回去':'S 蹲下'
+    const x=r.luX,y=Math.max(54,r.base-101-r.luJump)
+    const hue=safe?'#7fffd4':'#ff836f'
+    rect(c,'#081324ed',x-18,y-6,36,12)
+    rect(c,hue,x-18,y+5,36,.85)
+    label(c,signal,x,y,7.6,hue,'center')
+  }
+}
+
 function hud(c,a,r) {
   const {m,driver,totals,frame}=r
-  rect(c,'#061424eb',0,0,512,28)
+  rect(c,'#061424f5',0,0,512,28)
   rect(c,'#0c2238',0,27,512,1)
   for (const [i,key,value,tint] of [[0,'fuel',r.fuel,'#ffd25c'],[1,'engine',r.engine,'#65eeff'],[2,'plate',r.armor,'#afd7f2']]) {
-    const x=7+i*63
-    sprite(c,a,key,x+7,20,13)
+    const x=4+i*44
+    sprite(c,a,key,x+6.5,17,12)
     const col=value<=20?'#ff805e':tint
-    rect(c,'#495364',x+18,17,37,3)
-    rect(c,col,x+18,17,37*value/100,3)
-    label(c,['油','机','甲'][i],x+18,10,7.3,col)
-    label(c,Math.ceil(value),x+54,10,8,col,'right')
+    rect(c,'#495364',x+1,20,37,2.4)
+    rect(c,col,x+1,20,37*value/100,2.4)
+    label(c,['油','机','甲'][i],x+14,10.5,6.8,col)
+    label(c,Math.ceil(value),x+39,10.5,7.6,col,'right')
   }
   const [start,name]=sectors.findLast(([d])=>d<=m)
-  label(c,name,203,9,8.3,'#fff3d1')
-  label(c,Math.floor(m)+' / '+chaseLength+' m',203,19,7.2,'#add4ee')
-  label(c,Math.round(r.speed),300,10,11,r.rush?'#ffe370':r.braking?'#ff8963':'#fff','right',900)
-  label(c,r.rush?'加速':'km/h',300,20,6.4,r.rush?'#ffca57':'#b4cde5','right')
+  label(c,name,140,9,8.1,'#fff3d1')
+  label(c,Math.floor(m)+' / '+chaseLength+' m',140,19,7.2,'#add4ee')
+  label(c,Math.round(r.speed),222,10,10.8,r.rush?'#ffe370':r.braking?'#ff8963':'#fff','right',900)
+  label(c,r.rush?'加速':'km/h',222,20,6.5,r.rush?'#ffca57':'#b4cde5','right')
+  deckStatus(c,r)
+  label(c,'机枪',353,8.6,7.5,'#cfd4de','center')
+  label(c,r.ammo,353,19,9,r.ammo?'#ffcf6c':'#ff795c','center')
   for (const [i,p] of ['lin','lu'].entries()) {
-    const x=311+i*55
+    const x=375+i*43
     const active=p===r.pilot
-    label(c,(active?'▶ ':'')+names[p],x,9,8.1,active?color[p]:'#a6b4cb')
-    label(c,String(totals[p]).padStart(4,'0'),x,19,8.4,color[p],'left')
-    if (active) rect(c,color[p],x,24,36,.9)
+    label(c,(active?'▶ ':'')+names[p],x,9,8,active?color[p]:'#a6b4cb')
+    label(c,String(totals[p]).padStart(4,'0'),x,19,8.3,color[p],'left')
+    if (active) rect(c,color[p],x,24,31,.9)
   }
-  label(c,'机枪',424,9,7.5,'#cfd4de')
-  label(c,r.ammo,424,19,8.7,r.ammo?'#ffcf6c':'#ff795c')
   rect(c,'#ffca64',0,27,512*m/chaseLength,1.1)
   if (r.line) {
     const {pilot,text}=r.line
     const tx=pilot==='qin'?65:pilot==='lu'?r.luX:175
     const y=Math.max(43,r.base-115)
-    const danger=r.enemies.some(e=>e.angle && e.hp)
+    const danger=r.enemies.some(e=>e.angle && e.hp) || !driver && (r.ducking || r.danger)
     bubble(c,pilot,text,danger?300:tx,danger?63:y,tx,r.base-53)
   } else if (m-start<92) {
     rect(c,'#071829ca',190,40,132,18)
@@ -584,18 +650,22 @@ function hud(c,a,r) {
   }
   let hint='W / S 换道   ·   沿坡起跳'
   if (!driver) {
-    if (r.mounted) hint='J 前射    W + J 向上    A + W + J 左上    E 离架'
+    if (r.danger==='air' && !r.shield) hint='留意空袭！前挡板挡不住头顶和背后'
+    else if (r.sheltered) hint='板挡低弹，蹲下躲高弹    ·    松开 S 还击'
+    else if (r.ducking) hint='挡板抢修中，移动或开光盾'
+    else if (r.mounted) hint='J 射击   W 向上   A+W 左上   S 蹲防   I 光盾   E 离架'
     else if (r.atCrate) hint='已装弹   ·   按 D 回到枪架旁，再按 E'
     else if (!r.ammo) hint=r.ammoReady?'A 到后平台补弹    ·    J 冲锋枪':'J 冲锋枪    ·    等待后方弹箱'
-    else hint='A / D 移动    K 跳    J 射击    枪架旁按 E'
-    if (r.atMount && !r.mounted) {
-      const x=192,y=r.base-84
+    else hint='A/D 走台   K 跳   J 射击   S 蹲防   I 光盾   E 架枪'
+    if (r.atMount && !r.mounted && !r.ducking && !r.danger && r.frame-r.lastHit>54 && !r.shield) {
+      const mountX=128+(gunBaseX-128)*Math.cos(r.pitch)+66*Math.sin(r.pitch)
+      const x=mountX+38,y=r.base+(gunBaseX-128)*Math.sin(r.pitch)-96
       const tint=r.ammo?'#ffdb83':'#fcb5a1'
       rect(c,'#0a1627ed',x-26,y-7,51,14)
       rect(c,tint,x-24,y-5,10,10)
       label(c,'E',x-19,y,8,'#112137','center')
       label(c,r.ammo?'架机枪':'弹链空',x+5,y,8,tint,'center')
-      line(c,tint,.85,x-19,y+7,x-31,y+16)
+      line(c,tint,.85,x-20,y+7,mountX+7,y+24)
     }
   }
   rect(c,'#061627f5',0,266,512,22)
@@ -622,8 +692,8 @@ export function paintChase(c,r,a,lowMotion) {
   c.translate(0,ride)
   roadside(c,a,r)
   trackDetails(c,r,lowMotion)
-  airborne(c,a,r)
   convoy(c,a,r)
+  airborne(c,a,r)
   roadItems(c,a,r)
   const y=r.base
   shade(c,128,r.ground,78-.82*r.lift)

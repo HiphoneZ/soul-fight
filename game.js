@@ -1,10 +1,14 @@
 import { stepFeet, gunScale, footCycle, patrolSteps } from './stride.js'
 import { drawHero, drawRobot } from './sprites.js'
+import { drawHealth } from './render.js'
 import { drawEntrance } from './duel-art.js'
 import { enterDeck } from './entry-art.js'
 import { play, setMusic, setStageAudio, setTorch } from './audio.js'
 import { score as musicScore } from './score.js'
 import { stages, pilots, number, secondFormSection, stageGrowth } from './campaign.js'
+import { sandTell, duneRescue } from './dune-art.js'
+import { stageRope, advanceRope, drawRopes } from './rope-entry.js'
+import { deckY, followGround, groundY, landsOn, interceptCover } from './dune-surface.js'
 import { floor } from './sectors.js'
 import { beginEnemyEntry, bossX, enemyEntering, openRoomLock, roomAt, spawnExit, stageRooms, stepEnemyEntry } from './rooms.js'
 import { chooseCompanionMove, motion } from './companion.js'
@@ -12,16 +16,17 @@ import { createEnemy, enemyPort, updateMinion } from './enemies.js'
 import { applyEnemyHit, grenadeDamage, remainingBars } from './combat.js'
 import { drawArtifact } from './artifacts.js'
 import { drawReactorOrdnance } from './reactor-combat.js'
-import { drawRelay, pressureVolley, relayPorts, rescueVolley, stepPressure } from './barrage.js'
+import { drawRelay, pressureVolley, relayPorts, rescueVolley, rescueCues, stepPressure } from './barrage.js'
 import { beamHits, bossContact, bossCore, bossExposed, bossPorts, touchesBoss, updateReactorBoss } from './bosses.js'
 import { weapons, closeStrike, collectWeapons, dropWeapon, fireCaptured, restoreWeapon } from './weapons.js'
 import { insulatorReflect, reactorElement, reactorEncounter, stopAtReactorBarrier, updateReactorEncounter } from './gimmicks.js'
+import { drawCell, restoreLights } from './cell-break.js'
 import { StageDirector } from './director.js'
 import { brawlHealth, createBrawl, enterBrawlRoom, stepBrawl } from './brawl.js'
 import { enterSoloEncounter, stepSoloEncounter, blockByDoor, toolInteraction, hitScenery, soloBoss, shotEffect } from './solo.js'
 import { enterDuoEncounter, stepDuoEncounter, duoElement, duoShot, duoSupply, finishDuoElite } from './duo.js'
 import { updateDuoBoss } from './duo-boss.js'
-import { drawPartnerGear, drawDuoOverlay, drawGrowth } from './duo-art.js'
+import { deckCannon, drawPartnerGear, drawDuoOverlay, drawGrowth } from './duo-art.js'
 import { drawSoloDistance, drawSoloRoom, drawSoloForeground, drawLessonStation, drawSceneUnit, drawTools, drawToolBadge } from './solo-scene.js'
 import { drawBrawl, drawBrawlHealth, drawBrawlHud } from './brawl-art.js'
 import { drawReactorDistance, drawReactorForeground, drawReactorRoom, drawReactorEffects,
@@ -99,6 +104,7 @@ export class Game {
     this.onSave = onSave
     this.onEnd = onEnd
     this.rooms = stageRooms(this.info)
+    this.ropes=[]
     this.bossRoom = this.rooms.at(-1)
     this.end = this.bossRoom.x0
     this.room = demoRoom ? this.rooms[demoRoom - 1] :
@@ -110,6 +116,8 @@ export class Game {
     this.items = remaining.flatMap((room) => room.items)
     this.enemies = remaining.flatMap((room) => room.enemies.map(({ kind, x, y, drop, ...rules }) => {
       const unit = createEnemy(x, y, kind, this.info, rules)
+      if (rules.followsGround) unit.followsGround=true
+      if (rules.rappel) stageRope(unit,rules.rappel)
       unit.drop = drop
       return unit
     }))
@@ -195,8 +203,9 @@ export class Game {
 
   stageMusic() {
     const silent = this.entering && this.director.silent(this)
-    setStageAudio(this.stageId, this.room.index, silent)
-    setMusic(silent ? null : this.music, this.info.bossMusic, { reactor: this.isReactor, immediate: silent })
+    const dark = this.brawl && this.brawl.sequence && this.brawl.sequence.dark
+    setStageAudio(this.stageId, this.room.index, silent, dark)
+    setMusic(silent || dark ? null : this.music, this.info.bossMusic, { reactor: this.isReactor, immediate: silent })
   }
 
   createBoss() {
@@ -218,12 +227,19 @@ export class Game {
   }
 
   updateEnemyEntries() {
+    while(this.ropes.length && this.time-this.ropes[0].at>2.3) this.ropes.shift()
     for (const enemy of this.enemies) {
       if (!enemy.entry) continue
       const { port } = enemy.entry
-      const phase = stepEnemyEntry(enemy, this.time)
+      const rope=port.type==='canopy' || port.type==='dropship'
+      const phase=rope?advanceRope(this,enemy):stepEnemyEntry(enemy,this.time)
       if (phase) {
-        if (phase === 'entering') play('metalDoor')
+        if (phase==='warning') play(port.type==='dropship'?'engineStart':'latch')
+        if (phase==='entering') play(rope?'cable':'metalDoor')
+        if (phase==='active' && rope) {
+          play('stomp')
+          this.burst(enemy.x,enemy.y+13,5,'#efc188')
+        }
         this.emit('enemyEntry', { enemy, port, phase })
       }
     }
@@ -244,6 +260,10 @@ export class Game {
 
   get teammate() {
     return this.party.find((p) => p !== this.p)
+  }
+
+  get signaling() {
+    return this.finale && this.finale.phase!=='counter'
   }
 
   get comboReady() {
@@ -363,7 +383,7 @@ export class Game {
     if (fall) {
       const ledge = this.platforms.find((s) => s.ground && s.x + s.w > p.x)
       p.x = clamp(p.x, ledge.x + 12, ledge.x + ledge.w - 12)
-      p.y = floor - 34
+      p.y = deckY(ledge,p.x) - 34
       p.vy = 0
     }
     if (p !== this.p && p.hp <= 2) return false
@@ -634,12 +654,14 @@ export class Game {
         this.shots = rescueVolley(finale.wreck, finale.cannons)
         play('barrageImpact')
       }
+      const age=this.time-finale.startedAt
+      for (const [at,sound] of rescueCues) if (age>=at && age-dt<at) play(sound)
       for (const b of this.shots) {
-        const step = dt * (this.time - finale.startedAt > 0.55 ? 0.3 : 1)
+        const step = dt * (age > 0.55 ? 0.3 : 1)
         b.x += b.vx * step
         b.y += b.vy * step
       }
-      if (this.time - finale.startedAt >= 1.65) {
+      if (age >= 1.65) {
         finale.phase = 'await'
         for (const hero of this.party) {
           if (!hero.hp) {
@@ -727,7 +749,7 @@ export class Game {
     p.moving = dx !== 0
     if (dx && p.dash <= 0) p.face = dx
     if (press.has('k') && p.jumps < 2) {
-      if (dy > 0 && p.ground && p.y < floor) {
+      if (dy > 0 && p.ground && p.y < groundY(this.room,p.x)) {
         p.y += 2
         p.vy = 50
       } else {
@@ -764,8 +786,8 @@ export class Game {
     }
     p.ground = false
     for (const s of this.platforms) {
-      if (p.x < s.x - 5 || p.x > s.x + s.w + 5 || prev > s.y || p.y < s.y || p.vy < 0) continue
-      p.y = s.y
+      if (p.vy < 0 || !landsOn(s,p.x,prevX,p.y,prev)) continue
+      p.y = deckY(s,p.x)
       p.vy = p.jumps = 0
       p.ground = true
     }
@@ -855,7 +877,7 @@ export class Game {
       const ledge = this.platforms.find((s) => s.ground && s.x + s.w > this.camera + 20 && s.x <= this.p.x)
       if (ledge) {
         p.x = Math.max(this.camera + 12, ledge.x + 12)
-        p.y = ledge.y
+        p.y = deckY(ledge,p.x)
         p.vy = p.jumps = 0
         p.ground = true
         this.aiAt = this.time
@@ -1075,9 +1097,13 @@ export class Game {
       e.hit -= dt
       const previousX=e.x
       if (e === boss) this.moveBoss(e, dt)
-      else if (!updateMinion(e, this, dt, boss?.combat?.phase)) {
-        if (patrolSteps[e.kind]) e.stride=null
-        continue
+      else {
+        const active=updateMinion(e,this,dt,boss?.combat?.phase)
+        if (e.followsGround) followGround(e,this.room)
+        if (!active) {
+          if (patrolSteps[e.kind]) e.stride=null
+          continue
+        }
       }
       if (e.gateUnit) e.x = clamp(e.x, Math.max(this.gate.enemyLeft,this.camera+16), this.gate.right - 25)
       if (this.gate && (e.rank === 'miniboss' || e.rank === 'elite'))
@@ -1175,12 +1201,13 @@ export class Game {
       const x = clamp(target.x, Math.max(this.camera,this.room.x0) + 19, this.room.x1 - 22)
       const support = this.room.platforms.filter((s) => s.ground).reduce((a,s) =>
         Math.abs(x-clamp(x,s.x,s.x+s.w)) < Math.abs(x-clamp(x,a.x,a.x+a.w)) ? s : a)
-      dropWeapon(this, target.kind, clamp(x,support.x+15,support.x+support.w-15),support.y-19)
+      const onBank=clamp(x,support.x+15,support.x+support.w-15)
+      dropWeapon(this,target.kind,onBank,deckY(support,onBank)-19)
     }
     if (target.kind === 'insulator') this.stageMusic()
     if (target.drop) {
       const x = this.room.kind === 'boss' ? clamp(target.x, this.end + 30, this.bossRoom.x1 - 30) : target.x
-      const item = { x, y: floor - 19, kind: target.drop }
+      const item = { x, y: groundY(this.room,x) - 19, kind: target.drop }
       if (target.courier && target.drop === 'G') item.grenades = courierGrenades
       this.items.push(item)
     }
@@ -1216,6 +1243,7 @@ export class Game {
 
   bullets(dt) {
     const bubbles = this.shots.filter((shot) => shot.bubble)
+    const relief = this.room.platforms.some(s => s.ground && s.heights)
     const fragments = []
     const remaining = this.shots.filter((b) => {
       if (this.result || this.entering || this.finale?.phase === 'fire' || b.hp === 0) return false
@@ -1267,6 +1295,7 @@ export class Game {
       const nextX = b.x + b.vx * dt
       if (this.isReactor && stopAtReactorBarrier(this, b.x, nextX, b.y) !== nextX) return false
       if (this.gunRoute && blockByDoor(this,b.x,nextX,0) !== nextX) return false
+      const startX=b.x
       b.x = nextX
       const nextY = b.y + b.vy * dt
       if (b.waveY !== undefined && (b.vy > 0 ? nextY >= b.waveY : nextY <= b.waveY)) {
@@ -1274,6 +1303,22 @@ export class Game {
         b.vy = 0
       } else {
         b.y = nextY
+      }
+      if (this.room.covers.length) {
+        const cover=interceptCover(this.room,b,startX,this.time)
+        if (cover) {
+          this.burst(b.x,b.y,cover.hp?4:17,'#efab53',cover.hp?6:23)
+          play(b.grenade?'boom':cover.hp?'crawl':'deckSlam')
+          return false
+        }
+      }
+      if (relief && !b.sandWave) {
+        const bank=groundY(this.room,b.x)
+        if (bank<floor && b.y>=bank) {
+          this.burst(b.x,bank,b.grenade?12:3,this.stageId==='shipwreck_dunes'?'#f0bd76':this.info.pilot==='lin'?'#a3eaff':'#e1e986',b.grenade?27:0)
+          if (b.grenade) play('boom')
+          return false
+        }
       }
       if (this.info.duo && duoShot(this,b,dt)) return false
       if (this.gunRoute && shotEffect(this,b,fragments)) return false
@@ -1294,8 +1339,10 @@ export class Game {
           const was = hero.hp
           const hit = this.hurt(hero, { source: b })
           if (hero.hp < was && b.chill) hero.chilledUntil = this.time + 0.95
-          if (hero.hp < was && b.gust)
+          if (hero.hp < was && b.gust) {
             hero.x = clamp(hero.x+Math.sign(b.vx)*38,this.camera+13,this.room.x1-13)
+            if (relief) hero.y = Math.min(hero.y,groundY(this.room,hero.x))
+          }
           if (hit && !b.slash && !b.sandWave) return false
         }
         return true
@@ -1468,6 +1515,9 @@ export class Game {
 
   draw(c, entranceTime = 0, reducedMotion = false) {
     c.imageSmoothingEnabled = true
+    const cell = this.brawl && this.brawl.sequence
+    const escape = cell && cell.kind === 'blackout'
+    if (escape && drawCell(c, this, this.time-cell.at, reducedMotion)) return
     const cam = Math.round(this.camera)
     if (this.entering) entranceTime = this.director.age(this)
     const t = this.time
@@ -1538,9 +1588,10 @@ export class Game {
       drawRobot(c, this.firstFormWreck, t)
       c.restore()
     }
+    if (this.ropes.length) drawRopes(c,this,t,reducedMotion)
     if (this.brawl) drawBrawl(c,this,cam,reducedMotion)
     else for (const e of this.enemies) {
-      if (e.entry?.phase === 'warning') continue
+      if (e.entry && (e.entry.phase!=='entering' || e.entry.port.type==='dropship' || e.entry.port.type==='canopy')) continue
       if (this.entering && e.kind === 'boss') {
         const rise = this.director.rise(this)
         if (rise > 0) {
@@ -1567,7 +1618,8 @@ export class Game {
           c.stroke()
           c.setLineDash([])
         }
-        if (e.lane) {
+        if(e.lane && this.stageId==='shipwreck_dunes') sandTell(c,e,t,reducedMotion)
+        else if (e.lane) {
           const [start, end, height] = e.lane
           const step = Math.sign(end - start)
           c.fillStyle = e.info.color + '38'
@@ -1588,7 +1640,7 @@ export class Game {
         }
         c.save()
         if (e.arrives > t) c.globalAlpha = 0.45
-          if (e.entry) enterDeck(c,this,e)
+        if (e.entry) enterDeck(c,this,e)
         if (!this.gunRoute || !drawSceneUnit(c,e,t)) drawRobot(c,e,t,true)
         c.restore()
         if (e.courier) {
@@ -1632,7 +1684,8 @@ export class Game {
           c.lineTo(tx, ty)
           c.stroke()
         }
-        for (const path of e.beams ?? e.tell ?? []) {
+        if (e.kind==='archon') deckCannon(c,e,t,reducedMotion)
+        else for (const path of e.beams ?? e.tell ?? []) {
           const firing = Boolean(e.beams)
           if (firing && e.electrodes) {
             const [x, y, tx] = path
@@ -1713,6 +1766,11 @@ export class Game {
       drawRobot(c, wreck, t, true)
       c.restore()
     }
+    // Only these scripted shots are harmless. Keep them behind the signal
+    // and the two heroes, whichever side the drill was on when it fell.
+    if (this.signaling) drawReactorOrdnance(c,this,cam,reducedMotion)
+    if (this.stageId==='shipwreck_dunes' && (this.finale || this.result==='win'))
+      duneRescue(c,this,reducedMotion)
     const teammate = this.teammate
     if (teammate?.hp) drawHero(c, teammate, t, true, false)
     if (this.p.hp && !this.brawl) {
@@ -1729,7 +1787,7 @@ export class Game {
     }
     if (this.gunRoute) drawTools(c,this,reducedMotion)
     if (this.info.duo) drawDuoOverlay(c,this,cam,reducedMotion)
-    drawReactorOrdnance(c, this, cam, reducedMotion)
+    if (!this.signaling) drawReactorOrdnance(c, this, cam, reducedMotion)
     const comboAge = t - this.comboStartedAt
     if (comboAge < 0.76) {
       this.drawCombo(c, comboAge, reducedMotion)
@@ -1737,7 +1795,8 @@ export class Game {
     c.restore()
     if (this.isReactor) drawReactorForeground(c, this, cam, t)
     else drawSoloForeground(c,this,cam,reducedMotion)
-    if (!this.entering && this.result !== 'win') this.hud(c)
+    if (escape) restoreLights(c, t-cell.at, reducedMotion)
+    else if (!this.entering && this.result !== 'win') this.hud(c)
     else if (this.director.growthCue) drawGrowth(c,this,reducedMotion)
   }
 
@@ -1779,26 +1838,7 @@ export class Game {
     c.font = 'bold 12px monospace'
     c.fillText('1P', 14, 22)
     if (this.brawl) drawBrawlHealth(c,this)
-    else if (p.maxHp === 5) {
-      for (let i = 0; i < 5; i++) {
-        c.fillStyle = i < p.hp ? '#ff4b4e' : '#47526b'
-        const x = 35 + i * 17
-        c.fillRect(x, 13, 5, 6)
-        c.fillRect(x + 7, 13, 5, 6)
-        c.fillRect(x + 2, 15, 8, 6)
-        c.fillRect(x + 4, 20, 4, 3)
-      }
-    } else {
-      for (let i = 0; i < p.maxHp; i++) {
-        c.fillStyle = i < p.hp ? '#ff4b4e' : '#47526b'
-        c.fillRect(35 + i * 5, 15, 4, 8)
-      }
-      c.textAlign = 'right'
-      c.font = 'bold 9px monospace'
-      c.fillStyle = '#fff'
-      c.fillText(p.hp + '/' + p.maxHp, 117, 22)
-      c.textAlign = 'start'
-    }
+    else drawHealth(c,p.hp,p.maxHp,35,13,82)
     c.font = 'bold 8px monospace'
     c.fillStyle = '#6ce7ff'
     c.fillText('DASH', 14, 33)
@@ -1829,7 +1869,10 @@ export class Game {
       }
       y += 24
     }
-    if (this.hasGrenades) {
+    // During the scripted run-in shots cannot be fired. Leave the ridge
+    // below the skill meter clear for the rider approaching from the left.
+    const signaling=this.signaling
+    if (this.hasGrenades && !signaling) {
       c.fillStyle = '#051020df'
       c.fillRect(8, y, 115, 16)
       c.fillStyle = this.grenades ? palette.G : '#ff8b74'
@@ -1837,7 +1880,7 @@ export class Game {
       c.fillText('H  追踪榴弹　' + this.grenades + ' / ' + grenadeCapacity, 14, y + 12)
       y += 18
     }
-    if (p.power) {
+    if (p.power && !signaling) {
       c.fillStyle = '#051020df'
       c.fillRect(8, y, 53, 16)
       c.fillStyle = palette[p.power]
@@ -1846,7 +1889,7 @@ export class Game {
       y += 18
     }
     if (this.isReactor && this.room.index >= 2) drawWeaponBadge(c, p, y, this.time)
-    else if (this.gunRoute && p.captured) drawToolBadge(c,this,y)
+    else if (this.gunRoute && p.captured && !signaling) drawToolBadge(c,this,y)
     if (this.brawl) drawBrawlHud(c,this)
     c.font = 'bold 12px monospace'
     c.fillStyle = '#ffbf31'
@@ -1892,7 +1935,7 @@ export class Game {
       c.fillRect(184, 33, 144, 15)
       c.fillStyle = this.comboReady ? '#a8fff1' : '#9aa7b9'
       c.textAlign = 'center'
-      const teamStatus = this.comboReady
+      const teamStatus = signaling && this.finale.phase==='fire' ? '引航灯信号' : this.comboReady
         ? this.pressureHits ? 'U 双灯回响　·　清弹' : 'U 双灯回响'
         : !teammate.hp
           ? '单人接管'

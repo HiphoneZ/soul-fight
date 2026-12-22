@@ -140,7 +140,7 @@ export function openArchive(archive, panel, initialTab='awardTab',focus) {
   tab(initialTab,focus)
 }
 
-let chaseSheet
+const chaseSheets={}
 function paintGuideArt(root) {
   for (const canvas of root.querySelectorAll('canvas[data-dao]')) {
     const c=canvas.getContext('2d')
@@ -149,14 +149,15 @@ function paintGuideArt(root) {
   }
   for (const canvas of root.querySelectorAll('canvas[data-smg]')) drawSurplus(canvas,'guardSmg')
   for (const canvas of root.querySelectorAll('canvas[data-chase]')) {
-    chaseSheet ||= readArt('chase-falcon')
-    chaseSheet.then(image=>paintChasePortrait(canvas,image,canvas.dataset.chase))
+    const name=canvas.dataset.chase==='falcon'?'falcon-gold':'chase-falcon'
+    chaseSheets[name] ||= readArt(name)
+    chaseSheets[name].then(image=>paintChasePortrait(canvas,image,canvas.dataset.chase))
   }
 }
 
 export function portrait(item,dim=false) {
   if (item.id==='guardSmg') return `<canvas class="guide-sprite${dim?' dim':''}" data-smg width="900" height="300" aria-hidden="true"></canvas>`
-  if (item.art && item.art[0]==='chase-falcon') {
+  if (item.id==='blackFalcon' || item.id==='deckGun') {
     const helicopter=item.id==='blackFalcon'
     return `<canvas class="guide-sprite${dim?' dim':''}" data-chase="${helicopter?'falcon':'gun'}"
       width="${helicopter?768:691}" height="${helicopter?240:247}" aria-hidden="true"></canvas>`

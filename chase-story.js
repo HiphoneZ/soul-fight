@@ -19,16 +19,16 @@ export const approach = [
   [1.65,'gorge','fold','qin','枪架收了！抓住藤！','metalDoor'],
   [1.28,'gorge','launchLu','lu','出口接我！','jump'],
   [1.91,'gorge','ascend','','','vineCatch'],
-  [1.98,'gorge','ridgeRun','','','rush'],
+  [3.12,'gorge','ridgeRun','','','rush'],
   [1.06,'gorge','firstVine','','','gorgeWind']
 ]
 export const intercept = [
-  [1.35,'gorge','lastLedge','',''],
+  [3.35,'gorge','lastLedge','',''],
   [1.62,'gorge','emerge','lin','陆骁！这边！','horn'],
   [1.29,'gorge','returnJump','','','gorgeWind'],
   [1.75,'gorge','backOnDeck','lu','赶上末班车了。','stomp'],
-  [1.85,'stop','pace','qin','陆骁，只打轮胎。','diesel'],
-  [1.7,'stop','sight','lu','林汐，给我半秒。','latch'],
+  [1.85,'gorge','pace','qin','陆骁，只打轮胎。','diesel'],
+  [1.7,'gorge','sight','lu','林汐，给我半秒。','latch'],
   [1.55,'stop','steady','lin','给你一整秒。'],
   [.46,'stop','round','','','chaseShot'],
   [1.05,'stop','puncture','','','tireBurst'],

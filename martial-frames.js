@@ -9,11 +9,14 @@ export const attacks = {
   air:   [[6,8,4], [6,8,4]],
   rise:  [[6,6,20], [6,6,20]],
   back:  [[10,5,15],[9,5,14]],
-  drive: [[8,5,14], [6,5,13]],
+  drive: [[6,3,9], [6,5,13]],
   knee:  [[10,6,17],[9,6,15]],
   recoil:[[11,6,15],[10,6,14]],
   plunge:[[9,10,7], [8,10,7]]
 }
+
+// Lu keeps the slower two-handed sword thrust after picking up the blade.
+export const cleaverThrust = [8,5,14]
 
 // The road and the ring use different world scales but the same 60 Hz arc.
 // Only a confirmed spinning kick can be followed by an early jump attack.

@@ -1,8 +1,8 @@
 import { stages } from './campaign.js'
 import { chaseMotor, setMusic, setStageAudio, play } from './audio.js'
 import { score } from './score.js'
-import { chaseTotals } from './chase-course.js'
-import { Chase, stepRate } from './chase.js'
+import { chaseTotals, regroupAt } from './chase-course.js'
+import { Chase, stepRate, luHearts, deckX } from './chase.js'
 import { Crossing, paintCrossing } from './chase-gorge.js'
 import { intro, approach, intercept, meeting } from './chase-story.js'
 import { paintChase } from './chase-art.js'
@@ -20,11 +20,23 @@ export class ChaseStage {
     this.replay=replay
     this.p={pilot:'lin'}
     this.music=score.chase
-    this.run=new Chase({
+    const recorded=new Set()
+    this.hooks={
       sound:play,
       unlock:id=>archive.tracker.unlock(id,this.stageId),
-      record:(kind,target)=>archive.chaseEvent(this,kind,target)
-    })
+      record:(kind,target,id)=>{
+        // The score rolls back at a retry. The field guide was already
+        // updated, so a second kill of that same passenger stays local.
+        if (kind!=='seen') {
+          const key=kind==='kill'?id:target
+          if (recorded.has(key)) return
+          recorded.add(key)
+        }
+        archive.chaseEvent(this,kind,target)
+      }
+    }
+    this.run=new Chase(this.hooks)
+    this.nextRegroup=0
     this.checkpoint=progress.checkpoint
     if (this.checkpoint && progress.snapshot) {
       const { events,armor,patches,vest }=progress.snapshot
@@ -32,11 +44,13 @@ export class ChaseStage {
       this.run.hits=[0,100-armor,0]
     }
     this.poseTime=0
+    this.trackingFrame=0
     this.hold=0
     this.change(this.checkpoint?'meeting':'intro',false)
   }
 
   get score() { return this.run.score }
+  get trackingTime() { return this.run.time+this.trackingFrame/stepRate }
   get scene() { return this.phase!=='drive' && this.phase!=='crossing' }
   get beat() { return sequences[this.phase][this.index] }
   get fraction() { return this.age/(this.beat[0]*stepRate) }
@@ -49,6 +63,7 @@ export class ChaseStage {
 
   change(phase,music=true) {
     this.phase=phase
+    if (phase==='approach') this.crossing=new Crossing(play)
     this.age=this.index=this.hold=this.poseTime=0
     this.skipLatch=true
     if (phase!=='drive') chaseMotor(0)
@@ -64,14 +79,41 @@ export class ChaseStage {
       snapshot:this.checkpoint?{events,armor,patches,vest}:{},cleared:this.result==='win'})
   }
 
+  markRoad() {
+    // Preserve object identity across shots, their target and the two decks.
+    // This lives only while the current level is open.
+    const {record,unlock,sound,...state}=this.run
+    this.regroup=structuredClone(state)
+  }
+
+  retryRoad(driver) {
+    if (this.result!=='lost') return
+    const r=this.run=Object.assign(new Chase(this.hooks),structuredClone(this.regroup))
+    r.hp=luHearts
+    r.safeDeck=stepRate*3
+    r.lastHit=-1000
+    r.shield=r.shieldWait=r.jump=r.reload=0
+    r.skillCutIn=null
+    r.deflectAt=-1
+    r.driver=driver
+    r.mounted=r.ducking=r.atCrate=false
+    r.luX=deckX
+    r.blocked.clear()
+    r.queuedLane=0
+    r.switchFrame=r.frame
+    this.p.pilot=r.pilot
+    this.result=null
+  }
+
   advance() {
     if (this.phase==='intro') {
       // Both watching and skipping the boarding sequence take the spare SMG.
       this.run.record('picked','guardSmg')
       this.change('drive')
+      this.p.pilot=this.run.pilot
+      this.markRoad()
       this.save()
     } else if (this.phase==='approach') {
-      this.crossing=new Crossing(play)
       this.p.pilot='lu'
       this.change('crossing')
     } else if (this.phase==='intercept') {
@@ -87,6 +129,7 @@ export class ChaseStage {
   tick(keys,press) {
     if (this.result) return
     this.poseTime++
+    if (this.phase==='approach' || this.phase==='crossing' || this.phase==='intercept') this.trackingFrame++
     if (this.phase==='crossing') {
       this.crossing.tick(press)
       if (this.crossing.done) this.change('intercept')
@@ -96,7 +139,16 @@ export class ChaseStage {
       this.run.tick(keys,press)
       if (this.run.frame%12===1) chaseMotor(this.run.speed,this.run.flight>0)
       this.p.pilot=this.run.pilot
-      if (this.run.done) this.change('approach')
+      if (!this.run.hp) {
+        this.result='lost'
+        chaseMotor(0)
+        play('lost')
+      } else if (this.run.done) {
+        this.change('approach')
+      } else if (this.nextRegroup<regroupAt.length && this.run.m>=regroupAt[this.nextRegroup]) {
+        this.nextRegroup++
+        this.markRoad()
+      }
       return
     }
     if (this.age===0 && this.beat[5]) play(this.beat[5])
@@ -119,7 +171,7 @@ export class ChaseStage {
     c.save()
     c.imageSmoothingEnabled=true
     if (this.scene) paintScene(c,this,lowMotion)
-    else if (this.phase==='crossing') paintCrossing(c,this.art,this.crossing,lowMotion)
+    else if (this.phase==='crossing') paintCrossing(c,this.art,this.crossing,lowMotion,this.trackingTime)
     else paintChase(c,this.run,this.art,lowMotion)
     c.restore()
   }

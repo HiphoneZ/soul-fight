@@ -669,6 +669,7 @@ kbd:last-child {
   pointer-events: none;
 }
 #rescue[data-speaker]::before { flex:0 0 4.6cqw; margin:0; border-color:#65cabc; }
+#rescue:not([data-lesson]) {bottom:1%;padding-block:.43em}
 #rescue b {
   color: #97fff2;
 }
@@ -693,6 +694,12 @@ kbd:last-child {
   height: 37%;
   pointer-events: none;
   clip-path: inset(-5% -6% -9% 0);
+}
+#comboCutIn[data-rescue] {
+  left:auto;
+  right:1%;
+  width:43%;
+  height:33%;
 }
 #comboCutIn::before {
   content: '';
@@ -740,6 +747,12 @@ kbd:last-child {
   top: 37.5%;
   width: 21%;
   height: 20%;
+}
+#skillCutIn.reactor[data-roof] {
+  left:0;
+  top:58%;
+  width:17%;
+  height:17%;
 }
 #skillCutIn.reactor strong {
   font-size: 3.9cqw;
@@ -1280,6 +1293,9 @@ th {
   place-items: center;
   gap: 4px 9px;
 }
+#touch .actions:has(#chaseShield:not([hidden])) { grid-template-columns: repeat(3, auto); }
+#touch #chaseShield { color: #82faff; border-color: #82faff; }
+#touch #chaseShield:disabled { opacity: .5; }
 #touch #skill {
   color: var(--skill);
   border-color: var(--skill);

@@ -112,7 +112,7 @@ export async function prepareAtlas(name) {
   if (prepared.has(name)) return
   const fullName=Object.hasOwn(fighterRegions,name)
   // Hero-only moves never use the white damage flash. Keep one canvas per pose.
-  const heroMove=/^(burst|twin|chain|spin|torrent|swallow|wheel|combos|backfist|steel|crosscut)-/.test(name)
+  const heroMove=/^(burst|twin|chain|spin|torrent|swallow|wheel|combos|jab|backfist|steel|crosscut)-/.test(name)
   const image=await readArt(fullName?name:(named[name] && name!=='coast'?'p3-':'p2-')+name)
   const poses = regions[name]
   const store = (key,x,y,w,h) => {

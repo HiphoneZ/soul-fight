@@ -6,7 +6,7 @@ import { chaseId } from './chase-course.js'
 import { Game, tickRate, points } from './game.js'
 import { chapters, ending, stages, stagesById, pilots, number, secondFormSection, mergeStageProgress, stageGrowth } from './campaign.js'
 import { portrait, preloadBossSprite, preloadCombatArt, preloadReactorArt } from './sprites.js'
-import { musicVolume, pauseMusic, play, prepareAudio, setMusic, setMusicVolume, setStageAudio, soundOn, toggle, unlock } from './audio.js'
+import { musicVolume, pauseMusic, play, prepareAudio, setMusic, setMusicVolume, setStageAudio, soundOn, stageAmbience, toggle, unlock } from './audio.js'
 import { score } from './score.js'
 import { createStageOverlay } from './director.js'
 import { fitBattleCanvas } from './render.js'
@@ -296,6 +296,7 @@ function show(next) {
   }
   $('skillKeys').hidden = !duel && Boolean(game && !game.hasSkill && !game.brawl)
   $('grenadeKeys').hidden = Boolean(duel) || !game || !game.hasGrenades
+  $('chaseShield').hidden=true
   if (next==='play' && game.info.mode==='chase') chaseControls()
   $('pauseDisplay').hidden = next !== 'pause' || !document.fullscreenEnabled
   $('overlay').hidden = !dialog
@@ -597,6 +598,8 @@ function chaseControls() {
   const driver=game.run.driver
   const crossing=game.phase==='crossing'
   $('skill').hidden=crossing
+  $('skillKeys').hidden=$('chaseShield').hidden=driver || scene || crossing
+  if (!driver && !scene && !crossing) $('skillHint').textContent='光盾'
   for (const [key,text] of [['j','射击'],['k','跳跃']]) {
     document.querySelector('#touch [data-key="'+key+'"]').textContent=crossing?key.toUpperCase():text
   }
@@ -608,7 +611,7 @@ function chaseControls() {
     return
   }
   $('moveKeys').innerHTML=scene?'<kbd>Enter</kbd>继续 · 长按跳过':driver?'<kbd>W</kbd><kbd>S</kbd>换道':'<kbd>A</kbd><kbd>D</kbd>走台'
-  $('aimKeys').innerHTML='<kbd>W</kbd>上 <kbd>A</kbd>+<kbd>W</kbd>左上'
+  $('aimKeys').innerHTML='<kbd>W</kbd>上 <kbd>A</kbd>+<kbd>W</kbd>左上 <kbd>S</kbd>蹲防'
   $('dashKeys').innerHTML='<kbd>Tab</kbd>切人'
   $('aimKeys').hidden=$('fireKeys').hidden=$('jumpKeys').hidden=$('weaponKeys').hidden=driver || scene
   $('dashKeys').hidden=scene
@@ -639,6 +642,26 @@ function chaseResult() {
   $('chaseLog').onclick=()=>openArchive(archive,panel,'beastTab','blackFalcon')
 }
 
+function chaseDown() {
+  const m=Math.floor(game.regroup.m)
+  const start=m?m+' 米处':'登车后'
+  panel('lost','陆骁倒下了',`
+    <p>从${start}重试。陆骁恢复 10 滴血，分数和弹药回到该段起点。</p>
+    <p>枪架旁按住 S 能挡正面来弹。背后或头顶有威胁时按 I 开光盾，或离架走位。</p>
+    <button class="primary" id="retryDeck">继续操控陆骁</button>
+    <button id="retryWheel">换林汐驾驶</button>
+    <button id="chaseHome">返回主菜单</button>`)
+  function resume(driver) {
+    game.retryRoad(driver)
+    acc=0
+    showPilot(game.p.pilot)
+    show('play')
+  }
+  $('retryDeck').onclick=()=>resume(false)
+  $('retryWheel').onclick=()=>resume(true)
+  $('chaseHome').onclick=home
+}
+
 function chaseFrame(delta) {
   if (viewportDirty || displayRatio!==devicePixelRatio) fitViewport()
   const previous=game.phase
@@ -655,6 +678,10 @@ function chaseFrame(delta) {
   }
   if (game.result) {
     pauseMusic()
+    if (game.result==='lost') {
+      game.draw(screen,motionPreference.matches)
+      return chaseDown()
+    }
     if (game.replay) {
       home()
       choose(chapters.length-1)
@@ -665,12 +692,16 @@ function chaseFrame(delta) {
     showPilot(game.p.pilot)
     chaseControls()
   }
+  if (game.phase==='drive' && !game.run.driver) {
+    $('chaseShield').disabled=Boolean(game.run.shieldWait || game.run.shield)
+  }
+  showPersonalSkill(game.run,game.phase==='drive' && !game.run.driver,true)
   game.draw(screen,motionPreference.matches)
 }
 
 async function beginChase(stage,progress,{demoRoom,replay}) {
   try {
-    const art=await loadChaseArt()
+    const [art]=await Promise.all([loadChaseArt(),loadSkillPortraits('lu')])
     game=new ChaseStage(stage,demoRoom===2?{checkpoint:1}:progress,art,save,archive,replay)
     game.practice=demoRoom>0
     acc=0
@@ -705,15 +736,13 @@ async function begin(stage, progress, pilot, { retry = false, demoRoom = 0, auto
         if (!art.hasAttribute('src')) art.src = art.dataset.src
       }
     }
-    const portraits = info.skillLocked ? [] : [...$('skillCutIn').querySelectorAll(info.duo ? 'img' : '[data-pilot-art="' + pilot + '"]')]
-    for (const portrait of portraits) if (!portrait.hasAttribute('src')) portrait.src = portrait.dataset.src
     const scene = keepScene ? null : stage === reactorStage ? loadReactorScene() : loadSoloScene(info)
     const [scenery] = await Promise.all([scene, !keepScene && image.decode(),
       preloadCombatArt(true), info.bossSprite && preloadBossSprite(info), (stage === reactorStage || info.duo) && preloadReactorArt(),
       prepareAtlas('signature'), ...(info.mode==='brawl'?[]:['line','fire','tube'].map(prepareAtlas)),
       info.secondForm && preloadBossSprite(info.secondForm),
       info.reinforcementBossArt && preloadBossSprite(stagesById.get(info.reinforcementBossArt)),
-      ...portraits.map((art) => art.decode())])
+      !info.skillLocked && loadSkillPortraits(info.duo?'both':pilot)])
     const growth=campaignGrowth()
     const firstClear=!stageData(stage).cleared
     game = new Game(stage, checkpoint, bank, image, save, end, pilot, section, growth,
@@ -723,7 +752,6 @@ async function begin(stage, progress, pilot, { retry = false, demoRoom = 0, auto
     game.sideRoute=challenges.find(c=>c.stage===info.stageId && canVisit(c))
     if (scenery) game.image = game.isReactor ? prepareReactorBackdrop(image, scenery, game.rooms) :
       prepareSoloScene(game, image, scenery)
-    skillCutIn.classList.add('reactor')
     showPilot(pilot)
     await prepareFirstFrame(() => game.draw(screen, 0, motionPreference.matches))
     show('play')
@@ -945,7 +973,9 @@ function help() {
     panel('help','逐浪长堤',`<p><strong>Tab</strong> 切人，同伴自动接手。只计自己的得分。</p>
       <p><strong>林汐</strong>　W / S 逐道变线，驶上斜坡自动腾空。黄色油罐补油，蓝色机芯恢复动力，钢板修车壳。</p>
       <p><strong>陆骁</strong>　随车缴获近卫冲锋枪，弹药不限。按住 J 前射，W + J 朝上，A + W + J 朝左上。在枪架旁按 E 使用车载高射机枪，再按 E 离架。架枪时锁定脚步，弹尽自动换回冲锋枪。A / D 移动，K 跳，走到后方弹箱补弹后走回枪架。</p>
-      <p><strong>护卫车队</strong>　清空车尾近卫，打坏露出的机芯。近卫和普通护卫机需命中机枪 3 发或冲锋枪 9 发，黑隼需 15 发或 45 发。</p>
+      <p><strong>车顶防守</strong>　陆骁有 10 滴血。站在前挡板后，打到板面的子弹每发扣 1 格耐久。按住 S 蹲下躲过高弹，松开还击。挡板有 6 格，打坏后秦望用 9 秒修好。留意背后和头顶。I 光盾免伤 8 秒，再等 20 秒可用。倒下从本段重试。</p>
+      <p><strong>留弹防空</strong>　机枪开局 30 发。三架黑隼各出场后补一箱，每箱 20 发，最多装 30 发。</p>
+      <p><strong>护卫车队</strong>　三辆双层运兵车各载 60 名近卫，清完两层再打机芯。近卫需 2 发机枪或 6 发冲锋枪，护卫机 3 发或 9 发，黑隼 15 发或 45 发。</p>
       <p><strong>飞越山谷</strong>　倒计时内按提示点按 J、K 或 L。按错可以改按。错过时陆骁会抓住下方的藤。</p>
       <p>剧情按回车逐句继续，长按一秒跳过本段。</p>`)
     return
@@ -1189,9 +1219,32 @@ function fitViewport() {
 new ResizeObserver(() => { viewportDirty = true }).observe(screen.canvas)
 let promptKey = ''
 let shownSkill
+function loadSkillPortraits(pilot) {
+  const portraits=skillCutIn.querySelectorAll(pilot==='both'?'img':'[data-pilot-art="'+pilot+'"]')
+  return Promise.all(Array.from(portraits,art=>{
+    if (!art.hasAttribute('src')) art.src=art.dataset.src
+    return art.decode()
+  }))
+}
+function showPersonalSkill(actor,visible,onRoof=false) {
+  const cue=actor.skillCutIn
+  if (!visible || !cue || actor.time-cue.at>=1.05) {
+    skillCutIn.hidden=true
+    return
+  }
+  if (shownSkill===cue && !skillCutIn.hidden) return
+  skillCutIn.classList.add('reactor')
+  skillCutIn.toggleAttribute('data-roof',onRoof)
+  skillCutIn.dataset.pilot=cue.pilot
+  skillCutIn.querySelector('strong').textContent=pilots[cue.pilot].skill
+  skillCutIn.style.setProperty('--combo-offset',(cue.at-actor.time)+'s')
+  skillCutIn.hidden=false
+  shownSkill=cue
+}
 function loop(now) {
   const delta = Math.min((now - last) / 1000, 0.1)
   last = now
+  if (mode==='play' || mode==='arena') stageAmbience()
   if (mode==='arena') arenaFrame(delta)
   else if (mode==='play' && game.info.mode==='chase') chaseFrame(delta)
   else if (mode === 'play') {
@@ -1232,24 +1285,20 @@ function loop(now) {
     const comboAge = game.time - game.comboStartedAt
     const showCombo = mode === 'play' && comboAge < 1.1
     if (showCombo && comboCutIn.hidden) {
+      comboCutIn.toggleAttribute('data-rescue',Boolean(game.finale))
       comboCutIn.style.setProperty('--combo-offset', -comboAge + 's')
       comboCutIn.hidden = false
     } else if (!showCombo && !comboCutIn.hidden) {
       comboCutIn.hidden = true
     }
-    const personal = game.skillCutIn
-    const skillAge = personal ? game.time - personal.at : Infinity
-    if (mode === 'play' && !showCombo && skillAge < 1.05) {
-      if (shownSkill !== personal || skillCutIn.hidden) {
-        skillCutIn.dataset.pilot = personal.pilot
-        skillCutIn.querySelector('strong').textContent = pilots[personal.pilot].skill
-        skillCutIn.style.setProperty('--combo-offset', -skillAge + 's')
-        skillCutIn.hidden = false
-        shownSkill = personal
-      }
-    } else skillCutIn.hidden = true
+    showPersonalSkill(game,mode==='play' && !showCombo)
     game.draw(screen, 0, motionPreference.matches)
     if (mode === 'play') {
+      if (game.stageId==='prison_escape') {
+        const scene=game.brawl.sequence
+        const hidden=Boolean(scene && scene.kind==='blackout' && scene.dark)
+        if ($('pause').hidden!==hidden) $('pause').hidden=$('touch').hidden=hidden
+      }
       if (game.result === 'win') {
         $('pause').hidden = $('touch').hidden = true
         const label = game.info.finalBattle ? '追上赫岚' : '下一关'

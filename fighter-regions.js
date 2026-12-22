@@ -1,6 +1,9 @@
 // Source pixel bounds follow the extended arms, feet and lantern, including
 // poses which cross the nominal cell boundary in a hand-drawn sheet.
 export const fighterRegions = {
+  'jab-lu':[
+    [46,60,369,562],[578,60,405,562],[1136,60,470,562],[1699,60,344,562]
+  ],
   'wheel-lu':[
     [109,66,255,350],[533,67,253,348],[926,46,281,369],[1295,46,431,369],
     [24,453,397,396],[494,474,282,375],[962,533,279,310],[1386,493,277,353]

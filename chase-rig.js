@@ -1,7 +1,8 @@
 import { prepareWalker } from './walk-art.js'
+import { drawVisorShield } from './reactor-combat.js'
 import { prepareChaseRunners, deckRun } from './footwork.js'
 import { glow, line, ramp, rect, surface } from './render.js'
-import { zoneCenter, bounded, deckHeight, barrelLength, carrierWidth } from './chase.js'
+import { zoneCenter, bounded, deckX, gunBaseX, crateX, deckHeight, barrelLength, carrierWidth, plateX, plateHeight, crouchHeight, repairTicks, plateStrength } from './chase.js'
 
 // Pixel bounds, separate from the physical pivots. A sprite is placed by
 // horizontal centre and sole/bottom edge, so a changed pose keeps its footing.
@@ -21,12 +22,14 @@ const sheets = {
     soar4:[12,556,426,173],soar5:[463,533,395,263],soar6:[889,488,441,295],soar7:[1367,497,377,348]
   },
   'chase-responder': {truck:[14,35,2087,693]},
-  'chase-carriers': {
-    transport0:[61,74,1155,347],transport1:[61,460,1155,347],transport2:[61,847,1155,348]
+  'chase-bulwark': {
+    plateNew:[132,37,335,639],plateWorn:[653,37,335,639],
+    plateBent:[1174,37,335,639],plateFolded:[1695,544,334,132]
   },
-  'chase-wreckers': {
-    disabled0:[50,69,1170,350],disabled1:[55,456,1165,353],disabled2:[48,846,1172,353]
-  },
+  'citadel':{citadel:[0,0,1774,887]},
+  'citadel-wreck':{carrierWreck:[0,0,1774,887]},
+  'falcon-gold':{falcon:[42,0,2130,717]},
+  'chieftain':{jeep:[68,4,880,496],flat:[68,516,880,496],halt:[68,1028,880,508]},
   'chase-boarders': {
     duck:[78,146,315,275],stepOut:[483,43,350,361],ready:[952,17,335,400],aim:[1399,15,270,402],
     brace:[59,555,323,313],upShot:[505,468,320,402],stagger:[926,482,364,386],down:[1349,560,398,312]
@@ -43,7 +46,6 @@ const sheets = {
     runQin0:[32,32,404,403],runQin1:[513,31,280,405],runQin2:[920,34,394,406],runQin3:[1406,29,261,408],
     joysticks:[34,518,366,334],spanner:[458,520,415,332],takeCover:[912,510,376,338],valve:[1363,521,359,331]
   },
-  'chase-skid': {flat:[38,13,1467,292],swerve:[97,330,1353,318],halt:[152,651,1113,368]},
   'chase-sniper': {
     sight0:[86,15,425,589],sight1:[668,95,491,508],sight2:[57,714,504,489],sight3:[660,694,544,510]
   },
@@ -61,14 +63,11 @@ const sheets = {
     lin0:[33,385,375,315],lin1:[449,371,225,337],lin2:[761,386,358,313],lin3:[1164,387,233,321],
     coat0:[17,738,430,323],coat1:[418,729,287,348],coat2:[744,736,387,331],coat3:[1137,728,272,351]
   },
-  'chase-convoy': {
-    limo:[14,618,1510,342]
-  },
   'chase-falcon': {
-    falcon:[48,10,1717,540], tire:[48,568,321,314], gun:[428,619,691,247], drone:[1164,577,573,252]
+    tire:[48,568,321,314], gun:[428,619,691,247], drone:[1164,577,573,252]
   },
   'chase-crew': {
-    vest:[58,23,287,414], grip:[467,36,388,399], high:[934,10,329,425], smg:[1356,44,390,391],
+    vest:[58,23,287,414], handlesFiring:[467,36,388,399], high:[934,10,329,425], smg:[1356,44,390,391],
     wrench:[16,468,427,405], kneel:[443,525,395,348], driver:[916,463,355,411], steer:[1361,487,374,388]
   },
   'chase-deck': {
@@ -88,6 +87,13 @@ const sheets = {
     lantern:[91,25,315,470],qin:[647,17,220,478],palm:[1134,17,292,477],
     lever:[94,532,350,472],rope:[566,612,348,390],journal:[1092,572,355,432]
   },
+  'pier-memory': {
+    grip:[19,13,477,482],loosen:[531,13,478,482],openHand:[1042,13,478,482],
+    defy:[9,520,456,477],argue:[468,520,549,477],resolute:[1037,520,490,477]
+  },
+  'pier-keeper': {
+    listen:[45,11,475,588],question:[598,11,643,588],decline:[24,628,582,615]
+  },
   'chase-helan': {
     flee:[55,88,460,398],helan:[619,11,322,481],point:[1051,16,465,477],
     judge:[51,517,447,491],cuffs:[637,517,297,490],reach:[1021,578,441,430]
@@ -101,7 +107,7 @@ const sheets = {
   'p2-works': {tug:[1081,752,360,287],box:[407,766,271,289]},
   'combat-sprites': {guard:[891,261,123,102],shield:[696,258,102,105]}
 }
-const backdrops={gorge:'chase-gorge',gallery:'chase-tunnel',tunnel:'chase-shed',breaker:'chase-breaker',sea:'chase-sea',port:'chase-harbor',fleet:'chase-fleet',pier:'chase-pier',
+const backdrops={estuary:'chase-estuary',gorge:'chase-gorge',gallery:'chase-tunnel',tunnel:'chase-shed',breaker:'chase-breaker',sea:'chase-sea',port:'chase-harbor',fleet:'chase-fleet',pier:'chase-pier',
   crown:'p3-darksun',sky:'p3-cloudsea',tower:'p3-fresnel',hangar:'p3-keel',quay:'p2-pier',
   shell:'boss-admiral-overload'}
 
@@ -117,6 +123,17 @@ export async function loadChaseArt() {
     }
   }))
   for (const [key,path] of Object.entries(backdrops)) art[key]=art[path]
+  // Extend only the straight columns below the upper deck. Keep the
+  // wheelbase, floor, roof, tyres and tread dimensions unchanged.
+  const lift=Math.round(deckHeight*1774/carrierWidth)-(887-353)
+  for (const key of ['citadel','carrierWreck']) {
+    const original=art[key].image
+    art[key].body=surface(1774,887+lift,1,c=>{
+      c.drawImage(original,0,0,1774,447,0,0,1774,447)
+      c.drawImage(original,0,447,1774,90,0,447,1774,90+lift)
+      c.drawImage(original,0,537,1774,350,0,537+lift,1774,350)
+    })
+  }
   await prepareChaseRunners(art)
   for (const key of ['stride4','walk0','runQin0','coat0']) {
     const {image,region}=art[key]
@@ -221,59 +238,92 @@ function wheel(c,a,x,y,r,turn) {
   c.restore()
 }
 
-export function enemyCar(c,a,x,y,w,spin,leader=true) {
+// Coordinates are measured in the same side-on elevation as the rig.
+// Rotate only the rubber inside the arches, leaving the hub and paint intact.
+function rollingWheel(c,a,key,x,y,r,spin) {
+  const {image}=a[key]
   c.save()
   c.translate(x,y)
-  c.scale(w/150,w/150)
-  sprite(c,a,'limo',0,0,34)
-  for (const dx of [-46,37]) wheel(c,a,dx,-10,10.1,spin)
+  c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.clip()
+  c.rotate(spin)
+  c.drawImage(image,x-r,y-r,2*r,2*r,-r,-r,2*r,2*r)
+  c.restore()
+}
+
+export function enemyCar(c,a,x,y,w,spin,leader=true,damage=0) {
+  const stopped=damage===2
+  const key=stopped?'halt':damage?'flat':'jeep'
+  const {image,region}=a[key]
+  const [sx,sy,sw,sh]=region
+  c.save()
+  c.translate(x,y)
+  c.scale(w/sw,w/sw)
+  c.translate(-sx,-sy-sh)
+  c.drawImage(image,...region,...region)
+  if (!stopped) {
+    if(!damage) rollingWheel(c,a,key,292,394,99,spin)
+    rollingWheel(c,a,key,742,damage?906:394,99,spin)
+  }
+  // Crop at the open cabin sill and leave the windscreen pillar in front.
   if (leader) {
     c.save()
     c.beginPath()
-    c.rect(-7,-29,17,7)
+    c.rect(266,sy+127,266,108)
     c.clip()
-    sprite(c,a,'helan',3,-8,21)
+    sprite(c,a,'ready',459,sy+367,220,-1)
+    sprite(c,a,'helan',345,sy+406,283,-1)
     c.restore()
-    glow(c,'#ff462f',-74,-16,9,6,.8)
-    rect(c,'#ffc361',-74,-18,2,3)
   }
+  glow(c,'#ff4420',180,sy+254,32,32,.68)
   c.restore()
 }
 
 export function transport(c,a,lane,x,y,w,spin,skid=0) {
   c.save()
   c.translate(x,y)
-  c.scale(w/carrierWidth,w/carrierWidth)
-  if (skid) {
-    c.rotate(-.028*Math.sin(skid*.23))
-    sprite(c,a,'disabled'+lane,0,0,34,1,carrierWidth)
-    wheel(c,a,32,-7.6,7.7,spin)
-  } else {
-    sprite(c,a,'transport'+lane,0,0,34.5,1,carrierWidth)
-    for (const dx of [-32.2,-15.2,31.6]) wheel(c,a,dx,-7.6,7.6,spin)
-    glow(c,'#ff4927',-54,-15,5,4,.78)
+  c.scale(w/1774,w/1774)
+  if (skid) c.rotate(-.028*Math.sin(skid*.23))
+  c.translate(-887,-887)
+  const key=skid?'carrierWreck':'citadel'
+  const body=a[key].body
+  c.drawImage(body,0,887-body.height)
+  for (const dx of [354,682,1021,1361])
+    if(!skid || dx>900) rollingWheel(c,a,key,dx,767,106,spin)
+  if(!skid) {
+    // Lane identification stays above the next truck's roofline.
+    for(let i=0;i<=lane;i++) line(c,'#ffcf5e',20,468+i*41,83,492+i*41,56)
+    glow(c,'#ff4927',234,74+887-body.height,67,59,.78)
   }
   c.restore()
 }
 
-export function rotorcraft(c,a,x,y,t,hp,zoom,bank,flash) {
+export function rotorcraft(c,a,x,y,t,hp,zoom,bank,flash,portrait=false) {
   c.save()
   c.translate(x,y)
   c.rotate(bank)
   c.scale(zoom,zoom)
   const angle=t*37
-  const rx=61*Math.cos(angle)
-  const rz=3*Math.sin(angle)
-  line(c,'#060c1dc9',1.3,-3-rx,-16-rz,-3+rx,-16+rz)
-  line(c,'#f4debdc9',.6,-3-rx,-16.5-rz,-3+rx,-16.5+rz)
-  line(c,'#182336',1.2,-3-rz*20,-16+rx/25,-3+rz*20,-16-rx/25)
-  oval(c,'#a3b0b522',-3,-16,62,3)
-  sprite(c,a,'falcon',0,14,30,1,95)
-  for (const k of [0,1.571]) {
-    const dx=Math.cos(angle*1.5+k)*8,dy=Math.sin(angle*1.5+k)*8
-    line(c,'#131928',1.2,42-dx,-9-dy,42+dx,-9+dy)
+  const rx=64*Math.cos(angle),rz=3*Math.sin(angle)
+  line(c,'#060c1dc9',1.3,-13-rx,-19-rz,-13+rx,-19+rz)
+  line(c,'#f4debdc9',.6,-13-rx,-19.5-rz,-13+rx,-19.5+rz)
+  line(c,'#182336',1.2,-13-rz*20,-19+rx/25,-13+rz*20,-19-rx/25)
+  oval(c,'#a3b0b522',-13,-19,64,3)
+  c.save()
+  // Separate the flexible gun mount from the fuselage for animated strafing.
+  c.beginPath()
+  c.rect(-58,-21,117,43)
+  if(hp && !portrait) {
+    c.moveTo(-58,10);c.lineTo(-39,9);c.lineTo(-34,8)
+    c.lineTo(-34,20);c.lineTo(-58,20);c.closePath()
   }
-  glow(c,'#ff391e',38,-13,6,4,.65+.34*Math.sin(t*15))
+  c.clip('evenodd')
+  sprite(c,a,'falcon',0,18,38,1,113)
+  c.restore()
+  for (const k of [0,1.571]) {
+    const dx=Math.cos(angle*1.5+k)*9,dy=Math.sin(angle*1.5+k)*9
+    line(c,'#131928',1.5,53-dx,-12-dy,53+dx,-12+dy)
+  }
+  glow(c,'#ff391e',53,-17,6,4,.65+.34*Math.sin(t*15))
   if (hp<=22.5) {
     polygon(c,'#130e1e',7,-9,15,-6,12,0,5,-4)
     glow(c,'#ff5f1d',11,-6,8,6,.65)
@@ -290,10 +340,10 @@ export function rotorcraft(c,a,x,y,t,hp,zoom,bank,flash) {
 // the chase, frozen at an angle that keeps the tail and cockpit visible.
 export function paintChasePortrait(canvas, image, frame) {
   const c=canvas.getContext('2d')
-  const region=sheets['chase-falcon'][frame]
+  const region=sheets[frame==='falcon'?'falcon-gold':'chase-falcon'][frame]
   if (frame==='falcon') {
-    const scale=canvas.width/128
-    rotorcraft(c,{falcon:{image,region}},canvas.width/2+scale*3,canvas.height*.54,.015,45,scale,0,0)
+    const scale=Math.min(canvas.width/163,canvas.height/49)
+    rotorcraft(c,{falcon:{image,region}},canvas.width/2+scale*3,canvas.height*.54,.015,45,scale,0,0,true)
   } else c.drawImage(image,...region,0,0,canvas.width,canvas.height)
 }
 
@@ -369,8 +419,9 @@ function repairBay(c,a,r,t) {
   const work=part?part.age/192:0
   const flinch=r.shock>8 || r.defense || r.flight && r.airTime<.25
   const fumble=r.slip==='qin' && r.frame-r.lastMistake<65
+  const welding=r.plateRepair>0 && r.plateRepair<repairTicks-80
   const pose=flinch?'takeCover':work>.14 && work<.86 ?
-    part.kind==='fuel'?'valve':'spanner':'joysticks'
+    part.kind==='fuel'?'valve':'spanner':welding?'spanner':'joysticks'
   // Armoured rear cabin. A recessed glass layer, protected sill and
   // sliding blast door keep Qin inside the hull even while the crane works.
   c.save()
@@ -448,40 +499,67 @@ function repairBay(c,a,r,t) {
     glow(c,'#ffdb7c',tx,ty,9,7,.97)
 }
 
+const pedestal=gunBaseX-128
 function mount(c,a,x,y,angle,recoil) {
   c.save()
   c.lineJoin='round'
-  line(c,'#090f1e',4,8,-60,8,-66,x,y+2)
-  line(c,'#819294',1.65,8,-60,8,-66,x,y+2)
-  line(c,'#c9823b',1.2,2,-60,8,-67,14,-60)
+  line(c,'#090f1e',4,pedestal,-60,pedestal,-66,x,y+2)
+  line(c,'#819294',1.65,pedestal,-60,pedestal,-66,x,y+2)
+  line(c,'#c9823b',1.2,pedestal-6,-60,pedestal,-67,pedestal+6,-60)
   c.translate(x-recoil,y)
   c.rotate(angle)
   sprite(c,a,'gun',12,7.4,10.5,1,28)
   c.restore()
 }
 
+// Gunner, barricade, muzzle and shield all share the tilting roof.
+function barricade(c,a,r,t) {
+  const x=plateX-128,y=-deckHeight
+  const broken=!r.plateHp
+  const key=broken?'plateFolded':r.plateHp<=2?'plateBent':r.plateHp<plateStrength?'plateWorn':'plateNew'
+  // The cap projects above the roof. Its full height clears the crouched head
+  // without drawing a broad side panel across the character.
+  const h=broken?5:plateHeight
+  const since=r.frame-r.plateHit
+  sprite(c,a,key,x,y+.4,h,1,15)
+  if (since<14) glow(c,'#ffb246',x+3,y-h*.68,8,8,.94*(1-since/14))
+  if (broken && r.plateRepair<repairTicks-80) {
+    const tip=x+Math.sin(t*3.5)*5
+    line(c,'#0a1b2e',2.3,x-17,y,x-14,y-7,tip,y-3)
+    line(c,'#e5843d',.94,x-17,y,x-14,y-7,tip,y-3)
+    if (r.plateRepair%64<41) {
+      glow(c,'#74edff',tip,y-3,7,5,.88)
+      for(let i=0;i<4;i++){
+        const u=(t*4+i*.25)%1
+        line(c,'#fff1ab',.65,tip-u*(i*2+1),y-3-u*(i+3),tip-u*(i*2+3),y-3-u*(i+4))
+      }
+    }
+  }
+}
+
 function gunnerSprite(c,a,r,t,state) {
   if (state==='stowed') {
     // The pivot folds flush before the tunnel. Only the armoured lid
     // remains above the roof line while the driver goes under the beam.
-    rect(c,'#0a131f',-2,-62,28,2.6)
-    rect(c,'#b9a28c',-2,-62,28,.7)
+    rect(c,'#0a131f',pedestal-10,-62,28,2.6)
+    rect(c,'#b9a28c',pedestal-10,-62,28,.7)
     return
   }
-  if (state==='empty') return mount(c,a,9,-66,.14,0)
+  if (state==='empty') return mount(c,a,pedestal,-67,.04,0)
   const battle=state==='battle'
-  const x=battle?r.luX-128:-7
+  const x=battle?r.luX-128:deckX-128
   const y=-deckHeight-(battle?r.luJump:0)
   const fired=battle?r.frame-r.lastFired:1000
   const impact=battle?bounded(1-(r.frame-r.lastHit)/22,0,1):0
   const ready=r.mounted && battle
   const angle=battle?r.angle:0
+  const crouch=battle && r.ducking
   const resting=battle && !r.mounted && !r.walking && !r.jump && !r.reload && fired>32
   const moving=battle && r.walking && !r.jump
-  const aimPose=ready?[fired<28?'grip':'handles','back','high'][angle]:['smg','left','up'][angle]
-  const pose=state==='suit'?'suit':state==='strap'?'vest':state==='smg'?'sight0':impact>.5?'flinch':resting?'standLu':battle && r.reload?r.reload>22?'load':'belt':
+  const aimPose=ready?[fired<28?'handlesFiring':'handles','back','high'][angle]:['smg','left','up'][angle]
+  const pose=crouch || battle && !r.hp?'crouch':state==='suit'?'suit':state==='strap'?'vest':state==='smg'?'sight0':impact>.5?'flinch':resting?'standLu':battle && r.reload?r.reload>22?'load':'belt':
     battle && r.jump?'leap':moving?'run':aimPose
-  const height=pose==='load'?23:pose==='belt'?27:pose==='leap'?24:
+  const height=pose==='crouch'?crouchHeight:pose==='load'?23:pose==='belt'?27:pose==='leap'?24:
     ['back','high','up','suit'].includes(pose)?34:30
   const recoil=fired<7 ? (1-fired/7)*1.25 : 0
   c.save()
@@ -495,11 +573,25 @@ function gunnerSprite(c,a,r,t,state) {
   }
   c.restore()
   // The folding turret, muzzle flash and projectile share a trunnion.
-  const px=ready?(battle?r.socketX:3):9
-  const py=ready?(pose==='handles'?-75:battle?r.socketY:-79):-66
-  const direction=ready?(battle?r.barrelAngle:0):.14
-  mount(c,a,px,py,direction,recoil)
-  if (fired<6 && !r.done) {
+  const px=ready?r.socketX:pedestal
+  const py=ready?r.socketY:-67
+  const direction=ready?r.barrelAngle:.04
+  if (battle) barricade(c,a,r,t)
+  if (battle && crouch) {
+    // Fold the gun for a low stance without hiding the gunner.
+    sprite(c,a,'gun',pedestal+3,-deckHeight+.7,7,1,19)
+  } else mount(c,a,px,py,direction,recoil)
+  if (battle) {
+    if (r.shield) {
+      c.save()
+      c.translate(x,y)
+      c.scale(.86,.86)
+      drawVisorShield(c,t,crouch,r.deflectAt)
+      c.restore()
+    }
+    if (impact>0) glow(c,'#ff673d',x,y-19,12,13,impact*.8)
+  }
+  if (!crouch && fired<6 && !r.done) {
     const dx=Math.cos(r.barrelAngle)*barrelLength(ready)
     const dy=Math.sin(r.barrelAngle)*barrelLength(ready)
     glow(c,'#ffb038',r.socketX+dx,r.socketY+dy,8,6,.88)
@@ -507,7 +599,7 @@ function gunnerSprite(c,a,r,t,state) {
   }
 }
 
-export function truck(c,a,r,x,y,t,{scale=1,tilt=0,spin=0,state='battle',crew=true}={}) {
+export function truck(c,a,r,x,y,t,{scale=1,tilt=0,spin=0,state='battle',crew=true,deploy=0}={}) {
   c.save()
   c.translate(x,y)
   c.scale(scale,scale)
@@ -522,14 +614,23 @@ export function truck(c,a,r,x,y,t,{scale=1,tilt=0,spin=0,state='battle',crew=tru
     plating(c,r)
     repairBay(c,a,r,t)
     if (r.crates && state==='battle') {
+      const shelf=crateX-128
       const raised=bounded((r.time-r.lastLift)*3.4,0,1)
-      sprite(c,a,'ammo',-39,-deckHeight,14*raised,1,16)
-      if (r.crates>1) label(c,r.crates,-39,-66,7,'#fff','center')
+      sprite(c,a,'ammo',shelf,-deckHeight,14*raised,1,16)
+      if (r.crates>1) label(c,r.crates,shelf,-66,7,'#fff','center')
       if (r.ammoReady) {
         const top=-81+Math.sin(t*7)*1.5
-        polygon(c,'#ffdd6a',-42,top,-36,top,-39,top+3)
+        polygon(c,'#ffdd6a',shelf-3,top,shelf+3,top,shelf,top+3)
       }
     }
+  }
+  if (deploy>0) {
+    c.save()
+    c.translate(plateX-128,-deckHeight)
+    c.rotate((deploy-1)*Math.PI/2)
+    c.translate(128-plateX,deckHeight)
+    barricade(c,a,r,t)
+    c.restore()
   }
   gunnerSprite(c,a,r,t,crew?state:'empty')
   glow(c,'#61eeff',82,-30,17,6,.68)

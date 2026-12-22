@@ -1,5 +1,6 @@
 import { stepFeet, footCycle } from './stride.js'
-import { road, ammoLifts, threats, carriers, passes, supplies, chaseLength, chasePoints, chaseAwards } from './chase-course.js'
+import { road, reliefGaps, roadSight, ammoLifts, beltCapacity, beltRounds, crewHp, escortHp, gunshipHp,
+  threats, carriers, passes, patrolLength, supplies, chaseLength, chasePoints, chaseAwards } from './chase-course.js'
 
 export const stepRate = 120
 const frontAxle = 57.4
@@ -17,13 +18,23 @@ export function roadOffset(metres,ramp=false) {
   const d=Math.max(0,metres-near)
   return roadScale*(Math.min(metres,near)+d/(1+d/(ramp?8.5:5)))+(ramp?0:.29*d)
 }
-export const deckX = 121
+export const deckX = 95
+export const gunBaseX = deckX+14
 export const deckHeight = 60
+export const luHearts=10, plateStrength=6
+export const shieldTicks=8*stepRate, shieldRecharge=20*stepRate
+export const repairTicks=9*stepRate
+const guardInterval=3.85*stepRate
+const gunshipDamage=24
+// Side elevation: the shield stands just forward of the entire gun station.
+export const plateX=180, plateHeight=21, crouchHeight=20
 export const vestHeight = 78
 export const barrelLength = mounted=>mounted?26:12
-export const carrierWidth = 115
-const columnX = [385,363,406]
-export const crateX = 89
+export const carrierWidth = 176
+export const guardFloor = deck=>deck ? deckHeight : 28
+export const guardBarrel = e=>!e.deckAim ? 13 : e.lean ? 25 : 22.5
+export const columnX = [319,371,423]
+export const crateX = 63
 export const laneY = lane => 176 + lane * 37
 export const bounded = (n, lo, hi) => Math.max(lo, Math.min(hi, n))
 export const smooth = t => t*t*(3-2*t)
@@ -37,7 +48,6 @@ const flySteps = 119
 const step = 1 / stepRate
 const isObstacle = t => t.kind !== 'ramp' && !supplies.has(t.kind)
 const stepToward = (x, goal, speed) => x + bounded(goal - x,-speed*step,speed*step)
-export const supplyNames = {fuel:'燃油', engine:'发动机', plate:'外甲'}
 const zones = [ // rear skirt, side door, nose
   [-22,-22],[33,-23],[75,-22]
 ]
@@ -52,14 +62,16 @@ export class Chase {
     this.record = record
     this.mistakes = mistakes
     this.frame = this.m = this.nextRoad = this.nextThreat = this.nextLift = 0
+    this.route=road.map(item=>({...item}))
+    this.reveal=this.nextGap=0
     this.driver = true
     this.blocked = new Set()
     this.switches = this.switchFrame = 0
     this.lane = this.targetLane = this.fromLane = 1
-    this.convoy=carriers.map(c=>({...c, remaining:c.crew.length, released:0, unit:null,
+    this.convoy=carriers.map(c=>({...c, remaining:c.crew.length, released:0, decks:[null,null], unit:null,
       x:columnX[c.lane], y:laneY(c.lane), skid:0, gone:false}))
     this.rivalX=475
-    this.rivalY=laneY(1)
+    this.rivalY=laneY(0)
     this.rush=this.braking=this.passGain=0
     this.velocity=98
     this.climb=0
@@ -74,7 +86,21 @@ export class Chase {
     this.barrelAngle = 0
     this.mounted = false
     this.claimedGun = false
-    this.ammo = 300
+    this.ammo = beltCapacity
+    this.hp=luHearts
+    this.safeDeck=0
+    this.shield=0
+    this.shieldWait=0
+    this.deflectAt=-1
+    this.skillCutIn=null
+    this.ducking=false
+    this.plateHp=plateStrength
+    this.plateRepair=0
+    this.plateHit=-1000
+    this.plateNotice=false
+    this.nextDeckAim=0
+    this.guardCall=-guardInterval
+    this.guardDecks=0
     this.luX = deckX
     this.angle = this.jump = this.crates = this.reload = this.nextFire = 0
     this.walking = this.lastLift = 0
@@ -129,11 +155,19 @@ export class Chase {
   get base() { return this.ground - this.lift }
   get luJump() { return 76 * (this.jump/62) * (1-this.jump/62) }
   get atMount() { return Math.abs(this.luX-deckX)<=15 && !this.jump && !this.reload }
-  get ammoReady() { return this.crates > 0 && this.ammo < 300 }
+  get ammoReady() { return this.crates>0 && this.ammo<beltCapacity }
+  get behindPlate() { return this.luX<plateX && !this.jump }
+  get sheltered() { return this.ducking && this.behindPlate && this.plateHp>0 }
+  get danger() {
+    const shot=this.hostile.find(b=>(b.vest || b.threat && b.x>=this.luX) && !b.cover && !b.dead)
+    if (shot) return shot.front?'front':'air'
+    const threat=this.enemies.find(e=>e.warning && e.deckAim && !e.cover)
+    return threat ? (threat.angle===0?'front':'air') : null
+  }
   get disabled() { return this.convoy.filter(c=>c.skid).length }
   get done() { return this.m>=chaseLength && this.convoy.every(c=>c.gone) }
   get socketX() { return this.luX-128+(this.mounted?[10,-6,1]:[4,-3,0])[this.angle] }
-  get socketY() { return -this.luJump-(this.mounted?[79,87,90]:[80,81,84])[this.angle] }
+  get socketY() { return -this.luJump-(this.mounted?[83,87,90]:[81,81,84])[this.angle] }
   get gunX() { return 128+this.socketX*Math.cos(this.pitch)-this.socketY*Math.sin(this.pitch) }
   get gunY() { return this.base+this.socketX*Math.sin(this.pitch)+this.socketY*Math.cos(this.pitch) }
   get line() { return this.lines[0] }
@@ -154,7 +188,7 @@ export class Chase {
     if (!amount) return
     this.events.push({id,by})
     this.totals[by]+=amount
-    this.effect('points',x,y,.82,{amount,by})
+    if (by==='lu') this.effect('points',x,y,.82,{amount,by})
     const last=this.lastScore
     if (last && by!==last.by && this.frame-last.frame<=720 && this.switches>last.switches) this.award(5)
     this.lastScore={by,frame:this.frame,switches:this.switches}
@@ -188,15 +222,16 @@ export class Chase {
     this.switches++
     this.switchFrame=this.frame
     this.queuedLane=0
+    this.ducking=false
     this.blocked=new Set([...keys].filter(k=>'adws'.includes(k)))
     if (this.driver) {
       // A shot already fired keeps its source. The AI never empties the deck gun.
       this.mounted=false
       this.atCrate=false
-      const near=road[this.nextRoad]
+      const near=this.route[this.nextRoad]
       if (near && isObstacle(near) && near.m-this.m<18 && !this.turn) this.autoSteer()
     } else {
-      for (const e of this.enemies) if (e.warning>0 && e.warning<=60) e.cover=true
+      for (const e of this.enemies) if (e.warning>0 && e.warning<=60 || e.volley) e.cover=true
       for (const bullet of this.hostile) if (bullet.left<=48) bullet.cover=true
     }
     this.sound('latch')
@@ -210,8 +245,8 @@ export class Chase {
     const target=bounded(this.lane+direction,0,2)
     if (target===this.lane) return
     if (manual) {
-      for (let i=this.nextRoad;i<road.length && road[i].m<=this.m+110;i++) {
-        const t=road[i]
+      for (let i=this.nextRoad;i<this.route.length && this.route[i].m<=this.m+110;i++) {
+        const t=this.route[i]
         if (isObstacle(t) && t.lane===this.lane) this.evasion.set(t.m,true)
       }
     } else this.mistake('lin')
@@ -222,6 +257,9 @@ export class Chase {
   steerConvoy() {
     const gain=this.passGain+this.rush*.17+this.lift*.45
     const gap=bounded((100-this.engine)*.26+this.braking*.45-gain*.32,-12,40)
+    const ramp=this.route.find(item=>item.kind==='ramp' && item.m>=this.m-24)
+    const distance=ramp ? ramp.m-this.m : 192
+    const lead=smooth(bounded((192-distance)/62,0,1))*smooth(bounded((distance+24)/44,0,1))
     for (const c of this.convoy) {
       if (c.gone) continue
       if (c.skid) {
@@ -233,33 +271,65 @@ export class Chase {
         continue
       }
       const ripple=6*Math.sin(this.m/74+c.lane*2.3)+4*Math.cos(this.m/43)
-      let x=columnX[c.lane]+ripple+gap
-      const ramp=road.find(item=>item.kind==='ramp' && item.lane===c.lane && item.m>=this.m-24)
-      if (ramp) {
-        const d=ramp.m-this.m
-        if (d<192) {
-          const lead=smooth(bounded((192-d)/62,0,1))*smooth(bounded((d+24)/44,0,1))
-          x+=(497-x)*lead
-        }
-      }
+      let x=columnX[c.lane]+ripple+gap*.48
+      // Pull the entire echelon ahead before a ramp. Its three boarding
+      // steps must remain staggered, including during the return to formation.
+      if (lead) x+=(397+47*c.lane-x)*lead
       const last=c.x
       c.x=stepToward(c.x,x,196)
       c.vx=(c.x-last)*stepRate
     }
-    // Keep the command car just beyond the centre carrier's bumper. It
-    // breaks formation only when the last screen is lost.
-    const middle=this.convoy[1]
-    const protectedX=Math.max(464+gap,middle.x+112)
+    // The jeep runs ahead in the far lane. It moves to the centre as
+    // soon as the escorts are disabled, lining up the tyre shot.
+    const protectedX=Math.max(459+gap*.25,this.convoy[0].x+134)
+    this.rivalY=stepToward(this.rivalY,laneY(this.disabled<3?0:1),66)
     const exit=smooth(bounded((this.m-9370)/230,0,1))
     const soloX=370+22*Math.sin(this.m/92)-gain*.46
     const next=this.disabled<3?protectedX:soloX+(369-soloX)*exit
     this.rivalX=stepToward(this.rivalX,next,205)
   }
+  // Decide once before the item enters view. Use the existing opportunity's
+  // ID even when we bring it forward; a rescue cannot mint a second score.
+  urgentPart() {
+    // Budget one more burst while a gunship can fire. The player still
+    // needs to reach the plate before the next pass.
+    const plane=this.falcon
+    const armorTarget=60+(plane && plane.hp>0 ? gunshipDamage : 0)
+    const fuel=this.fuel-33,plate=this.armor-armorTarget,engine=this.engine-52
+    if (this.fuel<11) return 'fuel'
+    if (this.engine<16) return 'engine'
+    if (Math.min(fuel,plate,engine)>=0) return ''
+    if (fuel<=plate && fuel<=engine) return 'fuel'
+    return plate<=engine?'plate':'engine'
+  }
+  revealRoad() {
+    const route=this.route
+    // The long gaps have an earlier clear stretch reserved for the same
+    // supply. Never move a ramp, obstacle or anything already on screen.
+    const gap=reliefGaps[this.nextGap]
+    if (gap && this.m+roadSight>=gap[0]) {
+      this.nextGap++
+      if (this.urgentPart()) {
+        const [pack]=route.splice(route.findIndex(t=>t.m===gap[1]),1)
+        pack.m=gap[0]
+        route.splice(route.findIndex(t=>t.m>pack.m),0,pack)
+      }
+    }
+    while (this.reveal<route.length && route[this.reveal].m<=this.m+roadSight) {
+      const t=route[this.reveal++]
+      if (!supplies.has(t.kind)) continue
+      const part=this.urgentPart()
+      if (!part) continue
+      t.kind=part
+      t.urgent=true
+      if (Math.abs(t.lane-this.targetLane)>1) t.lane=1
+    }
+  }
   autoSteer() {
     if (this.turn || this.flight) return
-    const t=road[this.nextRoad]
+    const t=this.route[this.nextRoad]
     if (!t || t.m-this.m>65) return
-    const other=road[this.nextRoad+1]
+    const other=this.route[this.nextRoad+1]
     let goal=this.lane
     if (isObstacle(t)) {
       const blocked=[t.lane]
@@ -294,17 +364,18 @@ export class Chase {
     if (this.fuel<20) this.say('lowFuel',3,['qin','油不多了，看黄罐！'])
     this.accelerate()
     this.m=Math.min(chaseLength,this.m+this.speed*step/3.6)
+    this.revealRoad()
     this.climb=0
-    for (let i=this.nextRoad;i<road.length && road[i].m-this.m<16;i++) {
-      const ramp=road[i]
+    for (let i=this.nextRoad;i<this.route.length && this.route[i].m-this.m<16;i++) {
+      const ramp=this.route[i]
       if (ramp.kind==='ramp' && ramp.lane===this.lane && !this.flight)
         this.climb=rampHeight*bounded(1-(ramp.m-this.m)*roadScale/rampWidth,0,1)
     }
-    while (this.nextRoad<road.length && road[this.nextRoad].m<=this.m) {
-      const row=road[this.nextRoad].m
+    while (this.nextRoad<this.route.length && this.route[this.nextRoad].m<=this.m) {
+      const row=this.route[this.nextRoad].m
       let hit=false
       do {
-        const t=road[this.nextRoad++]
+        const t=this.route[this.nextRoad++]
         if (this.lane!==t.lane || this.flight) {
           if (t.kind==='fuel') this.say('missFuel',1,['qin','那桶油跟咱们挥手呢。'],['lu','我也跟它道别了。'])
           continue
@@ -320,10 +391,10 @@ export class Chase {
           this.engine=Math.max(0,this.engine-18)
           this.rush=this.passGain=0
           this.braking=94
-          this.impact('发动机',18,wheelX,this.base-12)
+          this.impact(wheelX,this.base-12)
           this.say('bump',1,['lu','你管这叫抄近道？'],['qin','少说两句，扶稳了。'])
         }
-      } while (this.nextRoad<road.length && road[this.nextRoad].m===row)
+      } while (this.nextRoad<this.route.length && this.route[this.nextRoad].m===row)
       if (!hit && this.driver && !this.flight && this.evasion.has(row) && ++this.dodges===2) this.award(0)
       this.evasion.delete(row)
     }
@@ -350,7 +421,6 @@ export class Chase {
     this.cargo.push({kind,zone,age:0,amount,started:false})
     this.passGain=Math.min(45,this.passGain+22)
     this.effect('load',wheelX,this.ground-15,.34,{item:kind})
-    this.effect('gain',172,this.base-60,.95,{text:supplyNames[kind]+(amount?' +'+amount:' · 备用')})
     if (this.driver) {
       this.credit(t.id,'lin',wheelX+24,this.ground-27)
       this.collected.add(kind)
@@ -376,11 +446,87 @@ export class Chase {
       this.cargo.shift()
     }
   }
-  impact(label,loss,x,y) {
+  impact(x,y) {
     this.shock=26
     this.sound('hammerHit')
     this.effect('spark',x,y,.36)
-    this.effect('loss',x,y-14,.88,{text:label+' −'+loss})
+  }
+  stepDefense(press) {
+    if (this.safeDeck) this.safeDeck--
+    if (this.shield) {
+      if (!--this.shield) this.shieldWait=shieldRecharge
+    } else if (this.shieldWait) this.shieldWait--
+    if (!this.driver && press.has('i') && !this.shield && !this.shieldWait) {
+      this.shield=shieldTicks
+      this.skillCutIn={pilot:'lu',at:this.time}
+      this.effect('spark',this.luX,this.base-vestHeight-this.luJump,.32)
+      this.sound('shield')
+    }
+    if (this.plateRepair) {
+      const left=--this.plateRepair
+      if (left && left%stepRate===0 && left<=stepRate*3) this.sound('rivet')
+      if (!left) {
+        this.plateHp=plateStrength
+        this.plateNotice=true
+        this.sound('repair')
+        this.effect('gain',plateX,this.base-94,.9,{text:'挡板已修复'})
+      }
+    }
+    if (this.plateNotice && !this.line) {
+      this.lines.push({pilot:'qin',text:'前挡板修好了！低弹交给它。',priority:2,left:2*stepRate})
+      this.plateNotice=false
+    }
+  }
+  hitDeck(b) {
+    // A volley can hit the roof and the body independently. Several rounds
+    // from the same helicopter burst must not remove several hearts.
+    if (b.round.deckSpent) return
+    b.round.deckSpent=true
+    if (this.driver || this.shield) {
+      this.effect('spark',b.x,b.y,.14)
+      if (this.shield) {
+        if (this.time-this.deflectAt>.09) this.deflectAt=this.time
+        this.sound('armorPing')
+      }
+      return
+    }
+    if (this.safeDeck || !this.hp) return
+    this.hp--
+    this.vest=true
+    this.lastHit=this.frame
+    this.safeDeck=2*stepRate
+    this.sound(this.hp?'armorPing':'hammerHit')
+    this.effect('spark',b.x,b.y,.22)
+    if (this.hp<=3 && this.hp) this.say('wound',3,['qin','陆骁，开盾！蹲到挡板后！'])
+  }
+  hitPlate(x,y) {
+    this.plateHit=this.frame
+    this.plateHp--
+    this.sound('armorPing')
+    this.effect('spark',x,y,.18)
+    if (!this.plateHp) {
+      this.plateRepair=repairTicks
+      this.effect('loss',plateX,this.base-94,.92,{text:'挡板破损'})
+      this.sound('shortCircuit')
+      this.plateNotice=false
+    }
+  }
+  interceptPlate(b) {
+    // The front plate gets first contact, independently of the personal shield,
+    // posture and body/vehicle damage cooldowns. Test the whole swept segment.
+    if (!this.behindPlate || !this.plateHp || !b.front) return false
+    const cos=Math.cos(this.pitch),sin=Math.sin(this.pitch)
+    const dx=b.x-128,dy=b.y-this.base
+    const ahead=dx*cos+dy*sin-(plateX+3-128)
+    const stepX=b.dx*cos+b.dy*sin
+    if (ahead>0 || ahead<=stepX) return false
+    const back=ahead/stepX
+    const x=dx-b.dx*back,y=dy-b.dy*back
+    const height=x*sin-y*cos-deckHeight
+    // Keep exact edge hits after rotating back out of the pitched frame.
+    if (height< -1e-6 || height>plateHeight+1e-6) return false
+    this.hitPlate(x+128,y+this.base)
+    return true
   }
   strike(b) {
     const {round,zone}=b
@@ -389,15 +535,12 @@ export class Chase {
       this.sound('shield')
       return
     }
-    if (b.vest && Math.abs(b.x-this.luX)<12 && Math.abs(b.y-(this.base-vestHeight-this.luJump))<12) {
-      this.lastHit=this.frame
-      this.vest=true
-      this.sound('armorPing')
-      this.effect('spark',b.x,b.y,.17)
-      this.say('vest',0,['lin','陆骁？！'],['lu','衣服替我挨的。'])
+    if (b.vest) {
+      if (b.sweep || b.guard || (Math.abs(b.x-this.luX)<12 && Math.abs(b.y-(this.base-vestHeight-this.luJump))<12))
+        this.hitDeck(b)
       return
     }
-    if (b.vest || Math.abs(this.base-b.ground)>18) return
+    if (Math.abs(this.base-b.ground)>18) return
     this.effect('spark',b.x,b.y,.2)
     if (round.spent) return
     round.spent=true
@@ -410,18 +553,20 @@ export class Chase {
       this.hits[zone]+=loss
       if (before<40 && this.hits[zone]>=40 || this.armor<=25)
         this.effect('debris',b.x,b.y,.64)
-      this.impact('外甲',loss,b.x,b.y)
+      this.impact(b.x,b.y)
     } else {
       const loss=Math.min(this.engine,6)
       this.engine-=loss
-      this.impact('发动机',loss,b.x,b.y)
+      this.impact(b.x,b.y)
     }
   }
   controls(keys,press) {
     if (this.reload) this.reload--
     if (this.jump) this.jump--
+    this.ducking=false
     if (this.driver) {
       this.luX=stepToward(this.luX,deckX,92)
+      this.ducking=!this.jump && !this.reload && this.hostile.some(b=>b.threat && b.x>=this.luX-8 && b.x<233)
       return
     }
     if (press.has('e') && this.atMount) {
@@ -436,6 +581,12 @@ export class Chase {
       } else this.say('dry',2,['qin',this.crates?'后平台，捡弹箱！':'弹箱还没送上来，先用冲锋枪！'])
       this.sound('latch')
     }
+    // A mounted gunner can duck without losing his place at the handles.
+    // Away from the panel S is only a low stance, not a damage exemption.
+    if (keys.has('s') && !this.jump && !this.reload && (this.mounted || !keys.has('a') && !keys.has('d'))) {
+      this.ducking=true
+      return
+    }
     if (this.mounted) {
       this.atCrate=false
       return
@@ -446,16 +597,15 @@ export class Chase {
     }
     const aiming=keys.has('w')
     const dir=aiming ? 0 : Number(keys.has('d'))-Number(keys.has('a'))
-    this.luX=bounded(this.luX+dir*90*step,84,156)
+    this.luX=bounded(this.luX+dir*90*step,crateX-5,plateX-11)
     if (this.luX>crateX+6) this.atCrate=false
     if (this.ammoReady && !this.atCrate && this.luX<=crateX+6 && !this.jump && !this.reload) {
       this.atCrate=true
       this.crates--
       this.reload=32
-      const extra=Math.min(100,300-this.ammo)
+      const extra=Math.min(beltRounds,beltCapacity-this.ammo)
       this.ammo+=extra
       if (this.reloadStage===1) this.reloadStage=2
-      this.effect('gain',this.luX,this.base-91,1,{text:'机枪 +'+extra})
       this.sound('latch')
     }
   }
@@ -476,6 +626,11 @@ export class Chase {
     return best
   }
   gunner(keys) {
+    if (this.ducking) {
+      this.angle=0
+      this.barrelAngle=.06
+      return
+    }
     const ai=this.driver
     const input=keys.has('w') ? (keys.has('a')?1:2) : 0
     const target=this.targetFor(ai,input)
@@ -533,10 +688,11 @@ export class Chase {
       this.hitAngles|=1<<s.angle
       if (this.hitAngles===7) this.award(3)
     }
-    if (e.warning) {
+    if (e.warning || e.volley) {
       e.interrupt+=damage
       if (e.interrupt>=4) {
         e.warning=0
+        e.volley=null
         this.sound('shortCircuit')
         this.effect('spark',e.x,e.y,.24)
       }
@@ -546,9 +702,10 @@ export class Chase {
   }
   defeat(e,manual,reloaded) {
     e.hp=e.warning=0
+    e.volley=null
     e.fall=1
     this.sound(e.kind==='guard'?'hit':'boom')
-    if (e.kind!=='carrier') this.record('kill',e.kind==='guard'?'tideGuard':e.kind)
+    if (e.kind!=='carrier') this.record('kill',e.kind==='guard'?'tideGuard':e.kind,e.id)
     if (e.kind==='guard') this.convoy[e.lane].remaining--
     if (e.kind==='carrier') {
       const c=this.convoy[e.lane]
@@ -596,9 +753,13 @@ export class Chase {
       if (b.dead || this.frame<b.start) continue
       b.x+=b.dx
       b.y+=b.dy
-      if (b.sweep) this.crossHull(b)
+      if (this.interceptPlate(b)) {
+        b.dead=true
+        continue
+      }
+      if (b.sweep || b.guard) this.crossHull(b)
       if (!--b.left) {
-        if (!b.sweep) this.strike(b)
+        if (!b.sweep && !b.guard) this.strike(b)
         b.dead=true
       }
     }
@@ -607,59 +768,90 @@ export class Chase {
 
   // Enemy bursts share a receipt. Deflecting the lead round does not grant
   // invincibility to the rest, but a single burst can damage the car only once.
+  // Aim before the burst, then let each round travel freely. Camera offsets
+  // are removed at the muzzle, and used only to render the lane crossing.
+  guardShot(e) {
+    const salvo=e.volley
+    const offsetX=columnX[e.lane]-columnX[e.aimLane]
+    const offsetY=laneY(e.lane)-e.aimY
+    const sx=e.x-9-offsetX,sy=e.y+11-guardBarrel(e)-offsetY
+    const x=e.deckAim?e.aimX:179
+    const y=e.aimY-e.aimHeight-[0,6,10][salvo.index]
+    const dx=(x-sx)/45,dy=(y-sy)/45
+    this.hostile.push({x:sx,y:sy,dx,dy,offsetX,offsetY,origin:sx,
+      guard:true,front:true,threat:e.deckAim,cover:e.cover,round:salvo,force:6,
+      start:this.frame,left:Math.ceil(-sx/dx)})
+    e.fired=this.frame
+    if (++salvo.index===3) e.volley=null
+  }
   salvo(e) {
+    this.sound('volley')
+    if (e.kind==='guard') {
+      e.volley={spent:false,index:0}
+      return this.guardShot(e)
+    }
     const count=e.angle===2?2:3
     const round={spent:false}
-    const cover=e.cover
-    this.sound('volley')
     for (let i=0;i<count;i++) {
-      const vest=i===0
+      const vest=i===0 && e.deckAim
       const left=e.angle===0?45:31
       const zone=(e.m+i)%3
       const [ox,oy]=zoneCenter(zone)
-      const x=vest?this.luX:128+ox
+      const x=vest?e.aimX:128+ox
       const y=e.aimY+(vest?-vestHeight:oy)
       this.hostile.push({x:e.x,y:e.y,dx:(x-e.x)/left,dy:(y-e.y)/left,
-        left,zone,round,vest,cover,ground:e.aimY,start:this.frame+i*11,
-        white:e.angle===2,force:e.kind==='guard'?12:16})
+        left,zone,round,vest,cover:e.cover,front:e.angle===0,ground:e.aimY,start:this.frame+i*11,
+        white:e.angle===2,force:14})
     }
   }
-  // Riflemen step out of the rear flap in a fixed order. A dead soldier
-  // occupies the footboard only for his fall animation. Never recycle an ID.
+  // Six independent firing positions, two per truck. Each pair belongs to the
+  // same manifest wave, so the core cannot appear while a deck is occupied.
   deploy(c) {
-    const next=c.crew[c.released]
-    let e=c.unit
-    if (e && e.fall && ++e.fall>50) {
-      e.escaped=true
-      c.unit=e=null
+    for (let i=0;i<2;i++) {
+      const e=c.decks[i]
+      if (e && e.fall && ++e.fall>42) {
+        e.escaped=true
+        c.decks[i]=null
+      }
     }
-    if (!e) {
+    if (!c.decks.some(Boolean) && !c.unit) {
+      const next=c.crew[c.released]
       if (next && this.m<next.m) return
       if (next) {
-        c.released++
-        e={...next,hp:9,maxHp:9}
-        this.record('seen','tideGuard')
+        for(let deck=0;deck<2;deck++) {
+          const e={...c.crew[c.released++],deck,hp:crewHp,maxHp:crewHp}
+          c.decks[deck]=e
+          this.deployUnit(e)
+          this.record('seen','tideGuard')
+        }
         this.sound('hatch')
       } else {
-        e={id:c.id,kind:'carrier',lane:c.lane,angle:0,hp:27,maxHp:27}
+        c.unit={id:c.id,kind:'carrier',lane:c.lane,angle:0,hp:27,maxHp:27}
+        this.deployUnit(c.unit)
         this.sound('shortCircuit')
-        this.say('motor',3,['qin','篷里没人了，打后面的机芯！',2.15])
+        this.say('motor',3,['qin','两层都清了，打车尾机芯！',2.15])
       }
-      Object.assign(e,{since:this.frame,flash:0,warning:0,fall:0,cover:false,support:0})
-      this.enemies.push(e)
-      c.unit=e
     }
+    for (const e of c.decks) if(e) this.stepBoarder(c,e,false)
+    if(c.unit) this.stepBoarder(c,c.unit,true)
+  }
+  deployUnit(e) {
+    Object.assign(e,{since:this.frame,flash:0,warning:0,fall:0,cover:false,support:0})
+    this.enemies.push(e)
+  }
+  stepBoarder(c,e,motor) {
     const age=this.frame-e.since
-    const motor=e.kind==='carrier'
-    e.exposure=smooth(bounded(age/(motor?39:86),0,1))
-    e.x=c.x-carrierWidth*.5+(motor?14:14-11*e.exposure)
-    e.y=c.y-(motor?20:16+7*e.exposure)
+    e.exposure=smooth(bounded(age/(motor?39:56),0,1))
+    e.x=c.x-carrierWidth*.5+(motor?16:46-33*e.exposure)
+    e.y=c.y-(motor?40:guardFloor(e.deck)+1+10*e.exposure)
     if (!e.hp) return
     e.inRange=e.exposure>.74
     if (!e.inRange) return
-    if (!motor) this.prepareSalvo(e)
-    // Qin uses a separate rescue winch. A late shot from the player can
-    // still get there first. Neither intervention uses deck gun ammunition.
+    if (e.volley) {
+      if (this.frame-e.fired>=11) this.guardShot(e)
+    } else if (!motor) this.prepareSalvo(e)
+    // Give the player the full firing window. A handoff to Qin neither
+    // spends ammunition nor awards kills. Never recycle a manifest ID.
     if (e.support) {
       if (!--e.support) {
         this.effect('spark',e.x,e.y,.31)
@@ -667,18 +859,47 @@ export class Chase {
       }
       return
     }
-    const due=motor ? this.m>=c.cutoff-32 : age>=460
-    if (!due) return
-    if ((motor?this.m<c.cutoff:age<510) && this.shots.some(s=>s.target===e && s.manual)) return
+    const next=c.crew[c.released]
+    const relief=motor?c.cutoff-32:next?next.m-58:c.cutoff-203
+    if (this.m<relief) return
+    if (this.m<relief+29 && this.shots.some(s=>s.target===e && s.manual)) return
     e.support=motor?50:30
     this.sound(motor?'cable':'latch')
     if (!motor) this.say('cover',1,['qin','别光顾着看，我的绞盘也能打。'])
   }
   prepareSalvo(e) {
+    if (e.kind==='guard' && e.attacked && !e.warning && this.frame>=e.again) {
+      e.attacked=false
+      e.cover=false
+    }
     if (!e.attacked && !this.flight) {
+      if (e.kind==='guard') {
+        // A fire team shares one warning window. Let each deck engage once.
+        // Other guards wait for the next opening instead of firing through
+        // each other continuously from all three lanes.
+        if (this.frame-this.guardCall>=guardInterval) {
+          this.guardCall=this.frame
+          this.guardDecks=0
+        }
+        const bit=1<<e.deck
+        if (this.frame-this.guardCall>42 || this.guardDecks&bit) return
+        this.guardDecks|=bit
+        e.deckAim=!this.sheltered || e.deck===0
+        e.aimX=this.luX
+        e.aimHeight=!e.deckAim?34:this.ducking?74:(e.deck===1?84:77)+this.luJump
+        e.lean=e.deckAim && e.deck===0
+      } else {
+        e.deckAim=this.frame>=this.nextDeckAim
+        if (e.deckAim) {
+          e.aimX=this.luX
+          this.nextDeckAim=this.frame+stepRate*3
+        }
+      }
       e.attacked=true
-      e.aimY=laneY(this.lane)
-      e.warning=180
+      e.aimLane=this.lane
+      e.aimY=laneY(e.aimLane)
+      e.warning=e.kind==='guard' ? 67+e.deck*34+e.lane*8 : 180
+      e.again=this.frame+e.warning+93
       e.interrupt=0
       if (e.angle) this.sound('redWarn')
     }
@@ -699,10 +920,10 @@ export class Chase {
       e.burst={spent:false}
       this.sound('barrageImpact')
     }
-    const x=e.x+[ -28,28,-14 ][e.angle]+dx*14
-    const y=e.y+8+dy*14
+    const x=e.x+(e.angle===1?33:-33)+dx*19
+    const y=e.y+10+dy*19
     this.hostile.push({x,y,dx:dx*2.8,dy:dy*2.8,left:150,start:this.frame,
-      round:e.burst,sweep:true,force:24,white:i===2,cover:false})
+      round:e.burst,sweep:true,front:e.angle===0,force:gunshipDamage,white:i===2,cover:false})
     e.nextRound=this.frame+(i===4?84:9)
     e.rounds++
   }
@@ -710,17 +931,19 @@ export class Chase {
     const localX=b.x-128,localY=b.y-this.base
     const cos=Math.cos(this.pitch),sin=Math.sin(this.pitch)
     const x=localX*cos+localY*sin,y=localY*cos-localX*sin
-    if (Math.abs(x-(this.luX-128))<7 && Math.abs(y+vestHeight+this.luJump)<10) {
+    const height=-y-deckHeight-this.luJump
+    const high=this.ducking || this.reload?crouchHeight:29
+    if (Math.abs(x-(this.luX-128))<7 && height>=0 && height<=high) {
       b.vest=true
-    } else if (Math.abs(x)>82 || y< -56 || y> -8) return
+    } else if (Math.abs(x)>82 || y< (x>60?-42:-deckHeight) || y> -8) return
     b.ground=this.base
     b.zone=x<8?0:x<53?1:2
     this.strike(b)
     b.dead=true
   }
   position(angle) {
-    if (!angle) return [378,99]
-    const rise=bounded((this.ground-123)*.82,45,88)
+    if (!angle) return [338,74]
+    const rise=bounded((this.ground-123)*.76,37,40)
     return angle===1 ? [deckX-7-rise,this.ground-85-rise] : [deckX+2,bounded(this.ground-126,50,70)]
   }
   place(e) {
@@ -744,18 +967,19 @@ export class Chase {
     }
     let aim=e.angle
     if (boss) {
-      const pass=passes.find(p=>m>=p.start && m<p.end)
+      const distance=m-e.m
+      const pass=passes.find(p=>distance>=p.start && distance<p.end)
       if (!pass) {
         e.inRange=false
         e.warning=0
-        const i=m<8400?0:m<8760?1:2
-        const prev=passes[i]
-        const u=smooth(bounded((m-prev.end)/[80,120,120][i],0,1))
+        const i=passes.findLastIndex(p=>p.end<=distance)
+        const prev=passes[i], next=passes[i+1]
+        const u=smooth(bounded((distance-prev.end)/((next?next.start:patrolLength)-prev.end),0,1))
         const [ax,ay]=this.position(prev.angle)
-        const [bx,by]=i===2?[590,-52]:this.position(passes[i+1].angle)
+        const [bx,by]=next?this.position(next.angle):[590,-52]
         e.x=ax+(bx-ax)*u
         e.y=ay+(by-ay)*u-Math.sin(Math.PI*u)*16
-        if (m>=9120) e.escaped=true
+        if (distance>=patrolLength) e.escaped=true
         return
       }
       aim=pass.angle
@@ -769,7 +993,7 @@ export class Chase {
     e.angle=aim
     const [x,y]=this.position(aim)
     const age=m-e.m
-    const end=boss?9120:Math.min(e.m+200,8200)
+    const end=boss?e.m+patrolLength:e.m+200
     const entering=bounded(1-age/(boss?14:34),0,1)
     const exiting=bounded(1-(end-m)/28,0,1)
     e.exposure=1-entering-exiting
@@ -785,7 +1009,7 @@ export class Chase {
     for (const c of this.convoy) if (!c.skid) this.deploy(c)
     while (this.nextThreat<threats.length && this.m>=threats[this.nextThreat].m) {
       const e=threats[this.nextThreat++]
-      const hp=e.kind==='blackFalcon'?45:9
+      const hp=e.kind==='blackFalcon'?gunshipHp:escortHp
       this.record('seen',e.kind)
       this.enemies.push({...e,hp,maxHp:hp,fired:-1000,
         flash:0,warning:0,fall:0,attacked:false,cover:false})
@@ -808,8 +1032,10 @@ export class Chase {
   }
   cues(before) {
     const cross=m=>before<m && this.m>=m
-    if (cross(14)) this.say('start',2,['lin','三辆运兵车，把路堵死了！'],['qin','先清车尾的近卫，再打机芯。'])
-    if (cross(960)) this.say('sky',2,['lu','天上那架我来！'])
+    if (cross(14)) this.say('start',2,['lin','三辆车，都是双层的！'],['qin','前挡板拦低弹，按 S 躲高弹！'])
+    if (cross(245)) this.say('reserve',2,['lu','机枪就三十发？'],['qin','留给黑隼。打完去后头取弹。'])
+    if (cross(550)) this.say('sky',3,['lu','左上方，黑隼！'],['lin','我开稳点，你来！'])
+    if (cross(3810)) this.say('second',3,['qin','浪后面又来了一架！'],['lu','谁给他们批的油钱？'])
     if (cross(1970)) this.say('tunnel',2,['lin','前方海底隧道，看闸灯！'],['lu','头顶那条鱼，比车还大。'])
     if (cross(3180)) this.say('breakers',2,['qin','浪上堤了，避开白沫！'],['lin','有坡就冲过去！'])
     if (cross(4536)) this.say('train',2,['lu','师父，旁边那列车也在追？'],['qin','人家按点上班。'])
@@ -818,17 +1044,17 @@ export class Chase {
       ['lu','他哪儿弄来这么大家底？',1.85],['qin','他走的时候，手里只有一条艇。',2.15],
       ['qin','头几家船厂，是自己把码头钥匙交给他的。',2.7])
     if (cross(7250)) this.lines=[]
-    if (cross(8060)) this.say('rotors',3,['lin','陆骁，左后方！'])
-    if (cross(9220) && this.disabled<3) this.say('last',3,['lin','还剩一辆！'],['qin','别急，渡台有拦车索。'])
+    if (cross(8060)) this.say('rotors',3,['lin','第三架！陆骁，左后方！'])
+    if (cross(8870)) this.say('estuary',2,['lin','离开外堤了，沿河进山！'])
+    if (cross(9220) && this.disabled<3) this.say('last',3,['lin','还剩一辆！'],['qin','别急，山口有拦车索。'])
     if (cross(9490)) this.sound('beaconTone')
     if (cross(744)) this.say('driver',0,['lin','师父，这车您会开吗？'],['qin','会修。'],['lu','那就别换了。'])
-    if (this.m>8040 && this.m<9040 && this.frame%16===0 &&
-        (this.m<8200 || this.falcon && this.falcon.hp)) this.sound('chopper')
+    if (this.frame%16===0 && this.falcon && this.falcon.hp) this.sound('chopper')
     if (!this.flight && this.frame%30===0) this.sound('diesel')
     if (!this.flight && Math.floor(before/25)!==Math.floor(this.m/25)) this.sound('axle')
   }
   tick(keys,press) {
-    if (this.done) return
+    if (!this.hp || this.done) return
     this.frame++
     if (this.line && --this.line.left<=0) this.lines.shift()
     for (const effect of this.effects) effect.age+=step
@@ -846,6 +1072,7 @@ export class Chase {
     this.drive(press)
     this.steerConvoy()
     this.repair()
+    this.stepDefense(press)
     const lastX=this.luX
     this.controls(keys,press)
     this.walking=Math.sign(this.luX-lastX)

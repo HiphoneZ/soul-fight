@@ -166,8 +166,16 @@ export class Duel {
     } else {
       const text=this.line[1]
       this.lineAge+=tick
+      if (phase==='switch') {
+        if (!this.lineIndex && (this.lineAge===20 || this.lineAge===52)) this.sound('swing')
+        if (this.lineIndex===1 && this.lineAge===51) this.sound('rush')
+        if (this.lineIndex===1 && this.lineAge===79) this.sound('latch')
+        if (this.lineIndex===1 && this.lineAge===155) this.sound('ready')
+        if (this.lineIndex===2 && this.lineAge===35) this.sound('latch')
+      }
+      const minimum=phase==='switch' ? [195,192,202,185][this.lineIndex] : 126
       if (press.has('confirm')) this.lineIndex=this.script[phase].length
-      else if (this.lineAge>=Math.max(126,text.length*(this.info.ending?5.3:6.3)) || this.lineAge>7 && skip) {
+      else if (this.lineAge>=Math.max(minimum,text.length*(this.info.ending?5.3:6.3)) || this.lineAge>7 && skip) {
         this.lineAge=0
         this.lineIndex++
         this.sound('clearTick')
@@ -291,7 +299,7 @@ export class Duel {
         if (key==='i' && f.charge===100) next='super'
       } else if (m.contact && m.age>=m.end) {
         if (key==='j') {
-          if (m.name==='jab') next='hook'
+          if (m.name==='jab' || m.forwardOpener && m.openerDamage && (!dir || dir===f.face) && !low && !jumpAttack) next='hook'
           if (m.name==='hook' && !m.blocked) next='smash'
         }
         if (key==='k') {
@@ -303,6 +311,7 @@ export class Duel {
       if (next) {
         this.buffer=null
         this.attack(f,moves[next],next==='step' && dir?dir:f.face)
+        if(next==='hook' && m && m.forwardOpener && f.skin==='lin')f.move.fromPalm=true
       }
     }
     if (!free(f) || f.y) return
@@ -460,7 +469,8 @@ export class Duel {
       }
       return
     }
-    if (gap>m.reach || gap<(burst?-m.reach:-8)) return
+    // A 25 px step spans twelve fractional updates. Count the exact tip.
+    if (gap>m.reach+1e-7 || gap<(burst?-m.reach:-8)) return
     if (target.launch && (m.name==='recoil' || m.level==='low')) return
     if (m.level==='low' && target.y>13 || m.level==='throw' && target.y>0) return
     if (target.y-f.y>(m.anti || burst?103:56) || f.y-target.y>74) return
@@ -489,7 +499,8 @@ export class Duel {
     const front=(f.x-t.x)*t.face>=0
     this.idle=0
     if (m.name!=='columns') m.contact=true
-    const x=t.x+t.face*13,y=248-t.y-(m.level==='low'?19:t.low?39:55)
+    const height=m.forwardOpener ? (f.skin==='lin'?60:64) : f.skin==='lu' && m.name==='jab'?69:55
+    const x=t.x+t.face*13,y=248-t.y-(m.level==='low'?19:t.low?39:height)
     if (front && t.guard && canGuard) {
       m.blocked=true
       t.block=m.name==='sweep'?6:m.name==='smash'?13:m.name==='heel'?6:m.name==='hook'?2:m.light?8:13
@@ -568,6 +579,7 @@ export class Duel {
     t.guard=t.low=false
     t.walk=t.braced=t.block=t.crack=0
     t.stun=m.light?15:m.push?11:16
+    t.jabRecoil=Boolean(m.forwardOpener && !t.y)
     t.velocity=m.name==='recoil'?0:f.face*(m.push || 8)*0.26
     if (t.launch) t.vertical=0
     if (m.push && (t.x+f.face*m.push>476 || t.x+f.face*m.push<36))
@@ -590,6 +602,7 @@ export class Duel {
   timers(f) {
     f.hit=decay(f.hit)
     f.stun=decay(f.stun)
+    if (!f.stun) f.jabRecoil=false
     f.block=decay(f.block)
     f.crack=decay(f.crack)
     f.cd=decay(f.cd)
@@ -631,7 +644,7 @@ export class Duel {
       for (const actor of this.pair) {
         actor.guard=actor.low=false
         const m=actor.move
-        if (actor.hero && !t.hero && !finale && m && (m.name==='recoil' || m.name==='back' || m.pursuit)) continue
+        if (actor.hero && !t.hero && !finale && m && (m.name==='recoil' || m.name==='back' || m.forwardOpener || m.pursuit)) continue
         actor.move=null
         actor.walk=actor.velocity=actor.vertical=actor.y=0
       }

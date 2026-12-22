@@ -241,7 +241,8 @@ export function createStageOverlay(canvas, layer, radio, clear) {
     clear.hidden = game.result !== 'win'
     write(lifeRate,'生命奖励 · HP × '+director.lifeRate)
     if (clear.hidden) return
-    clear.classList.toggle('on-right', game.stageId!=='storm_bridge' && game.p.x - game.camera < 256)
+    clear.classList.toggle('on-right', game.stageId==='shipwreck_dunes' ||
+      game.stageId!=='storm_bridge' && game.p.x - game.camera < 256)
     const age = time - director.clearAt
     const shown = director.skipCount ? 1 : Math.max(0, Math.min(1, (age - 0.35) / 0.9))
     const beat = Math.floor(shown * 10)
