@@ -1,16 +1,28 @@
+import { drawSun, drawHarbor, prepareSunArt } from './sun-art.js'
+import { ceilingGuns, drawAdmiral, fitArmor } from './admiral-art.js'
+import { buildHoist, drawHoist, gantry } from './hoist-art.js'
+import { skyRig, drawSkyGuard } from './sky-art.js'
+import { canopyBeam, prepareHive, drawHive, relayAntenna } from './hive-art.js'
+import { drawHulk, drawBorer, prepareCrawler } from './borer-art.js'
+import { prepareShell, drawCrab } from './pincer-art.js'
+import { railId } from './rail-route.js'
+import { railSheets } from './rail-atlas.js'
+import { buildRailArt, railDistance, railRoom, railUnit } from './rail-art.js'
 import { dunePlate, drawCover, sandWake } from './dune-art.js'
 import { paintTerrain, terrainArt } from './terrain-art.js'
 import { canopy } from './rope-entry.js'
 import { surface, line, glow, ramp, rect } from './render.js'
-import { readArt, prepareAtlas, piece } from './solo-art.js'
+import { readArt, prepareAtlas, piece, fighterFrame } from './solo-art.js'
 import { drawHero, drawRobot } from './sprites.js'
 import { loadReactorScene, prepareProps, prop, slidingDoors } from './reactor-art.js'
 import { portAssembly, drawBlasts } from './scene-reactor.js'
 import { drawBossArt } from './boss-art.js'
+import { prepareAircraft, aircraft, drawPostPairs, groundUnit } from './flight-art.js'
+import { buildGuard, buildWarden, drawSentry, drawLintel } from './sentry-art.js'
 import { floor } from './sectors.js'
 import { loadAccessArt, paintAccess, planAccess, facade } from './entry-art.js'
 import { equipment } from './equipment.js'
-import { drawDuoDevice, drawDuoUnit, drawDuoDistance, drawDuoFinish, toolIcon } from './duo-art.js'
+import { drawDuoDevice, drawDuoUnit, drawDuoDistance, drawDuoFinish, airlock, toolIcon } from './duo-art.js'
 
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
 const moods={
@@ -32,10 +44,10 @@ export async function loadSoloScene(info) {
   const names = [...new Set(info.rooms.map(r=>r.art))].filter(name=>name!==info.art)
   const sheets = info.mode==='brawl'
     ? ['tech-'+info.pilot,'wheel-'+info.pilot,'combos-'+info.pilot,
-      'p4-form','toss-crew','toss-'+info.pilot,'flurry-impact','flurry-'+info.pilot,
+      'officer-steps','p4-form','toss-crew','toss-'+info.pilot,'officer-falls','chest-recoil','flurry-impact','flurry-'+info.pilot,'chest-kicks','aerial-strikes',
       'crew','boarders','sidearms',...(info.blade==='cleaver'
-        ? ['lu','dao','staff','jab-lu','backfist-lu','steel-lu','burst-lu','burst-dao','torrent-kick','torrent-lu','torrent-cross','torrent-crew']
-        : ['lin','lin-counters','crosscut-lin','burst-lin','burst-twin','twin-step','twin-cut','twin-edge','twin-kick','twin-flow',
+        ? ['pier-captain','lu','dao','staff','jab-lu','backfist-lu','steel-lu','burst-lu','burst-dao','torrent-kick','torrent-lu','torrent-cross','torrent-crew']
+        : ['ice-instructor','instructor-recoil','lin','lin-counters','crosscut-lin','burst-lin','burst-twin','twin-step','twin-cut','twin-edge','twin-kick','twin-flow',
           'spin-lin','spin-rivals','swallow-vault','swallow-strike','swallow-crew'])]
     : ['infantry','motors']
   if (info.mode!=='brawl' && (info.pilot==='lin' || info.stageId==='neon_harbor')) sheets.push('coast')
@@ -43,13 +55,36 @@ export async function loadSoloScene(info) {
   if (info.duo) sheets.push('patrol','armor','elite','parts')
   const extra=info.stageId==='shipwreck_dunes'
     ? {drop:'boarding-party',ribs:'ship-ribs',ship:'stranded',salvage:'salvage',bluffs:'windcut',
-       hillside:'dune-shoulder',rider:'dune-courier'}
-    : info.stageId==='ivy_relay' ? {drop:'boarding-party',branch:'overhang'}
-    : info.stageId==='prison_escape' ? {cast:'cellcast'} : {}
+       hillside:'dune-shoulder',rider:'dune-courier',engine:'dune-engine',bits:'dune-crown',bogies:'dune-bogies'}
+    : info.stageId==='ivy_relay' ? {drop:'boarding-party',branch:'overhang',hangars:'hive-hangars'} : {}
+  if(info.stageId===railId)Object.assign(extra,railSheets)
+  if(info.model==='guard' || info.reinforcementBossArt==='jungle_outpost')
+    Object.assign(extra,{bulwark:'bunker-bulwark',pistons:'bunker-pistons'})
+  if(info.model==='warden')extra.winch='prison-winch'
+  if(info.model==='hunter' || info.model==='kite')extra.taps='flight-anchors'
+  if(info.model==='hunter')Object.assign(extra,{hull:'harbor-manta',bank:'harbor-bank'})
+  if(info.model==='kite')extra.nodes='bridge-kestrel'
+  if(info.model==='welder')Object.assign(extra,{slew:'yard-slew',forging:'yard-tools'})
+  if(info.model==='angel')Object.assign(extra,{feathers:'spire-plumes',turbine:'spire-impeller'})
+  if(info.model==='admiral')Object.assign(extra,{mantle:'admiral-mantle',limbs:'admiral-limbs',arsenal:'admiral-arsenal',orders:'last-orders',general:'chase-helan',admiral:'story-admiral',pilots:'story-pilots',crown:'solar-crown'})
+  if(info.model==='eclipse')Object.assign(extra,{signalFleet:'dawn-fleet',mantle:'solar-hull',pistons:'solar-forge',shutters:'solar-jaws',crown:'solar-crown',drive:'solar-drive',rescue:'chase-rescue',pilots:'story-pilots',signal:'wrist-signal'})
+  if(info.model==='crab')Object.assign(extra,{shell:'pincer-shell',jaws:'pincer-joints',bearing:'pincer-bearings'})
+  if (info.mode==='brawl') {
+    extra.roving='burst-roving'
+    extra.follow='follow-through'
+    extra.disarm='disarm-'+info.pilot
+    extra.disarmInsets='disarm-inserts'
+  }
+  // The first sliver of the next room is drawn into the seam while the
+  // player is still fighting. Keep its panorama decoded, like late boss art.
+  const retain=info.mode==='brawl' || info.stageId===railId || ['crab','drill','hive','angel','welder','admiral','eclipse'].includes(info.model)
+  const sceneImage = retain
+    ? async name=>createImageBitmap(await readArt(name))
+    : readArt
   const [props,pairs,extras,terrain] = await Promise.all([
     loadReactorScene(true,info.duo),
-    Promise.all(names.map(async(name)=>[name,await readArt(name)])),
-    Promise.all(Object.entries(extra).map(async([key,file])=>[key,await readArt(file)])),
+    Promise.all(names.map(async(name)=>[name,await sceneImage(name)])),
+    Promise.all(Object.entries(extra).map(async([key,file])=>[key,await sceneImage(file)])),
     terrainArt(info.stageId,readArt),loadAccessArt(info.stageId),
     ...['works','gear',...sheets].map(prepareAtlas)
   ])
@@ -71,7 +106,10 @@ function bolt(c,x,y) {
 function structure(c,r,g,layout,extras,terrain) {
   if (g.stageId==='shipwreck_dunes') dunePlate(c,r,extras)
   else {
-    if (g.stageId==='ivy_relay') canopy(c,r,extras)
+    if (g.stageId==='ivy_relay'){
+      if(r.kind==='boss')canopyBeam(c,extras)
+      else canopy(c,r,extras)
+    }
     paintTerrain(c,r,g.stageId,terrain,moods[g.stageId],layout.sites)
   }
   c.save()
@@ -83,6 +121,22 @@ function structure(c,r,g,layout,extras,terrain) {
 export function prepareSoloScene(game,image,{props,backgrounds,extras,terrain}) {
   prepareProps(props)
   backgrounds[game.info.art]=image
+  if(game.rail)return buildRailArt(game,backgrounds,extras)
+  if(game.info.model==='admiral')extras.window=backgrounds['p3-darksun']
+  if(game.info.model==='eclipse'){
+    extras.sky=backgrounds['p3-horizon']
+    extras.tower=backgrounds['p3-fresnel']
+    prepareSunArt(extras,terrain)
+  }
+  prepareAircraft(extras)
+  if(extras.hangars)prepareHive(extras)
+  if(extras.feathers)skyRig(extras)
+  if(extras.slew)buildHoist(extras)
+  if(extras.limbs)fitArmor(extras)
+  if(extras.bulwark)extras.guard=buildGuard(extras)
+  if(extras.winch)extras.warden=buildWarden(extras)
+  if(game.info.model==='crab')prepareShell(extras)
+  if(game.info.model==='drill')prepareCrawler(extras)
   const plates=[]
   for(const room of game.rooms) {
     const previous=plates.at(-1)
@@ -111,7 +165,7 @@ export function prepareSoloScene(game,image,{props,backgrounds,extras,terrain}) 
   const seam=plates.length>1 && surface(84,288,3,c=>{
     c.fillStyle=ramp(c,0,0,84,0,'#0000','#0002','#0008','#000d','#000')
   }).getContext('2d')
-  return {plates,walls,access,vignette,cables,truck,cast:extras.cast,extras,seam}
+  return {plates,walls,access,vignette,cables,truck,extras,seam}
 }
 
 // The convoy backs up to the pier and departs once the rifle is issued.
@@ -232,6 +286,7 @@ function signalBoat(c,x,y,size,t) {
 }
 
 export function drawSoloDistance(c,g,cam,reduced) {
+  if(g.rail)return railDistance(c,g,cam,reduced)
   const {time:t,image,stageId:id}=g
   rect(c,'#112039',-8,-8,528,304)
   for (const plate of image.plates) {
@@ -257,6 +312,7 @@ export function drawSoloDistance(c,g,cam,reduced) {
     }
     c.drawImage(plate.image,-shift,0,w,288)
     if (plate.art==='p3-cliff') cliffBoat(c,t,shift)
+    if (plate.art==='p3-horizon') drawHarbor(c,image.extras,t,reduced)
     c.restore()
   }
   c.drawImage(image.vignette,0,0)
@@ -397,10 +453,20 @@ function device(c,g,d) {
       c.restore()
     }
   } else if (id==='pipe') {
+    for(const rail of [x-21,x+22]){
+      line(c,'#151930',4,rail,63,rail,94)
+      line(c,'#b4def5',1.3,rail,63,rail,94)
+    }
     piece(c,id,x,y,81,89)
     if (t<s.pourUntil) {
       glow(c,'#afffff',x+21,179,45,82,0.65)
-      for(let i=0;i<12;i++) rect(c,'#a3faffbd',x+10+i*2,135+(t*221+i*8)%97,1.4,11)
+      for(let i=-8;i<=8;i++){
+        const fall=(t*3.2+i*.31+4)%1
+        const px=x+21+i*(.67+4.9*fall)
+        const py=132+fall*75
+        line(c,'#a3faffbc',1.5,px,py,px+i*.66,py+10)
+        glow(c,'#76ffff',px,py,7,14,.7*fall)
+      }
     }
   } else if (id==='weightChain') {
     if (s.readyAt>t) return
@@ -420,20 +486,46 @@ function device(c,g,d) {
       line(c,'#ffd8f2',8,...s.reflection[0])
       line(c,'#ff54ff',3,...s.reflection[0])
     }
-  } else if (id==='towerTap'||id==='groundRod'||id==='sluice') {
-    c.save()
-    c.globalAlpha=d.spent?0.35:lit?1:0.72
-    if(id==='groundRod') {
-      c.translate(x,y)
-      if(d.spent) c.rotate(-0.92)
-      piece(c,'rod',0,-2,53,53)
-    } else piece(c,id==='sluice'?'heatValve':'shutter',x,y,44,44)
-    c.restore()
-    if(lit && !d.spent) tag(c,id==='groundRod'?'↻':id==='sluice'?'◆':'ϟ',x,y-36,glowColor)
-    if(t-d.at<0.45 && d.spent) {
+  } else if(id==='towerTap' || id==='groundRod'){
+    groundUnit(c,g,d,lit)
+    if(lit && !d.spent)tag(c,id==='groundRod'?'↻':'ϟ',x,y-40,glowColor)
+  } else if (id==='sluice') {
+    // A fixed flanged riser in front of the bridge hinge. The wheel is
+    // separate from the outlet, so the jet still has a source once melted.
+    const age=d.spent?t-d.at:0
+    rect(c,'#191629',x-10,y-3,20,floor-y+3)
+    rect(c,ramp(c,x-8,y,16,0,'#754030','#f7ca74','#8e5047','#32253d'),x-8,y-2,16,floor-y+2)
+    rect(c,'#171528',x-16,floor-6,32,6)
+    rect(c,'#bc7348',x-15,floor-5,30,3)
+    for(const dx of [-12,12])rect(c,'#ffe996',x+dx-1.3,floor-6,2.6,2.5)
+    line(c,'#25172b',14,x+3,y+3,x+16,y-3)
+    line(c,'#b16b46',9,x+3,y+2,x+16,y-4)
+    line(c,'#ffe18a',1.5,x+3,y-1,x+16,y-7)
+    if(!d.spent || age<.24) {
+      c.save()
+      c.translate(x,y+3)
+      c.rotate(age*6)
+      const w=38*(1-age*3)
+      piece(c,'heatValve',0,0,w,w)
+      c.restore()
+      if(!d.spent) {
+        glow(c,glowColor,x-18,y+2,12,13,.77)
+        tag(c,'◆',x-23,y+1,glowColor)
+      }
+    }else rect(c,'#10192b',x-6,y+4,12,7)
+    if(d.spent && age<.74) {
       const e=s.target
-      line(c,'#4dfffd84',14,x,y,e.x,e.y)
-      line(c,'#d8fffc',3,x,y,e.x,e.y)
+      const u=Math.min(1,age*8),w=Math.min(1,(.74-age)*3.5)
+      for(let i=-3;i<=3;i++){
+        const dx=16+(e.x-x-24)*u
+        const dy=-3+(e.y+47-y)*u+Math.sin(40*age+i)*5+i*3
+        c.beginPath()
+        c.moveTo(x+14,y-4)
+        c.quadraticCurveTo(x+.54*dx,y-25+i*3,x+dx,y+dy)
+        c.strokeStyle=i%2?'#4acfffab':'#d8fffc'
+        c.lineWidth=(i%2?5:2.5)*w
+        c.stroke()
+      }
     }
   } else if (id==='plate') {
     if(!d.open) {
@@ -541,16 +633,23 @@ function evacuation(c,g,age) {
 function departure(c,g,cam,reduced) {
   const {stageId:id,time:t}=g
   const age=t-g.director.clearAt
-  const e=g.challenge.target
-  c.save()
-  c.globalAlpha=0.62*(1-clamp((age-0.45)*1.1,0,1))
-  c.translate(0,(floor-38-e.y)*clamp(age*3,0,1))
-  if (!drawSceneUnit(c,e,t)) {
-    c.translate(e.x,e.y)
-    c.scale(-e.face,1)
-    drawBossArt(c,e,t)
+  // Giant machines have their own wreck and departure in the room layer.
+  if(g.info.model==='welder')drawHoist(c,g,g.challenge.target,t,reduced)
+  else if(g.image.extras.vanes)drawSkyGuard(c,g,g.challenge.target,t,reduced)
+  else if(g.image.extras.pods)drawHive(c,g,g.challenge.target,t,reduced)
+  else if(g.image.extras.flight)aircraft(c,g.challenge.target,t,g)
+  else if(!g.bossInfo.giant) {
+    const e=g.challenge.target
+    c.save()
+    c.globalAlpha=0.62*(1-clamp((age-0.45)*1.1,0,1))
+    if(e.kind!=='guardian' && e.kind!=='warden')c.translate(0,(floor-38-e.y)*clamp(age*3,0,1))
+    if (!drawSceneUnit(c,e,t,g)) {
+      c.translate(e.x,e.y)
+      c.scale(-e.face,1)
+      drawBossArt(c,e,t)
+    }
+    c.restore()
   }
-  c.restore()
   if (id==='jungle_outpost') {
     const x=cam+(g.p.x-cam<256?150:354)
     rect(c,'#0a2633ed',x-60,97,120,61)
@@ -574,6 +673,13 @@ function departure(c,g,cam,reduced) {
       rect(c,pulse?'#8bfff8':'#338489',x+dx*11*side,226,1.5,6)
     }
     piece(c,'beacon',x,216,36,18)
+    const box=x+side*44
+    rect(c,'#13222d',box-13,208,26,27)
+    rect(c,'#6b8990',box-11,210,22,23)
+    rect(c,'#11232b',box-9,212,18,12)
+    rect(c,pulse?'#99ffeb':'#488997',box-7,214,14,4)
+    rect(c,pulse?'#ffc14e':'#9b6532',box-7,220,7,2)
+    if(age>.4)tag(c,'南岸熔炉 · 供电',box,258,'#a4fff9')
     if (pulse) {
       glow(c,'#36ffee',x,216,35,31,0.78)
       glow(c,'#73ffda',g.p.x+g.p.face*9,229,13,12,0.84)
@@ -602,16 +708,27 @@ function departure(c,g,cam,reduced) {
       rect(c,'#c1ffffa2',x+Math.sin(i*12)*19,232-u*67,1.3,1+u*3)
     }
   } else if(id==='storm_bridge') {
-    const x=cam+445
-    glow(c,'#ffcc4a',x,225,64,54,0.68+0.26*Math.sin(age*7))
-    drawHero(c,{x,y:floor,pilot:'lu',ground:true,face:-1,flash:0,angle:0,protected:true},t,true)
+    const step=clamp((age-.09)/.58,0,1)
+    const x=cam+535-step*90
+    const guard=step>=1
+    if(guard)glow(c,'#ffcc4a',x,225,64,54,.68+.26*Math.sin(age*7))
+    drawHero(c,{x,y:floor,pilot:'lu',ground:true,face:-1,flash:0,angle:0,protected:guard,
+      moving:!guard,stride:(step*90/(.103*512))%1},t,true)
   }
 }
 
 export function drawSoloRoom(c,g,cam,reduced) {
   const {time:t,room,gate,p}=g
+  const view=g.rail && g.rail.view
+  const left=view?view.x:cam
+  const right=left+(view?512/view.zoom:512)
   for(const r of g.rooms) {
-    if(r.x1<cam || r.x0>cam+512) continue
+    if(r.x1<left || r.x0>right+(g.rail?48:0))continue
+    if(g.rail){
+      railRoom(c,g,r,cam,reduced)
+      continue
+    }
+    if(r.kind==='boss' && g.info.model==='drill')drawHulk(c,g,r)
     const wall=g.image.walls[r.index]
     if (g.stageId==='storm_bridge' && g.result==='win' && r.kind==='boss') {
       // Release the strip of deck under the leap, keeping the ocean visible in the gap.
@@ -632,11 +749,25 @@ export function drawSoloRoom(c,g,cam,reduced) {
         glow(c,'#fc7628',x,258,26,28,(1-drop)*0.83)
       }
     } else c.drawImage(wall,r.x0,0,r.width,288)
+    // The duel camera can see a short run of deck outside the movement
+    // limits. Use a section of the same floor, without another entrance.
+    if(g.brawl && room.index===9 && r===room && g.brawl.showdown){
+      const w=100, sw=wall.width*w/r.width
+      c.drawImage(wall,0,0,sw,wall.height,r.x1,0,w,288)
+    }
+    if(r.id==='release')drawLintel(c,r)
+    if(r.id==='skyline')drawPostPairs(c,g,r)
+    if(r.kind==='boss' && (g.stageId==='cloud_spire'||g.stageId==='moonlit_shipyard'))airlock(c,g,r)
     if(r.covers.length) drawCover(c,r,g.image.extras,t)
     for(const port of r.spawnPorts) {
       if(port.x<cam-43 || port.x>cam+555) continue
       const entry=g.enemies.find(e=>e.entry && e.entry.port===port)
-      portAssembly(c,g.image.access[r.index].ports[port.id],port,entry && entry.entry,t)
+      const d=g.brawl && g.brawl.showdown
+      const gate=d && d.shutter && room===r && port.id==='a' && t-d.shutter.startedAt<1.55
+      if(gate){
+        const age=t-d.shutter.startedAt
+        portAssembly(c,g.image.access[r.index].ports[port.id],port,d.shutter,d.shutter.startedAt+Math.min(age,1.9-age))
+      }else portAssembly(c,g.image.access[r.index].ports[port.id],port,entry && entry.entry,t)
     }
     for(const prop of r.props) {
       if (prop.id==='armory' && g.stageId==='harbor_breakout') {
@@ -653,20 +784,47 @@ export function drawSoloRoom(c,g,cam,reduced) {
     if(g.stageId==='prison_escape' && r.index===9) {
       rect(c,'#081426',r.x0+266,106,93,52)
       rect(c,'#153348',r.x0+267,107,91,50)
-      if (r.props[0].broken) {
-        const pulse=0.37+Math.sin(t*14)*0.18
+      if (!r.props[0].broken) {
+        const x=r.x0+267, d=g.brawl.showdown
+        const active=d && d.phase!=='won' && d.phase!=='ko'
+        const cleared=d && !active
+        const tone=active?'#ff857f':cleared?'#84ffad':'#5cfaff'
+        c.save()
+        c.translate(x,107)
+        for(let i=2;i<50;i+=4)rect(c,'#0e2738',0,i,91,1)
+        rect(c,tone,5,5,3,3)
+        rect(c,tone,11,5,16,3)
+        for(let i=0;i<6;i++)rect(c,tone,65+i*3,9-i,2,i+1)
+        rect(c,'#081629',12,14,29,29)
+        fighterFrame(c,'ice-instructor'+(active?2:0),26,42,27)
+        c.fillStyle=tone
+        c.font='bold 8px "Microsoft YaHei",sans-serif'
+        c.textAlign='left'
+        c.fillText(active?'封锁中':cleared?'已解锁':'警戒',47,29)
+        rect(c,tone,47,34,30,1)
+        rect(c,tone,47,37,15,1)
+        c.restore()
+      } else {
+        const pulse=reduced?.37:.37+Math.sin(t*10)*.18
         for (const offset of [91,411]) {
           const x=r.x0+offset
           glow(c,'#ff2821',x,78,64,79,pulse)
           rect(c,'#2e1930',x-8,73,16,8)
           rect(c,'#ff7b47',x-6,74,12,5)
         }
+        for(let j=0;j<8;j++)line(c,'#215067',.6,r.x0+272+j*11,108,r.x0+272+j*11,155)
+        for(let j=0;j<5;j++)line(c,'#215067',.6,r.x0+268,111+j*10,r.x0+357,111+j*10)
         line(c,'#87fff4',1.5,r.x0+275,146,r.x0+296,136,r.x0+316,139,r.x0+335,117,r.x0+351,127)
+        for(const [xx,y] of [[296,136],[316,139],[335,117]]){
+          glow(c,'#ff2929',r.x0+xx,y,10,10,pulse+.31)
+          rect(c,'#ff3939',r.x0+xx-2,y-2,4,4)
+          rect(c,'#fff3be',r.x0+xx-1,y-1,2,2)
+        }
         tag(c,'沙海 · 假信标',r.x0+310,158,'#ff755f')
       }
     }
   }
-  if(gate && gate.engaged && !g.result){
+  if(!g.rail && gate && gate.engaged && !g.result){
     rect(c,'#101735',gate.right-7,0,15,248)
     rect(c,'#8b8f99',gate.right-6,0,2,248)
     for(let y=36;y<floor;y+=23) {
@@ -675,7 +833,14 @@ export function drawSoloRoom(c,g,cam,reduced) {
     }
   }
   if (g.gunRoute) {
+    if(room.kind==='boss' && g.info.model==='admiral')ceilingGuns(c,g)
+    if(room.kind==='boss' && g.info.model==='welder')gantry(c,g,g.challenge.target,t)
+    if(g.sunBoards && !g.result)drawSun(c,g,reduced)
+    if(room.id==='sluice')drawCrab(c,g,reduced)
+    if(room.kind==='boss' && g.info.model==='hive')relayAntenna(c,room,t,g.result==='win'?t-g.director.clearAt:0)
+    if(g.info.model==='drill' && room.kind==='boss')drawBorer(c,g,reduced)
     if (!g.result && !g.finale) for (const d of g.challenge.devices) {
+      if(d.id==='counterCable')continue
       if (!g.info.duo || d.door) device(c,g,d)
       if (g.info.duo) drawDuoDevice(c,g,d,reduced)
     }
@@ -703,9 +868,10 @@ export function drawSoloRoom(c,g,cam,reduced) {
       }
     }
     if(g.stageId==='shipwreck_dunes' && !reduced) sandWake(c,g,t)
-    if(g.result==='win') {
+    if(g.result==='win' && !g.rail) {
+      if(g.info.model==='welder')drawDuoDevice(c,g,g.challenge.devices[0],reduced)
       departure(c,g,cam,reduced)
-      if (g.info.duo) drawDuoFinish(c,g,cam,reduced)
+      if (g.info.duo) drawDuoFinish(c,g)
     }
   }
 }
@@ -716,7 +882,13 @@ const unitSizes={
   magnet:[79,75],naked:[56,53],diver:[76,73],prism:[66,70]
 }
 const labels={guardian:'重装守卫',magnet:'磁钢重装龟',diver:'深潜防压龟',prism:'棱镜雷暴卫',warden:'冰狱典狱长'}
-export function drawSceneUnit(c,e,t) {
+export function drawSceneUnit(c,e,t,g,reduced=false) {
+  if(e.suit){drawAdmiral(c,g,e,t,reduced);return true}
+  if(e.hoist){drawHoist(c,g,e,t,reduced);return true}
+  if(e.vane){drawSkyGuard(c,g,e,t,reduced);return true}
+  if(e.hive){drawHive(c,g,e,t,reduced);return true}
+  if(e.kind==='boss' && g.image.extras.flight){aircraft(c,e,t,g);return true}
+  if(e.kind==='railCart' || e.kind==='railGuard')return railUnit(c,e,t,g)
   if (e.info.duo && drawDuoUnit(c,e,t)) return true
   if (e.kind==='insulator') return false
   const elite=e.rank==='elite'
@@ -735,14 +907,11 @@ export function drawSceneUnit(c,e,t) {
     line(c,'#101b34',3,x,0,x,y-17)
     glow(c,'#ffdd68',center,floor,45,4,0.65)
   }
-  c.save()
-  c.translate(x,y)
-  c.scale(-e.face,1)
-  if (kind==='guardian' || kind==='warden') {
-    c.scale(0.8,0.8)
-    drawBossArt(c,e,t)
-    if (kind==='warden') glow(c,e.armorRule==='stripped'?'#ccfeff':'#ff4b13',0,-12,25,33,0.84)
-  } else {
+  if (kind==='guardian' || kind==='warden') drawSentry(c,e,t,g)
+  else {
+    c.save()
+    c.translate(x,y)
+    c.scale(-e.face,1)
     const key=kind==='magnet' && e.armorRule==='stripped'?'naked':kind
     const [w,h]=unitSizes[key]
     if(e.rolling) c.rotate(t*-6)
@@ -755,8 +924,8 @@ export function drawSceneUnit(c,e,t) {
       glow(c,'#ff130d',0,0,28,30,0.73+Math.cos(t*47)*0.25)
       c.beginPath();c.arc(0,0,79,0,Math.PI*2);c.strokeStyle='#ff7070bc';c.lineWidth=1;c.stroke()
     } else if (e.cool<0.5 && Object.hasOwn(equipment,kind)) glow(c,'#ff714d',-18,-4,14,15,0.92)
+    c.restore()
   }
-  c.restore()
   if ((elite || e.rank==='miniboss') && e.hp>0) {
     const top=y-e.h-(elite?24:7)
     const tiny=e.max===2
@@ -765,8 +934,10 @@ export function drawSceneUnit(c,e,t) {
     rect(c,color,x-24,top+1,48*e.hp/e.max,3)
     if (tiny) rect(c,'#121825',x-1,top,2,5)
     if (elite) {
-      const tagText=kind==='guardian'?(e.open?'撤盾':'举盾'):tiny?'耐受 '+e.hp:e.armorRule==='stripped'?'破甲':'免伤'
-      tag(c,labels[kind]+' · '+tagText,x,top-10,color)
+      const tagText=kind==='guardian'?(e.open?'撤盾':e.rush && !e.rush.stopped?'盾冲':'举盾'):tiny?'耐受 '+e.hp:e.armorRule==='stripped'?'破甲':'免伤'
+      const label=kind==='warden' && e.armorRule==='stripped'?'破甲 ×2.5':tagText
+      const center=kind==='warden'||kind==='guardian'?clamp(x,g.camera+66,g.camera+446):x
+      tag(c,labels[kind]+' · '+label,center,top-10,color)
     }
   }
   return true
@@ -800,8 +971,9 @@ export function drawTools(c,g,reduced) {
         glow(c,'#80beff',a,b,27,27,0.96)
       }
     } else if (f.kind==='fall') {
-      c.translate(f.enemy.x,f.enemy.y+u*96)
-      c.rotate(7*u)
+      if(f.train)c.translate(f.enemy.x-118*u*u,f.enemy.y-38*u+198*u*u)
+      else c.translate(f.enemy.x,f.enemy.y+u*96)
+      c.rotate((f.train?-3.2:7)*u)
       c.translate(-f.enemy.x,-f.enemy.y)
       if (!drawSceneUnit(c,f.enemy,t)) drawRobot(c,f.enemy,t,true)
     } else if (f.kind==='welder') {

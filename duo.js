@@ -1,3 +1,10 @@
+import { prepareSun } from './sun-wheel.js'
+import { prepareAdmiral } from './admiral.js'
+import { dockMount } from './hoist.js'
+import { stepBlade, sendSentry } from './airfoil.js'
+import { suspendHive } from './hive.js'
+import { prepareBorer } from './borer.js'
+import { stepBeam,cutPins } from './rail-combat.js'
 import { play } from './audio.js'
 import { applyEnemyHit } from './combat.js'
 import { flameTouches, weapons } from './weapons.js'
@@ -5,6 +12,7 @@ import { puddle, updatePools } from './solo.js'
 import { bossInteraction, bossBullet, neededForBoss } from './duo-boss.js'
 
 const lines={
+  railGuard:['车上有多少电，我就有多少命！','我的柱子……'],
   scorpion:['沙海结晶淬炼的硬甲！本座最恨震耳欲聋的噪音！','吵死了！别敲了！我的甲全震裂啦！'],
   symbiote:['能量不断，护盾不破。能划道痕都算你走运！','作弊！哪有隔着钢板切线的！我要投诉！'],
   maglev:['全封闭磁合金重盾，铁块都冻死了，你怎么掀翻我！','放我下来！这吸力怎么回事！'],
@@ -12,7 +20,7 @@ const lines={
   archon:['旗舰反制力场！老实挨我一炮，别想动歪脑筋！','不可能！怎么从背面被劈穿了？！'],
   insulator:['全封闭绝缘装甲！这次我连天线都封死了！','呃，忘了留个排气孔……']
 }
-const chiefs={launcher:'沙海导弹炮架',nest:'蜂群发射井',turbine:'高空涡轮狙击机',battery:'双管炮架',
+const chiefs={railCart:'铁道机枪平车',launcher:'沙海导弹炮架',nest:'蜂群发射井',turbine:'高空涡轮狙击机',battery:'双管炮架',
   commander:'黑潮督战队',redTank:'旗舰猩红重炮车',breaker:'装甲破门机'}
 const doorTools={soundLock:'air',steelLock:'welder',frostLock:'flamer',pinLock:'acid',testMirror:'acid'}
 const hot=0.6
@@ -22,6 +30,7 @@ function held(g,id,min=1) {
 }
 function prepared(g) {
   const s=g.challenge
+  if (s.railGuard) return held(g,'welder',2) && held(g,'air')
   if (s.scorpion) return held(g,'air')
   if (s.symbiote) return held(g,'welder')
   if (s.insulator) return held(g,'flamer',4) && held(g,'air',2)
@@ -42,7 +51,15 @@ export function enterDuoEncounter(g) {
     d.heat=d.hits=0
     d.readyAt=0
   }
-  if (r.kind==='boss') return
+  if (r.kind==='boss') {
+    if(g.info.model==='drill')prepareBorer(g)
+    if(g.info.model==='hive')suspendHive(g)
+    if(g.info.model==='angel')sendSentry(g)
+    if(g.info.model==='welder')dockMount(g)
+    if(g.info.model==='admiral')prepareAdmiral(g)
+    if(g.info.model==='eclipse')prepareSun(g)
+    return
+  }
   if (r.kind==='elite') {
     for (const e of targets) s[e.kind]=e
     const mirror=s.devices.find(d=>d.id==='siegeMirror')
@@ -89,9 +106,9 @@ function broken(g,e,tools) {
     g.message('永久破甲　·　伤害 ×2.5',1.4)
   }
   g.say('foe',lines[e.kind][1],e,2.25)
-  const chain=['maglev','smelter','archon'].includes(e.kind) && !s.insulator
+  const chain=['railGuard','maglev','smelter','archon'].includes(e.kind) && !s.insulator
   g.emit('eliteBroken',{enemy:e,tools,chain:chain && s.prepared && !s.resupplied &&
-    g.party.every(p=>p.hp && p.captured && tools.includes(p.captured.id))})
+    tools.every(id=>g.party.some(p=>p.hp && p.captured && p.captured.id===id))})
   g.stageMusic()
 }
 function crush(g,e,weapon,damage=e.hp) {
@@ -166,6 +183,7 @@ export function duoElement(g,element,cone,dt) {
   const {challenge:s,room:r,time:t}=g
   if (r.kind==='boss') return bossInteraction(g,element,cone)
   if (r.kind==='elite' && (!g.gate || !g.gate.engaged || s.beaten)) return
+  if (s.railGuard)return cutPins(g,element,cone)
   for (const d of s.devices) {
     if (d.open || d.spent || d.x>g.camera+524) continue
     const cable=d.id==='quench'||d.id==='bridgeCable'
@@ -218,10 +236,7 @@ export function duoElement(g,element,cone,dt) {
 }
 
 export function duoShot(g,b,dt) {
-  if (b.wing) {
-    b.vx+=b.turn*dt
-    b.y=b.baseY+(1-Math.cos(b.life*3.1))*34
-  }
+  if (b.wing)return stepBlade(g,b,dt)
   if (b.enemy) return false
   if (g.room.kind==='boss') return bossBullet(g,b)
   if (!b.acid) return false
@@ -293,6 +308,7 @@ export function stepDuoEncounter(g,dt) {
       g.stageMusic()
     } else g.message(chiefs[s.target.kind],1.25)
   }
+  if(g.rail && stepBeam(g,dt))broken(g,s.railGuard,['welder','air'])
   if (r.kind==='elite' && !s.beaten) machinery(g,dt)
   updatePools(g)
 }
@@ -308,6 +324,7 @@ export function nextTool(g) {
     const m=s.devices.at(-1)
     if (!m.aligned) return m.clean?'air':'acid'
   } else if (!s.broken) {
+    if (s.railGuard && !s.railGuard.pushed)return s.pins?'welder':'air'
     if (s.scorpion) return 'air'
     if (s.symbiote) return 'welder'
     if (s.maglev) return d.clean?'arc':'flamer'

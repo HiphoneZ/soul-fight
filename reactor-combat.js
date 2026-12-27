@@ -4,6 +4,8 @@ import { prop } from './reactor-art.js'
 import { drawMainGun, piece } from './solo-art.js'
 import { equipment } from './equipment.js'
 import { drawDuoShot } from './duo-art.js'
+import { drawIceVolley } from './sentry-art.js'
+import { impactMark } from './flight-art.js'
 import { reach } from './gun-pose.js'
 
 export function drawGear(c,p,time,controlled,arms,frame,dx,dy,low) {
@@ -22,7 +24,7 @@ export function drawGear(c,p,time,controlled,arms,frame,dx,dy,low) {
   const radius=lin?2.05:2.65
   // The crouched pose already plants one palm on the ground.
   if (!low) reach(c,arms,sx+(lin?3.5:5.2),sy+.45,x0+rest*cos-2*sin,y0+rest*sin+2*cos,radius*.86)
-  c.drawImage(frame.body,dx-35,dy-42,72,64)
+  c.drawImage(p.hidden?frame.cloak:frame.body,dx-35,dy-42,72,64)
   reach(c,arms,sx,sy,x0+grip*cos-gripY*sin,y0+grip*sin+gripY*cos,radius)
   c.drawImage(arms[2],sx-3.7,sy-3.5,7.8,5.9)
   c.translate(x0,y0)
@@ -161,8 +163,19 @@ function shockwave(c, b, time) {
 
 function orb(c, b, time) {
   const { x, y, electric, molten } = b
-  const r = electric ? 5 : molten ? 8 : 4
-  const color = electric ? '#37caff' : '#ff5226'
+  const r = electric ? 5 : molten || b.forgeReturn ? 8 : 4
+  const color = electric ? '#37caff' : b.forgeReturn?'#ffc238':'#ff5226'
+  if(b.molten){
+    glow(c,'#ff5c25',b.landX,floor-1,23,6,.88)
+    line(c,'#ffe37c',1.35,b.landX-6,floor-9,b.landX,floor-4,b.landX+6,floor-9)
+  }
+  if(b.forgeReturn){
+    c.beginPath()
+    c.arc(x,y,10+Math.sin(time*18),0,6.284)
+    c.strokeStyle='#fff5bd'
+    c.lineWidth=1.4
+    c.stroke()
+  }
   if (y > 185) glow(c, color, x, floor, 23, 5, 0.58)
   if (b.slag) rect(c, '#ff405b', x - 8, floor - 3, 16, 2)
   c.save()
@@ -219,7 +232,7 @@ export function drawReactorOrdnance(c, game, cam, reducedMotion) {
   for (const hostile of [false, true]) {
     for (const b of shots) {
       if (Boolean(b.enemy) !== hostile || b.x < cam - 42 || b.x > cam + 554) continue
-      if (game.info.duo && drawDuoShot(c,b,time)) continue
+      if (game.info.duo && drawDuoShot(c,b,time,game)) continue
       if (game.gunRoute && soloShot(c,b,time)) continue
       drawReactorShot(c,b,time)
     }
@@ -230,11 +243,25 @@ function soloShot(c,b,t) {
   const {x,y}=b
   if (b.wait>0) {
     warning(c,b,t)
+    if(b.hoarfrost){drawIceVolley(c,b,t);return true}
     if (!b.geyser) {
       const v=y-6
       line(c,'#230d21',4,x-5,v,x,v+6,x+5,v)
       line(c,'#ffe88f',2,x-5,v,x,v+6,x+5,v)
     }
+    return true
+  }
+  if(b.hoarfrost || b.frostFront) {
+    drawIceVolley(c,b,t)
+    return true
+  }
+  if(b.guardRound){
+    const dx=b.vx/188,dy=b.vy/188
+    glow(c,'#ff7033',x,y,16,16,.9)
+    line(c,'#331535',6,x-9*dx,y-9*dy,x,y)
+    line(c,'#ff6722',4,x-9*dx,y-9*dy,x,y)
+    line(c,'#fff9c1',2.5,x-5*dx,y-5*dy,x,y)
+    disc(c,'#ffe9a6',x,y,2.4)
     return true
   }
   if (b.bubble || b.acid || b.venom) {
@@ -246,13 +273,25 @@ function soloShot(c,b,t) {
     disc(c,b.bubble?'#188f8a':'#6c812a',x,y,r-1.2)
     disc(c,'#eeffff',x-2,y-2,1.8)
     if (b.bubble) disc(c,'#caffee',x+3,y+3,0.75)
+  } else if (b.tide && b.vy>=0) {
+    const q=Math.min(1,b.vy/132)
+    glow(c,'#43d6ff',x,y,18,21,.85)
+    for(let i=-2;i<=2;i++) {
+      const dx=i*3
+      line(c,'#9aebff',1.6,x+dx,y+Math.abs(i)*.65,x+dx*1.42,y-3-q*(18-i*i*2))
+    }
+    disc(c,'#051b32',x,y,7)
+    disc(c,'#28b9dd',x,y,5.8)
+    disc(c,'#ebffff',x-1.5,y-2,2)
+    line(c,'#ffdf82',1.45,x-5,y+6,x,y+10,x+5,y+6)
+    line(c,'#ffb443',1.6,x-7,floor-2,x+7,floor-2)
   } else if (b.geyser || b.ice || b.sandWave || b.chill) {
     const spray=b.geyser
     glow(c,'#39bfff',x,y,12,spray?29:15,0.76)
     if (spray || b.ice) {
       const sign=spray?1:-1
       for(let k=-2;k<=2;k++) {
-        const end=spray?floor:y-21+Math.abs(k)*7
+        const end=b.tide?y+Math.min(floor-y,Math.max(6,-.21*b.vy)):spray?floor:y-21+Math.abs(k)*7
         line(c,k%2?'#4dc0ff':'#c9ffff',2,x+k*2,end,x+k*3+Math.sin(t*29+k),y+sign*Math.abs(k)*4)
       }
       disc(c,'#f2ffff',x,y,3)
@@ -271,6 +310,7 @@ function soloShot(c,b,t) {
     }
     glow(c,'#ffbf45',x,y,18,15,0.66)
   } else if (b.bomb || b.rock) {
+    if(b.landing)impactMark(c,b.landing,.9)
     glow(c,'#ff5639',x,y,14,16,0.85)
     disc(c,'#151d2d',x,y,7)
     disc(c,b.rock?'#8b766e':'#f64f32',x,y,5)
@@ -287,7 +327,7 @@ function drawReactorShot(c, b, time) {
   if (b.wait > 0) return warning(c, b, time)
   if (b.hotWave) return shockwave(c, b, time)
   if (b.geyser) return geyser(c, b, time)
-  if (b.molten || b.slag || b.electric) return orb(c, b, time)
+  if (b.molten || b.forgeReturn || b.slag || b.electric) return orb(c, b, time)
   const { x, y, enemy, grenade } = b
   c.save()
   c.translate(x, y)

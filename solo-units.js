@@ -1,5 +1,6 @@
 import { play } from './audio.js'
 import { applyEnemyHit } from './combat.js'
+import { guardian, warden } from './sentry-duels.js'
 
 const clamp=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
 const carriers = ['cryo','arc','air','acid']
@@ -86,57 +87,6 @@ function mini(e,g,dt) {
     e.round++
     e.fired=0
   }
-}
-
-function guardian(e,g,dt) {
-  const n=e.cycle
-  const dx=g.p.x-e.x
-  if (n<0.95) e.face=Math.sign(dx)||e.face
-  if (n<2.1 && Math.abs(dx)>57) e.x+=e.face*dt*32
-  if (n<2.1 && (g.p.x-e.x)*e.face>0 && Math.abs(dx)<53 && g.p.y>212)
-    g.p.x=clamp(g.p.x+dt*e.face*55,g.camera+13,g.room.x1-17)
-  e.open=n>=2.16 && n<4.55
-  e.combat={phase:e.open?'attack':'windup',fired:e.fired}
-  const lift=clamp((n-1.87)*3.45,0,1)*clamp((4.65-n)*5.4,0,1)
-  e.pose={shield:{pivotX:-16,pivotY:-12,angle:-0.44*lift,dx:82*lift,dy:-11*lift}}
-  if (n>=2.53 && e.fired<3 && n>=2.53+e.fired*0.42) {
-    const dx=Math.max(26,Math.abs(e.x-g.p.x)-46)
-    const angle=Math.atan2(g.p.y-16-(e.y-31),dx)
-    fire(g,e,50,-31,176*Math.cos(angle),176*Math.sin(angle))
-    play('heavy')
-    e.fired++
-  }
-  if (e.hp<18 && !e.responded) {
-    g.say('foe','慢着、慢着！还没举好呢！',e,1.7)
-    e.responded=true
-  }
-}
-
-function warden(e,g,dt) {
-  const left=g.room.x0
-  const t=e.cycle
-  e.combat={phase:t>3?'attack':'windup'}
-  const descend=clamp((t-2.86)*3,0,1)*clamp((4.47-t)*1.65,0,1)
-  e.y=159+56*descend
-  if (t<2.85) {
-    const dx=clamp(g.p.x,left+138,left+421)-e.x
-    e.x+=clamp(dx,-78*dt,78*dt)
-  }
-  e.face=Math.sign(g.p.x-e.x)||e.face
-  if (t>=0.68 && !e.fired) {
-    for(const dx of [-78,0,78]) g.shots.push({x:clamp(g.p.x+dx,left+12,left+566),y:58,
-      wait:1.04,vy:286,vx:0,ice:true,enemy:true})
-    play('ice')
-    e.fired=1
-  }
-  if (t>=3.17 && e.fired===1) {
-    play('hammerHit')
-    g.shake=3.5
-    for(const side of [-1,1]) fire(g,e,0,23,side*139,0,{sandWave:11,chill:true,life:1.55})
-    e.fired++
-  }
-  e.tell=t>2.13 && t<2.93?[[e.x,179,e.x,248]]:null
-  e.beams=t>=3.08 && t<3.41?[[e.x,184,e.x,248]]:null
 }
 
 function turtle(e,g,dt) {

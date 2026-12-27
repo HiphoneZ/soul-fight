@@ -13,8 +13,20 @@ const dunes={
   spine:[[81,248],[192,224],[268,249],[330,234],[487,247],[568,230],[674,248]],
   duneGate:[[576,248],[678,230],[733,243],[788,236]]
 }
-const crates={landfall:[285,827],trench:[303,862],scorched:[146,889],pitchLocker:[420,838],
-  bellHatch:[334],spine:[117,707],duneGate:[204]}
+// Room-local x and contents are authored together. The empty crates still
+// stop bullets. Destruction order and who fired the last shot never reroll.
+const crates={
+  landfall:[[285,'S'],[827]],trench:[[303],[862,'H']],scorched:[[146,'G'],[889]],
+  pitchLocker:[[420,'R'],[838,'H']],bellHatch:[[334,'G']],spine:[[117,'H'],[707]],duneGate:[[204,'G']]
+}
+export const crateFlight=.36
+export function crateSupply(room,box,time) {
+  const bank=room.platforms.find(s=>box.x>=s.x && box.x<=s.x+s.w && deckY(s,box.x)===box.y)
+  const x=Math.min(box.x+28,bank.x+bank.w-19)
+  const item={kind:box.drop,x,y:deckY(bank,x)-19,fromCrate:{x:box.x,y:box.y-15,at:time}}
+  if(box.drop==='G')item.grenades=4
+  return item
+}
 
 // Walkable contours in room-local coordinates. Leave flat runouts at
 // doorways, rope anchors, bridge hinges, arenas and the two sides of a pit.
@@ -100,7 +112,7 @@ function contour(room,points,origin) {
 // room definitions, before they are translated to world space.
 export function shapeSand(room) {
   if (dunes[room.id]) contour(room,dunes[room.id],0)
-  room.covers=(crates[room.id] || []).map(x=>({x,y:groundY(room,x),hp:5,hitAt:-1}))
+  room.covers=(crates[room.id] || []).map(([x,drop])=>({x,y:groundY(room,x),drop,hp:5,hitAt:-1}))
   return room
 }
 
@@ -116,7 +128,8 @@ export function interceptCover(room,b,from,time) {
   if (b.sandWave) return
   for(const crate of room.covers) {
     if (!crate.hp || b.y>crate.y+1 || b.y<crate.y-26 || Math.abs(b.x-crate.x)>20) continue
-    if (Math.abs(from-crate.x)<20 && (from-crate.x)*b.vx>=0) continue
+    const inside=crate.part && b.owner && Math.abs(b.fromX-crate.x)<18
+    if (!inside && Math.abs(from-crate.x)<20 && (from-crate.x)*b.vx>=0) continue
     crate.hitAt=time
     crate.hp=Math.max(0,crate.hp-(b.grenade || b.bomb ? 5 : 1))
     return crate

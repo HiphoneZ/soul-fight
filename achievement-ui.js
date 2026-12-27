@@ -8,6 +8,10 @@ import { drawSurplus } from './armory-art.js'
 import { bookProgress, bookSize, hiddenSize, beasts, byKind, tools, notes, prologueGear, vehicleGear, chaseTargets } from './field-guide.js'
 import { portraitFrames, readArt } from './solo-art.js'
 import { paintChasePortrait } from './chase-rig.js'
+import { drawRailCart, railSheets, railSprite } from './rail-atlas.js'
+import { locomotive } from './rail-gear.js'
+import { prepareLocomotive } from './rail-engine.js'
+import { surface } from './render.js'
 import { stagesById } from './campaign.js'
 import { playMedal } from './audio.js'
 
@@ -71,7 +75,7 @@ export function createNotices() {
 
     const blocked = cue || document.hidden || !['play','home','story','duelResult','chaseResult'].includes(mode) ||
       mode === 'play' && game.info.mode==='chase' && (game.scene || game.run.m>=9120) ||
-      mode === 'play' && (game.battlePrompt || game.entering && game.director.silent(game))
+      mode === 'play' && (game.battlePrompt || game.showingFinale || game.entering && (game.info.finalBattle || game.director.silent(game)))
     if (blocked || delay > 0) {
       if (!blocked) delay -= dt
       toast.classList.add('suspended')
@@ -150,7 +154,30 @@ export function openArchive(archive, panel, initialTab='awardTab',focus) {
   tab(initialTab,focus)
 }
 
-const chaseSheets={}
+const guideSheets={}
+const sheetFor=name=>guideSheets[name] ||= readArt(name)
+
+// Compose the irregular atlas regions once for both the list and the detail card.
+const railPortraits={
+  async railCart() {
+    const iron=await sheetFor(railSheets.iron)
+    return surface(80,61,7,c=>drawRailCart(c,{iron},40,25,60,true))
+  },
+  async railGuard() {
+    const sentry=await sheetFor(railSheets.sentry)
+    return surface(520,488,1,c=>{
+      railSprite(c,{sentry},'sentry',0,142,7,370,475)
+      railSprite(c,{sentry},'sentry',5,6,40,204,438)
+    })
+  },
+  async dragon() {
+    const [iron,engine,fittings]=await Promise.all([railSheets.iron,railSheets.engine,railSheets.fittings].map(sheetFor))
+    const art={iron,engine,fittings}
+    art.loco=prepareLocomotive(art)
+    return surface(448,200,2,c=>locomotive(c,art,7,188,426,0,true,.42))
+  }
+}
+const railCards={}
 function paintGuideArt(root) {
   for (const canvas of root.querySelectorAll('canvas[data-dao]')) {
     const c=canvas.getContext('2d')
@@ -158,14 +185,23 @@ function paintGuideArt(root) {
     shipBlade(c,0,0,-0.11)
   }
   for (const canvas of root.querySelectorAll('canvas[data-smg]')) drawSurplus(canvas,'guardSmg')
+  for (const canvas of root.querySelectorAll('canvas[data-rail-card]')) {
+    const id=canvas.dataset.railCard
+    railCards[id] ||= railPortraits[id]()
+    railCards[id].then(art=>{
+      canvas.width=art.width
+      canvas.height=art.height
+      canvas.getContext('2d').drawImage(art,0,0)
+    })
+  }
   for (const canvas of root.querySelectorAll('canvas[data-chase]')) {
-    const name=canvas.dataset.chase==='falcon'?'falcon-gold':'chase-falcon'
-    chaseSheets[name] ||= readArt(name)
-    chaseSheets[name].then(image=>paintChasePortrait(canvas,image,canvas.dataset.chase))
+    const name=canvas.dataset.chase==='falcon'?'falcon-lancer':'chase-falcon'
+    sheetFor(name).then(image=>paintChasePortrait(canvas,image,canvas.dataset.chase))
   }
 }
 
 export function portrait(item,dim=false) {
+  if (railPortraits[item.id]) return `<canvas class="guide-sprite${dim?' dim':''}" data-rail-card="${item.id}" aria-hidden="true"></canvas>`
   if (item.id==='guardSmg') return `<canvas class="guide-sprite${dim?' dim':''}" data-smg width="900" height="300" aria-hidden="true"></canvas>`
   if (item.id==='blackFalcon' || item.id==='deckGun') {
     const helicopter=item.id==='blackFalcon'
@@ -187,7 +223,7 @@ export function portrait(item,dim=false) {
   const px=fullW>frameW?x*100/(fullW-frameW):50
   const py=fullH>frameH?y*100/(fullH-frameH):50
   const fit=w===1 && h===1?'contain':(100*fullW/frameW)+'% '+(100*fullH/frameH)+'%'
-  const human=src==='p2-line' || src==='chase-boarders'
+  const human=src==='p2-line' || src==='chase-boarders' || src==='pier-captain' || src==='ice-instructor'
   const gun=src==='p2-signature'
   const aspect=human || gun?`--frame-aspect:${frameW/frameH};`:''
   return `<i class="guide-sprite${dim?' dim':''}${human?' infantry':''}${gun?' main-gun':''}" style="${aspect}background-image:url(art/${src}.webp);background-position:${px}% ${py}%;background-size:${fit}"></i>`
@@ -226,7 +262,7 @@ function tacticRow(icon,label,text) {
   return `<div class="move"><b><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>${label}</b>
     <div>${guideText(text)}</div></div>`
 }
-function monsterFacts(item,record,weapons,unlocked) {
+function monsterFacts(item,record,weapons) {
   const duel=item.code.startsWith('H')
   const won=record && record.kills>0
   const known=duel ? won : Boolean(record)
@@ -240,7 +276,7 @@ function monsterFacts(item,record,weapons,unlocked) {
     if (duel) facts+=fact('获赠',artifacts[challenges.find(c=>c.id===item.id).artifact].name)
     if (won && item.tactic) {
       moves=`<div class="moves">${tacticRow(aimIcon,'打法',item.tactic)}
-        ${tacticRow(keyIcon,'隐藏破招',counterText(item,weapons,unlocked))}</div>`
+        ${item.rank==='首领'?tacticRow(keyIcon,'隐藏破招',counterText(item,weapons)):''}</div>`
     } else if (!won) {
       facts+='<small>击败后补全档案。</small>'
     }
@@ -254,7 +290,7 @@ function monsterStatus(item,record) {
   const duel=item.code.startsWith('H')
   if (!record || duel && !record.kills) return '未遭遇'
   if (!record.kills) return '已遭遇'
-  const action=duel?'获胜':item.id==='blackFalcon'?'击落':'击杀'
+  const action=duel?'获胜':item.id==='blackFalcon'?'击落':item.id==='railCart'?'击毁':'击杀'
   return action+' '+record.kills+' 次'
 }
 
@@ -323,7 +359,7 @@ function showGuide(archive,tab,focus,navigate,summary,[gunCount,gearCount,vehicl
       info.scrollTop=0
       if(!isTool) {
         info.classList.toggle('plain',!item.tactic || !complete(item))
-        info.innerHTML=monsterFacts(item,record,weapons,unlocked)
+        info.innerHTML=monsterFacts(item,record,weapons)
         paintGuideArt(info)
         if(!complete(item)) return
         if (chaseTargets.includes(item.id)) {
@@ -347,7 +383,7 @@ function showGuide(archive,tab,focus,navigate,summary,[gunCount,gearCount,vehicl
       paintGuideArt(info)
       if(!complete(item)) {
         let hint='尚未遭遇'
-        if (vehicle) hint='15 '+item.stage+' · '+item.unlock
+        if (vehicle) hint=item.stage+' · '+item.unlock
         else if (prologue) hint=item.stage+(item.from?' · 第 6 区 夺刃后解锁。':' · 第 10 区 破箱缴枪后解锁。')
         else hint='尚未缴获'
         info.insertAdjacentHTML('beforeend','<p>'+hint+'</p>')

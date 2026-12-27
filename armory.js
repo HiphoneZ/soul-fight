@@ -49,11 +49,35 @@ function stats(power, handling, capacity) {
   return `<span class="issue-stats"><span>威力<b>${power}</b></span><span>操控<b>${handling}</b></span><span>弹容量<b>${capacity}</b></span></span>`
 }
 
-export function showArmory(g, panel, resume) {
+// Paint the eight stills over the crate-opening frames. Keep them for a pause
+// at this same rack, without keeping a finished encounter alive.
+const previews = new WeakMap()
+const halos = { '史诗':'#b268ff', '稀有':'#488ef4', '精良':'#36d38b' }
+
+function previewCard([id,,,grade]) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 900
+  canvas.height = 300
+  canvas.dataset.model = id
+  canvas.setAttribute('aria-hidden','true')
+  drawSurplus(canvas,id,halos[grade])
+  return canvas
+}
+
+export function updateArmory(g, panel, resume) {
   const scene = g.brawl.sequence
+  if (scene.phase === 'take') return
   const lin = g.brawl.lin
-  const gun = prologueGear.find(item => item.id === (lin ? 'pistol' : 'rifle'))
   const stock = lin ? shortGuns : longGuns
+  if (!previews.has(scene)) previews.set(scene, [])
+  const drawings = previews.get(scene)
+  if (scene.phase === 'opening') {
+    if (drawings.length < stock.length) drawings.push(previewCard(stock[drawings.length]))
+    return
+  }
+  // At low refresh rates the opening can last fewer than eight frames.
+  while (drawings.length < stock.length) drawings.push(previewCard(stock[drawings.length]))
+  const gun = prologueGear.find(item => item.id === (lin ? 'pistol' : 'rifle'))
   const origin = lin ? '冰牢军械库' : '军备栈桥'
   const mark = lin ? '库存清单' : '押运清单'
   const issuer = lin ? '黑潮军械库' : '黑潮军火押运车'
@@ -70,9 +94,9 @@ export function showArmory(g, panel, resume) {
         <span class="issue-power">可装 S 散射弹<br>或 R 速射弹</span>
         <span class="issue-sign">${gun.hero}　·　专属</span>
       </button>
-      ${stock.map(([id,name,type,grade,power,handling,capacity],i) => `<button data-slot="${i+1}" data-grade="${grade}">
+      ${stock.map(([,name,type,grade,power,handling,capacity],i) => `<button data-slot="${i+1}" data-grade="${grade}">
         <span class="issue-line"><i>${i+2}</i>${grade}</span>
-        <span class="issue-art"><canvas width="900" height="300" data-model="${id}" aria-hidden="true"></canvas></span>
+        <span class="issue-art"></span>
         <strong${name.length>15 ? ' class="issue-long"' : ''}>${name}</strong>
         <span class="issue-kind">${type}</span>
         ${stats(power,handling,capacity)}
@@ -87,7 +111,7 @@ export function showArmory(g, panel, resume) {
     $('content').replaceChildren()
     resume()
   }
-  for (const canvas of rack.querySelectorAll('canvas')) drawSurplus(canvas, canvas.dataset.model)
+  drawings.forEach((canvas,i) => cards[i+1].querySelector('.issue-art').append(canvas))
   function back() {
     scene.phase = 'offer'
     reply.hidden = true

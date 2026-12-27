@@ -1,6 +1,7 @@
+import { flyFalcon, barrelReach, hitFalcon, mountFalcon, sweepDepth, crossesDeck } from './chase-flight.js'
 import { stepFeet, footCycle } from './stride.js'
-import { road, reliefGaps, roadSight, ammoLifts, beltCapacity, beltRounds, crewHp, escortHp, gunshipHp,
-  threats, carriers, passes, patrolLength, supplies, chaseLength, chasePoints, chaseAwards } from './chase-course.js'
+import { gunships, road, reliefGaps, roadSight, ammoLifts, beltCapacity, beltRounds, crewHp, escortHp, gunshipHp,
+  threats, carriers, supplies, chaseLength, chasePoints, chaseAwards } from './chase-course.js'
 
 export const stepRate = 120
 const frontAxle = 57.4
@@ -75,6 +76,7 @@ export class Chase {
     this.rush=this.braking=this.passGain=0
     this.velocity=98
     this.climb=0
+    this.airView=0
     this.turn = this.queuedLane = this.flight = this.landing = 0
     this.engine = this.armor = 100
     this.fuel = 75
@@ -159,6 +161,9 @@ export class Chase {
   get behindPlate() { return this.luX<plateX && !this.jump }
   get sheltered() { return this.ducking && this.behindPlate && this.plateHp>0 }
   get danger() {
+    // These are already airborne. A sweep has no advance lock or reticle.
+    if(this.hostile.some(b=>b.sweep && !b.front && !b.dead && crossesDeck(b,this.ground) && b.y<this.base-deckHeight &&
+      b.x<this.luX+9 && !b.round.deckSpent))return 'air'
     const shot=this.hostile.find(b=>(b.vest || b.threat && b.x>=this.luX) && !b.cover && !b.dead)
     if (shot) return shot.front?'front':'air'
     const threat=this.enemies.find(e=>e.warning && e.deckAim && !e.cover)
@@ -263,10 +268,11 @@ export class Chase {
     for (const c of this.convoy) {
       if (c.gone) continue
       if (c.skid) {
-        // The damaged truck drops behind the camera on the shoulder.
+        // Cross the shoulder line before falling back past the recovery truck.
         c.skid++
-        c.x-=Math.min(6.5,c.skid*.055)
-        c.y=laneY(c.lane)+Math.min(7,c.skid*.17)
+        const leave=smooth(Math.min(1,c.skid/(47+16*c.lane)))
+        c.x-=Math.min(5.6,Math.max(0,c.skid-23)*.048)*leave
+        c.y=laneY(c.lane)+(153-laneY(c.lane))*leave
         c.gone=c.x< -carrierWidth
         continue
       }
@@ -275,6 +281,14 @@ export class Chase {
       // Pull the entire echelon ahead before a ramp. Its three boarding
       // steps must remain staggered, including during the return to formation.
       if (lead) x+=(397+47*c.lane-x)*lead
+      // Open the same gap for the far lane's low obstacles. The road
+      // remains behind a nearer vehicle, including during a ramp jump.
+      const stretch=this.route[this.nextRoad]
+      if(stretch && stretch.lane<2 && stretch.kind!=='ramp'){
+        const room=smooth(bounded((190-(stretch.m-this.m))/63,0,1))
+        const gapX=(stretch.lane===0?403:361)+c.lane*46
+        x+=Math.max(0,gapX-x)*room
+      }
       const last=c.x
       c.x=stepToward(c.x,x,196)
       c.vx=(c.x-last)*stepRate
@@ -643,7 +657,9 @@ export class Chase {
     let [dx,dy]=headings[angle]
     // The two ground lanes to either side are still in the forward sector.
     // Shoot straight on release, with a short lead on an accelerating truck.
-    if (target && !angle) {
+    // A+W selects the upper-left sector. Correct its elevation on release
+    // because the helicopter no longer rises and falls with our lane.
+    if (target && (!angle || angle===1 && target.kind==='blackFalcon' && target.y<sy && target.x<sx)) {
       const travel=(target.x-sx-barrel)/speed
       const lead=target.kind==='guard' || target.kind==='carrier' ?
         bounded(this.convoy[target.lane].vx*travel,-24,24):0
@@ -706,6 +722,7 @@ export class Chase {
     e.fall=1
     this.sound(e.kind==='guard'?'hit':'boom')
     if (e.kind!=='carrier') this.record('kill',e.kind==='guard'?'tideGuard':e.kind,e.id)
+    if (e.kind==='blackFalcon')e.fallFrom=e.y
     if (e.kind==='guard') this.convoy[e.lane].remaining--
     if (e.kind==='carrier') {
       const c=this.convoy[e.lane]
@@ -735,7 +752,7 @@ export class Chase {
       for (const e of this.enemies) {
         if (!e.hp || e.escaped || !e.inRange) continue
         const dx=s.x-e.x,dy=s.y-e.y
-        const inside=e.kind==='blackFalcon' ? dx>=-36 && dx<=23 && Math.abs(dy)<12 :
+        const inside=e.kind==='blackFalcon' ? hitFalcon(e,dx,dy) :
           e.kind==='guard' || e.kind==='carrier'? Math.abs(dx)<11 && Math.abs(dy)<12 : Math.abs(dx)<19 && Math.abs(dy)<11
         if (!inside) continue
         this.hit(s,e)
@@ -753,6 +770,18 @@ export class Chase {
       if (b.dead || this.frame<b.start) continue
       b.x+=b.dx
       b.y+=b.dy
+      if (b.sweep) {
+        if (b.y>=b.impactY) {
+          this.effect('grit',b.x,b.impactY,.23)
+          b.dead=true
+          continue
+        }
+        b.depth+=b.dz
+        if (!crossesDeck(b,this.ground)) {
+          b.left--
+          continue
+        }
+      }
       if (this.interceptPlate(b)) {
         b.dead=true
         continue
@@ -843,7 +872,7 @@ export class Chase {
     const age=this.frame-e.since
     e.exposure=smooth(bounded(age/(motor?39:56),0,1))
     e.x=c.x-carrierWidth*.5+(motor?16:46-33*e.exposure)
-    e.y=c.y-(motor?40:guardFloor(e.deck)+1+10*e.exposure)
+    e.y=c.y-(motor?68:guardFloor(e.deck)+11)
     if (!e.hp) return
     e.inRange=e.exposure>.74
     if (!e.inRange) return
@@ -912,18 +941,22 @@ export class Chase {
   strafe(e) {
     const i=e.rounds%5
     if (this.frame<e.nextRound) return
-    const direction=[Math.PI-.15,.67,1.13][e.angle]+(i-2)*.14
+    const direction=e.lastBearing=e.cannon
     const dx=Math.cos(direction),dy=Math.sin(direction)
-    e.cannon=direction
     e.fired=this.frame
     if (!i) {
       e.burst={spent:false}
       this.sound('barrageImpact')
     }
-    const x=e.x+(e.angle===1?33:-33)+dx*19
-    const y=e.y+10+dy*19
-    this.hostile.push({x,y,dx:dx*2.8,dy:dy*2.8,left:150,start:this.frame,
-      round:e.burst,sweep:true,front:e.angle===0,force:gunshipDamage,white:i===2,cover:false})
+    const [sx,sy]=mountFalcon(e)
+    const x=sx+dx*barrelReach
+    const y=sy+dy*barrelReach
+    // The rotors start over the seawall. A rising car can cross above a
+    // shot before it reaches the near lane, or drive away from its footprint.
+    const impactY=sweepDepth(e,i),depth=148
+    const flight=(impactY-y)/(dy*2.8)
+    this.hostile.push({x,y,dx:dx*2.8,dy:dy*2.8,left:Math.ceil(flight)+1,start:this.frame,
+      round:e.burst,sweep:true,impactY,depth,dz:(impactY-depth)/flight,front:e.angle===0,force:gunshipDamage,white:i===2,cover:false})
     e.nextRound=this.frame+(i===4?84:9)
     e.rounds++
   }
@@ -953,7 +986,8 @@ export class Chase {
       e.fall++
       if (boss) {
         e.x+=e.angle===0?-.57:1.62
-        e.y+=(133-e.y)*(.006+.00043*e.fall)
+        const u=(e.fall-1)/97
+        e.y=e.fallFrom+(133-e.fallFrom)*u*(.29+.71*u)
         if (e.fall===98) {
           this.effect('splash',e.x,133,.85)
           this.sound('wave')
@@ -965,45 +999,24 @@ export class Chase {
       if (e.fall>(boss?103:47)) e.escaped=true
       return
     }
-    let aim=e.angle
     if (boss) {
-      const distance=m-e.m
-      const pass=passes.find(p=>distance>=p.start && distance<p.end)
-      if (!pass) {
-        e.inRange=false
-        e.warning=0
-        const i=passes.findLastIndex(p=>p.end<=distance)
-        const prev=passes[i], next=passes[i+1]
-        const u=smooth(bounded((distance-prev.end)/((next?next.start:patrolLength)-prev.end),0,1))
-        const [ax,ay]=this.position(prev.angle)
-        const [bx,by]=next?this.position(next.angle):[590,-52]
-        e.x=ax+(bx-ax)*u
-        e.y=ay+(by-ay)*u-Math.sin(Math.PI*u)*16
-        if (distance>=patrolLength) e.escaped=true
-        return
-      }
-      aim=pass.angle
-      if (e.pass!==pass) {
-        e.pass=pass
-        e.nextRound=this.frame
-        e.rounds=0
-        e.cannon=[Math.PI-.15,.67,1.13][aim]
-      }
+      flyFalcon(e,m,this.frame)
+      if(e.inRange)this.strafe(e)
+      return
     }
-    e.angle=aim
+    const aim=e.angle
     const [x,y]=this.position(aim)
     const age=m-e.m
-    const end=boss?e.m+patrolLength:e.m+200
-    const entering=bounded(1-age/(boss?14:34),0,1)
+    const end=e.m+200
+    const entering=bounded(1-age/34,0,1)
     const exiting=bounded(1-(end-m)/28,0,1)
     e.exposure=1-entering-exiting
     e.x=x+(entering*entering+exiting*exiting)*(aim===1?-135:aim===2?65:195)
-    e.y=y+(!boss && aim?Math.sin(this.frame*.055)*3:0)-(aim===2?(entering+exiting)*100:0)
+    e.y=y+(aim?Math.sin(this.frame*.055)*3:0)-(aim===2?(entering+exiting)*100:0)
     e.inRange=entering<.2 && exiting<.35
     if (m>=end) {e.escaped=true;return}
     if (!e.inRange) {e.warning=0;return}
-    if (boss) this.strafe(e)
-    else this.prepareSalvo(e)
+    this.prepareSalvo(e)
   }
   traffic() {
     for (const c of this.convoy) if (!c.skid) this.deploy(c)
@@ -1044,7 +1057,7 @@ export class Chase {
       ['lu','他哪儿弄来这么大家底？',1.85],['qin','他走的时候，手里只有一条艇。',2.15],
       ['qin','头几家船厂，是自己把码头钥匙交给他的。',2.7])
     if (cross(7250)) this.lines=[]
-    if (cross(8060)) this.say('rotors',3,['lin','第三架！陆骁，左后方！'])
+    if (cross(8040)) this.say('rotors',3,['lin','第三架！陆骁，左后方！'])
     if (cross(8870)) this.say('estuary',2,['lin','离开外堤了，沿河进山！'])
     if (cross(9220) && this.disabled<3) this.say('last',3,['lin','还剩一辆！'],['qin','别急，山口有拦车索。'])
     if (cross(9490)) this.sound('beaconTone')
@@ -1078,6 +1091,10 @@ export class Chase {
     this.walking=Math.sign(this.luX-lastX)
     stepFeet(this,this.jump?0:Math.abs(this.luX-lastX),30*footCycle/342)
     this.traffic()
+    // Open headroom before the rotors clear the edge, then follow the
+    // aircraft all the way to the water before tightening the view.
+    const inFlight=this.falcon || gunships.some(m=>this.m>=m-64 && this.m<m)
+    this.airView=stepToward(this.airView,inFlight?1:0,1)
     this.gunner(keys)
     this.flyBullets()
     this.cues(before)

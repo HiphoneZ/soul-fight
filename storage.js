@@ -1,4 +1,4 @@
-import { newProfile, checkpoint, rename, updateBook, serialize, parseSave, mergeSave } from './save-rules.js'
+import { newProfile, indexStages, checkpoint, rename, updateBook, serialize, parseSave, mergeSave } from './save-rules.js'
 
 const databaseName='soul-fight.web.v1'
 const slot='campaign'
@@ -48,6 +48,7 @@ async function update(change,eventId,session){
     tx.onabort=()=>reject(problem||tx.error||new Error('存档写入中断'))
     request.onsuccess=()=>{
       const p=request.result || newProfile()
+      indexStages(p)
       if(!change || (eventId && receipt.result!==undefined)) {
         result=p
         return

@@ -1,16 +1,20 @@
 // These sockets are mounted on a fixed rail along the route. A camera scroll
 // changes which ones are visible without moving the actual launch positions.
 export function relayPorts(camera, end) {
+  return relaySpan(camera + 18, Math.min(camera + 494, end))
+}
+
+export function relaySpan(left, right) {
   const ports = []
-  for (let x = Math.ceil((camera - 110) / 192) * 192 + 128; x < Math.min(camera + 494, end); x += 192) {
+  for (let x = Math.ceil((left - 128) / 192) * 192 + 128; x < right; x += 192) {
     ports.push([x, x % 384 === 128 ? 77 : 96])
   }
   return ports
 }
 
-export function drawRelay(c, x, y) {
+export function drawRelay(c, x, y, suspended = true) {
   c.fillStyle = '#081529'
-  c.fillRect(x - 2, 0, 4, y - 6)
+  if (suspended) c.fillRect(x - 2, 0, 4, y - 6)
   c.fillRect(x - 13, y - 10, 26, 9)
   c.fillRect(x - 7, y - 7, 14, 10)
   c.fillStyle = '#687891'
@@ -57,11 +61,11 @@ export function stepPressure(b, camera, dt) {
 }
 
 export function rescueVolley(wreck, cannons) {
-  const [drillX, drillY] = wreck.info.bossSprite.drill
+  const a=wreck.auger
   const sources = [
-    { x: wreck.x - wreck.face * drillX, y: wreck.y + drillY, aim: Math.PI * 1.15, arc: 1.4 },
-    { x: cannons[0].x - 20, y: cannons[0].y - 1, aim: Math.PI, arc: 0.44 },
-    { x: cannons[1].x - 20, y: cannons[1].y - 1, aim: Math.PI * 1.11, arc: 0.44 }
+    { x:a.tipX, y:a.tipY, aim:Math.PI*1.15, arc:1.38 },
+    { x:cannons[0].x, y:cannons[0].y, aim:Math.PI+.12, arc:.44 },
+    { x:cannons[1].x, y:cannons[1].y, aim:Math.PI+.32, arc:.44 }
   ]
   const shots = []
   for (const source of sources) {

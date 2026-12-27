@@ -1,36 +1,55 @@
+import { crossCoupling, handOffJump, recoverOnTrain, trainFooting } from './rail-gaps.js'
+import { airborneRelay, drawRailFall } from './rail-stock.js'
+import { beginLastLight, stepLastLight, drawLastLight } from './last-light.js'
+import { drawBoard, stationFilm } from './rail-film.js'
+import { trackHangar } from './hive.js'
+import { wreckBorer, settleWreck, batteryTime, mortar, sternGun } from './borer.js'
+import { sunBoardsStop, settleSun } from './sun-wheel.js'
+import { strikesSpan } from './hinge.js'
+import { boarding, arriveAtCliff, approachStation } from './rail-board.js'
+import { cargoBlock, intensifyDragon, reverseBrake } from './rail-boss.js'
+import { hitTruck } from './rail-combat.js'
+import { bulkhead, walkTrain, lockImpact } from './rail-hold.js'
+import { railId, components, roof, perch } from './rail-route.js'
+import { drawPartAssembly } from './rail-yard.js'
+import { newRailRun, enterRail, downThrough, steelCeiling, railIntent, rollTrain, railStep, roofStops, releasePart } from './rail.js'
 import { stepFeet, gunScale, footCycle, patrolSteps } from './stride.js'
 import { drawHero, drawRobot } from './sprites.js'
-import { drawHealth } from './render.js'
+import { drawHealth, glow } from './render.js'
 import { drawEntrance } from './duel-art.js'
 import { enterDeck } from './entry-art.js'
-import { play, setMusic, setStageAudio, setTorch } from './audio.js'
+import { play, setMusic, setStageAudio, setTorch, announceStreak, battleSection } from './audio.js'
+import { tallyStreak, drawStreak } from './streak.js'
 import { score as musicScore } from './score.js'
 import { stages, pilots, number, secondFormSection, stageGrowth } from './campaign.js'
 import { sandTell, duneRescue } from './dune-art.js'
 import { stageRope, advanceRope, drawRopes } from './rope-entry.js'
-import { deckY, followGround, groundY, landsOn, interceptCover } from './dune-surface.js'
+import { deckY, followGround, groundY, landsOn, interceptCover, crateSupply, crateFlight } from './dune-surface.js'
 import { floor } from './sectors.js'
 import { beginEnemyEntry, bossX, enemyEntering, openRoomLock, roomAt, spawnExit, stageRooms, stepEnemyEntry } from './rooms.js'
 import { chooseCompanionMove, motion } from './companion.js'
 import { createEnemy, enemyPort, updateMinion } from './enemies.js'
 import { applyEnemyHit, grenadeDamage, remainingBars } from './combat.js'
 import { drawArtifact } from './artifacts.js'
+import { furnace } from './forge-art.js'
+import { blockGeyser, ricochet, returningIron } from './forge.js'
 import { drawReactorOrdnance } from './reactor-combat.js'
 import { drawRelay, pressureVolley, relayPorts, rescueVolley, rescueCues, stepPressure } from './barrage.js'
-import { beamHits, bossContact, bossCore, bossExposed, bossPorts, touchesBoss, updateReactorBoss } from './bosses.js'
+import { crossTrail } from './admiral-art.js'
+import { beamHits, bossContact, bossCore, bossExposed, bossPorts, hitsBoss, updateReactorBoss } from './bosses.js'
 import { weapons, closeStrike, collectWeapons, dropWeapon, fireCaptured, restoreWeapon } from './weapons.js'
 import { insulatorReflect, reactorElement, reactorEncounter, stopAtReactorBarrier, updateReactorEncounter } from './gimmicks.js'
-import { drawCell, restoreLights } from './cell-break.js'
 import { StageDirector } from './director.js'
-import { brawlHealth, createBrawl, enterBrawlRoom, stepBrawl } from './brawl.js'
+import { brawlHealth, createBrawl, enterBrawlRoom, stepBrawl, executionClock } from './brawl.js'
 import { enterSoloEncounter, stepSoloEncounter, blockByDoor, toolInteraction, hitScenery, soloBoss, shotEffect } from './solo.js'
 import { enterDuoEncounter, stepDuoEncounter, duoElement, duoShot, duoSupply, finishDuoElite } from './duo.js'
 import { updateDuoBoss } from './duo-boss.js'
-import { deckCannon, drawPartnerGear, drawDuoOverlay, drawGrowth } from './duo-art.js'
-import { drawSoloDistance, drawSoloRoom, drawSoloForeground, drawLessonStation, drawSceneUnit, drawTools, drawToolBadge } from './solo-scene.js'
-import { drawBrawl, drawBrawlHealth, drawBrawlHud } from './brawl-art.js'
+import { deckCannon, drawDuoDevice, drawPartnerGear, drawDuoOverlay, drawGrowth } from './duo-art.js'
+import { lessonTrigger, fireField, moveField, meetField, fieldGone, drawTraining } from './lesson.js'
+import { drawSoloDistance, drawSoloRoom, drawSoloForeground, drawSceneUnit, drawTools, drawToolBadge } from './solo-scene.js'
+import { brawlView, drawBrawl, drawBrawlHealth, drawBrawlHud } from './brawl-art.js'
 import { drawReactorDistance, drawReactorForeground, drawReactorRoom, drawReactorEffects,
-  drawReactorMarker, drawPickup, drawWeaponBadge } from './scene-reactor.js'
+  drawReactorMarker, drawPickup, drawWeaponBadge, pickupPalette as palette } from './scene-reactor.js'
 
 export const tickRate = 120
 const cooldownTicks = 10 * tickRate
@@ -41,13 +60,9 @@ const grenadeReserve = 5
 const grenadeCapacity = 15
 const grenadePack = 10
 const grenadeSpeed = 265
-const lessonFireTop = 36
-const lessonFireSpeed = 200
-const lessonVolleyInterval = 0.12
 export const points = (n) => String(n).padStart(6, '0')
 const W = 512,
   H = 288
-const palette = { S: '#ffb32c', R: '#57e8ff', H: '#69ff98', G: '#d1ff72' }
 const courierInterval = { G: 9, H: 12, R: 16 }
 const courierGrenades = 5
 const bossBarColors = ['#ff5651', '#ffb548', '#54aaff', '#c394ff']
@@ -89,7 +104,7 @@ function createHero(pilot, x, growth) {
 
 export class Game {
   constructor(stage, checkpoint, bank, image, onSave, onEnd, pilot, section = 0, growth = 0,
-    { snapshot = {}, hooks = {}, demoRoom = 0, retry = false, artifacts = {}, firstClear = true } = {}) {
+    { snapshot = {}, hooks = {}, demoRoom = 0, retry = false, doubleLearned = false, artifacts = {}, firstClear = true } = {}) {
     this.stage = stage
     this.info = stages[stage - 1]
     this.stageId = this.info.stageId
@@ -136,6 +151,10 @@ export class Game {
     this.pressureHits = null
     this.finale = null
     this.lesson = this.info.unlock && !checkpoint && demoRoom <= 1 ? { ...this.info.unlock, x: 201, phase: 'approach' } : null
+    if (this.lesson) {
+      if(this.lesson.kind==='grenade') this.lesson.target=createEnemy(371,153,'drone',this.info)
+      else this.lessonField=fireField(this.lesson.kind)
+    }
     this.hasGrenades = Boolean(this.info.grenades) && this.lesson?.kind !== 'grenade'
     this.hasSkill = !this.info.skillLocked && !(this.lesson && this.lesson.kind !== 'grenade')
     this.grenades = this.hasGrenades ? grenadeReserve : 0
@@ -150,6 +169,7 @@ export class Game {
     this.hooks = hooks
     this.artifacts = artifacts
     this.snapshot = structuredClone(snapshot)
+    if(this.stageId===railId)this.rail=newRailRun(snapshot,this.rooms)
     this.director = new StageDirector()
     this.weaponDrops = []
     this.blasts = []
@@ -157,6 +177,7 @@ export class Game {
     if (this.info.mode === 'brawl') {
       this.p.hp=this.p.maxHp=brawlHealth.max
       this.brawl = createBrawl(this,this.snapshot)
+      this.brawl.doubleLearned = doubleLearned
       enterBrawlRoom(this)
     } else {
       for (const hero of this.party)
@@ -165,12 +186,16 @@ export class Game {
       else if (this.info.duo) enterDuoEncounter(this)
       else enterSoloEncounter(this)
     }
+    if(this.rail)enterRail(this)
     this.checkpointSnapshot()
     if (this.entering) this.director.intro(this, retry)
     this.message('STAGE ' + number(stage) + '   ' + this.info.name, 1.8)
     this.emit('runStarted', { checkpoint, demoRoom, retry })
     this.emit('readSnapshot', this.snapshot)
     this.emit('roomChanged', { room: this.room, previous: null })
+    // Chapter playback has no Game instance. Only the handoff into the
+    // playable corridor (including a skipped intro) can grant this event.
+    if (this.stageId==='prison_escape' && this.room.index===0 && !retry) this.emit('breakout', {})
     if (this.entering) this.emit('bossEntrance', { phase: 'intro', form: this.bossForm })
   }
 
@@ -199,17 +224,19 @@ export class Game {
     })
     this.snapshot = this.solo ? gear(this.p) :
       Object.fromEntries(this.party.map(hero=>[hero.pilot,gear(hero)]))
+    if(this.rail)this.snapshot.parts=components.filter(id=>this.rail.parts.includes(id))
   }
 
   stageMusic() {
     const silent = this.entering && this.director.silent(this)
-    const dark = this.brawl && this.brawl.sequence && this.brawl.sequence.dark
-    setStageAudio(this.stageId, this.room.index, silent, dark)
-    setMusic(silent || dark ? null : this.music, this.info.bossMusic, { reactor: this.isReactor, immediate: silent })
+    setStageAudio(this.stageId, this.room.index, silent)
+    const opening=this.info.finalBattle && this.bossForm===2?2:0
+    setMusic(silent || this.finale ? null : this.music, this.info.bossMusic, { reactor: this.isReactor, immediate: silent, opening })
   }
 
   createBoss() {
-    const boss = createEnemy(bossX(this.bossRoom, 428), floor - 38, 'boss', this.bossInfo, this.bossInfo)
+    const flight=this.bossInfo.model==='hunter' || this.bossInfo.model==='kite'
+    const boss=createEnemy(bossX(this.bossRoom,flight?387:428),flight?146:floor-38,'boss',this.bossInfo,this.bossInfo)
     boss.arena = this.bossRoom
     return boss
   }
@@ -220,6 +247,7 @@ export class Game {
     const enemy = createEnemy(x, y, kind, this.info, { rank, armorRule, elementHooks })
     enemy.drop = drop
     beginEnemyEntry(enemy, port, this.time)
+    if(this.rail)port.usedAt=this.time
     this.enemies.push(enemy)
     play('doorAlarm')
     this.emit('enemyEntry', { enemy, port, phase: 'warning' })
@@ -231,6 +259,7 @@ export class Game {
     for (const enemy of this.enemies) {
       if (!enemy.entry) continue
       const { port } = enemy.entry
+      if(port.type==='hive')trackHangar(this.challenge.target,enemy)
       const rope=port.type==='canopy' || port.type==='dropship'
       const phase=rope?advanceRope(this,enemy):stepEnemyEntry(enemy,this.time)
       if (phase) {
@@ -262,6 +291,10 @@ export class Game {
     return this.party.find((p) => p !== this.p)
   }
 
+  get showingFinale() {
+    return Boolean(this.lastLight && !this.lastLight.done || this.rail && this.rail.arrival && !this.rail.arrival.done)
+  }
+
   get signaling() {
     return this.finale && this.finale.phase!=='counter'
   }
@@ -285,7 +318,9 @@ export class Game {
     this.entering = false
     this.camera = this.end
     this.until = this.time
+    if(this.sunBoards && this.firstFormWreck)settleSun(this,1)
     this.firstFormWreck = null
+    if(this.rail)this.challenge.target.combat.at=this.time
     if (this.isReactor) {
       const boss = this.reactor.tracked[0]
       boss.combat = { phase: 'windup', at: this.time, duration: 0.85 }
@@ -317,12 +352,10 @@ export class Game {
     this.comboStartedAt = -Infinity
     this.shots = []
     this.enemies = [this.createBoss()]
-    for (const [i, hero] of [this.p, this.teammate].entries()) {
-      hero.x = Math.min(this.end + 52 - i * 27, this.bossRoom.x1 - 12)
-      hero.y = floor
-      hero.vy = hero.jumps = hero.dash = 0
-      hero.ground = true
-      hero.face = 1
+    for (const hero of this.party) {
+      hero.moving=hero.crouch=false
+      hero.face=hero.x<wreck.x?1:-1
+      hero.dash=0
       hero.safe = 1.2
       hero.flame = null
       hero.flameUntil = hero.cool = hero.recharge = 0
@@ -380,7 +413,8 @@ export class Game {
   }
 
   hurt(p, { fall = false, source, damage = 1 } = {}) {
-    if (fall) {
+    if (fall && p.missedCar) recoverOnTrain(this,p)
+    else if (fall) {
       const ledge = this.platforms.find((s) => s.ground && s.x + s.w > p.x)
       p.x = clamp(p.x, ledge.x + 12, ledge.x + ledge.w - 12)
       p.y = deckY(ledge,p.x) - 34
@@ -437,6 +471,8 @@ export class Game {
         wreck.combat = { phase: 'wreck' }
       }
       this.director.clear(this)
+      if(this.rail)arriveAtCliff(this)
+      if(this.info.model==='admiral'||this.info.finalBattle)beginLastLight(this)
       this.score += 2000 + this.director.life
       this.bank = this.score
       this.shake = 8
@@ -458,6 +494,7 @@ export class Game {
     previous.weld = null
     setTorch(false)
     this.p = next
+    if(this.rail && this.room.cars.length)handOffJump(this,previous,next)
     this.emit('heroSwitched',{previous,next,automatic})
     this.aiAt = this.time
     this.message(pilots[next.pilot].name + (automatic ? '接管战斗' : '　·　现在由你操作'), 1)
@@ -492,31 +529,15 @@ export class Game {
     lesson.title = grenade ? '追踪榴弹' : pilots[this.p.pilot].skill
     lesson.phase = 'ready'
     if (grenade) {
-      lesson.target = createEnemy(this.p.x + 143, 153, 'drone', this.info)
       this.emit('enemySeen',{enemy:lesson.target})
       this.hasGrenades = true
       this.grenades = grenadeReserve
     } else {
-      lesson.startX = this.p.x
-      lesson.ports = [44, 80, 116, 152, 188].map((offset) => this.p.x + offset)
-      lesson.exitX = this.p.x + 215
+      lesson.startX = lessonTrigger
       this.hasSkill = true
       this.p.charge = hitGoal
-      this.resetLessonFire()
     }
     play('ready')
-  }
-
-  fireLessonVolley(y) {
-    for (const x of this.lesson.ports) {
-      this.shots.push({ x, y, vx: 0, vy: lessonFireSpeed, enemy: true })
-    }
-  }
-
-  resetLessonFire() {
-    this.shots = []
-    for (let y = lessonFireTop; y < floor; y += lessonFireSpeed * lessonVolleyInterval) this.fireLessonVolley(y)
-    this.lesson.nextVolley = this.time + lessonVolleyInterval
   }
 
   updateLesson(dt, keys, press) {
@@ -539,7 +560,7 @@ export class Game {
       if (lesson.target.hp === 0) {
         this.lesson = null
         this.message('巡逻机击落  ·  G 补充榴弹', 1.8)
-      } else if (!this.shots.length) {
+      } else if (!this.shots.some(b=>b.grenade && b.target===lesson.target)) {
         // The lesson waits for a confirmed impact, including after a miss.
         this.grenades++
         lesson.phase = 'ready'
@@ -560,17 +581,12 @@ export class Game {
       lesson.phase = 'ready'
       lesson.line = lesson.kind==='cloak' ? '折光时间到了！再开隐身立刻向右穿过火网！' :
         '护持时间到了。再按 I，立刻向右移动穿过整段火网。'
-      this.resetLessonFire()
       return
     }
     this.move(dt, p, keys, press)
-    if (this.time >= lesson.nextVolley) {
-      this.fireLessonVolley(lessonFireTop)
-      lesson.nextVolley += lessonVolleyInterval
-    }
+    meetField(this)
     this.bullets(dt)
-    if (p.x >= lesson.exitX) {
-      this.shots = this.shots.filter((shot) => !shot.enemy)
+    if (p.x >= this.lessonField.exitX) {
       this.lesson = null
       if (lesson.kind === 'cloak') this.emit('cloakCalibrated',{})
       this.message('成功穿过火网  ·  命中敌人 10 次可重新充能', 2)
@@ -588,7 +604,12 @@ export class Game {
     this.comboStartedAt = this.time
     this.comboGrenadeUsed = false
     const [a, b] = this.party
-    this.comboOrigin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 18, a, b }
+    const talking = [...this.director.bubbles.values()].some(cue=>
+      !cue.floating && cue.until>this.time && cue.actor.x-this.camera<248)
+    const onRight=Boolean(this.finale) || this.room.kind!=='boss' &&
+      (talking || this.party.some(hero=>hero.x-this.camera<244 && hero.y<215))
+    this.comboOrigin = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 18, a, b, onRight,
+      below:Boolean(this.rail && this.room.cars.length && this.room.kind!=='boss' && this.p.y<=roof) }
     this.shots = this.shots.filter((b) => {
       if (!b.enemy) return true
       if (b.x >= this.camera && b.x <= this.camera + W && b.y >= 0 && b.y < floor) {
@@ -612,7 +633,7 @@ export class Game {
   }
 
   updatePressure() {
-    if (!this.info.hasPressureBarrage) return
+    if (!this.info.hasPressureBarrage || this.room.id==='departure' && !this.gate) return
     if (!this.comboReady) {
       this.readyTicks = 0
       if (this.pressureHits) {
@@ -643,21 +664,24 @@ export class Game {
   updateFinale(dt, keys, press) {
     const finale = this.finale
     if (finale.phase === 'fire') {
-      if (!finale.cannons) {
-        finale.cannons = [
-          createEnemy(bossX(this.bossRoom, 493), 111, 'tower', this.info),
-          createEnemy(bossX(this.bossRoom, 478), floor - 14, 'tower', this.info)
-        ]
-        finale.wreck.face = -1
-        finale.wreck.hit = 0
+      const age=this.time-finale.startedAt
+      if(!finale.cannons)settleWreck(this,finale.wreck,age)
+      if (!finale.cannons && age>=batteryTime) {
+        const wreck=finale.wreck
+        finale.cannons = [mortar(wreck,this.time),sternGun(wreck)].map(gun=>{
+          const turret=createEnemy(gun.tipX,gun.tipY,'tower',this.info)
+          turret.wreckBattery=true
+          return turret
+        })
+        wreck.face = -1
+        wreck.hit = 0
         this.enemies = finale.cannons
-        this.shots = rescueVolley(finale.wreck, finale.cannons)
+        this.shots = rescueVolley(wreck,finale.cannons)
         play('barrageImpact')
       }
-      const age=this.time-finale.startedAt
       for (const [at,sound] of rescueCues) if (age>=at && age-dt<at) play(sound)
       for (const b of this.shots) {
-        const step = dt * (age > 0.55 ? 0.3 : 1)
+        const step = dt * (age > .79 ? .3 : 1.38)
         b.x += b.vx * step
         b.y += b.vy * step
       }
@@ -703,6 +727,7 @@ export class Game {
     for (const e of this.enemies) {
       // Legacy reinforcements could be locked onto during their ghost fade.
       if (e.hp <= 0 || e.buried || e.entry || e.origin >= this.room.x1 || e.x < this.camera || e.x > this.camera + W) continue
+      if(this.rail && bulkhead(this,x,y,e.x,e.y))continue
       const open = bossExposed(e)
       const [tx, ty] = open ? bossCore(e) : [e.x, e.y]
       const dx = tx - x
@@ -737,29 +762,47 @@ export class Game {
     })
     this.grenades--
     this.emit('grenadeFired', { hero: p })
-    p.cool = this.room.kind === 'boss' ? 0.54 : shotInterval
+    if(this.sunBoards){
+      // The two weapons share the first beat. The launcher still has
+      // its original reload, even across a switch or an assault.
+      p.grenadeAt=this.time+.54
+      p.cool=shotInterval
+    }else p.cool = this.room.kind === 'boss' ? 0.54 : shotInterval
     play('grenade')
   }
 
   move(dt, p, keys, press, aim = null, assault = false) {
     for (const k of ['cool', 'safe', 'dash', 'recharge', 'flash', 'timer']) p[k] -= dt
     if (p.timer <= 0) p.power = ''
-    const dx = Number(keys.has('d')) - Number(keys.has('a'))
+    let dx = Number(keys.has('d')) - Number(keys.has('a'))
+    if(p.heldAfterFall) {
+      if(dx!==p.heldAfterFall || press.has('k') || press.has('l'))p.heldAfterFall=0
+      else dx=0
+    }
     const dy = Number(keys.has('s')) - Number(keys.has('w'))
     p.moving = dx !== 0
     if (dx && p.dash <= 0) p.face = dx
-    if (press.has('k') && p.jumps < 2) {
+    const train=this.rail && this.room.cars.length
+    if(train && p.ground) {
+      p.takeoffX=p.x
+      p.takeoffY=p.y
+    }
+    if (press.has('k') && p.jumps < 2 && (!p.missedCar || p.y<p.takeoffY+26)) {
+      if(p.missedCar)p.missedCar=null
       if (dy > 0 && p.ground && p.y < groundY(this.room,p.x)) {
-        p.y += 2
-        p.vy = 50
+        if(!this.rail || !this.room.cars.length || downThrough(this,p)) {
+          p.y += 2
+          p.vy = 50
+          p.ground=false
+        }
       } else {
         p.vy = -motion.jump
         p.jumps++
         if (p === this.p) play('jump')
+        p.ground = false
       }
-      p.ground = false
     }
-    if (press.has('l') && p.recharge <= 0) {
+    if (press.has('l') && p.recharge <= 0 && !p.missedCar) {
       p.dash = 0.17
       p.recharge = 1.1
       play('dash')
@@ -767,30 +810,41 @@ export class Game {
     const dash = p.dash > 0
     p.crouch = dy > 0 && p.ground && !dx
     const gate = this.gate
-    const boundary = gate ? gate.right - 13 : this.bossRoom.x1 - 12
-    const right = p === this.p ? boundary : Math.min(boundary, Math.max(p.x, this.p.x + 64))
+    let boundary = gate ? gate.right-13 : this.bossRoom.x1-12
+    if(this.room.id==='departure' && !gate)boundary=this.room.x1-26
+    if(this.room.id==='powerDeck')boundary=this.end+perch.x+perch.w-10
+    if(this.sunBoards)boundary=this.end+334
+    const right = p === this.p || train && p.crossing ? boundary : Math.min(boundary, Math.max(p.x, this.p.x + 64))
     const wind = this.wind && p.x >= this.wind.x && p.x <= this.wind.x + this.wind.w ? this.wind.speed : 0
-    const left = gate?.engaged ? Math.max(this.camera, gate.left) : this.camera
+    const viewLeft = gate?.engaged ? Math.max(this.camera, gate.left) : this.camera
+    let left=viewLeft
+    if(train && (p!==this.p || gate && p.x<gate.left+11))left=Math.min(left,p.x-11)
+    if(this.room.id==='powerDeck')left=this.end+17
     const stride = this.time < p.chilledUntil ? motion.speed * 0.55 : motion.speed
     const pull = this.gravityWell ? Math.sign(this.gravityWell.x-p.x)*this.gravityWell.power : 0
     const nextX = clamp(p.x + dt * (dash ? p.face * 490 : dx * stride + wind + pull), left + 11, right)
     const prevX = p.x
     p.x = this.isReactor ? stopAtReactorBarrier(this, p.x, nextX, p.y) : nextX
     if (this.gunRoute) p.x = blockByDoor(this,prevX,p.x,11)
+    if (train) p.x = walkTrain(this,p,prevX,p.x)
     if (p===this.p && gate && p.x >= gate.trigger) gate.engaged = true
     if (dash) this.burst(p.x, p.y - 9, 1, '#72ebff')
     const prev = p.y
     if (!dash) {
       p.vy += motion.gravity * dt
       p.y += p.vy * dt
+      if(this.rail && this.room.cars.length)steelCeiling(this,p,prev)
     }
     p.ground = false
     for (const s of this.platforms) {
       if (p.vy < 0 || !landsOn(s,p.x,prevX,p.y,prev)) continue
+      if (s.rung && p.dropLadder) continue
       p.y = deckY(s,p.x)
       p.vy = p.jumps = 0
       p.ground = true
     }
+    if(train)trainFooting(this,p)
+    if(p.dropLadder && (p.ground || p.vy<0))p.dropLadder=false
     stepFeet(p, p.moving && p.ground && !dash ? (p.x-prevX)*p.face : 0, gunScale*footCycle)
     if (!p.ground && p.jumps === 0) p.jumps = 1
     if (p.y > H + 10) this.hurt(p, { fall: true })
@@ -800,12 +854,24 @@ export class Game {
       // Crossing from the previous corridor leaves about 100 px of that room
       // in view. Pan to the sealed arena even if the player stops at the lock.
       if (gate?.engaged && this.camera < gate.left)
-        this.camera = Math.min(gate.left, this.camera + 320 * dt)
+        this.camera = Math.min(gate.left, this.camera + 320 * dt,
+          train ? Math.max(this.camera,p.x-18) : gate.left)
       // Keep the resupply hatch and its pickup reachable even at the locked door.
       if (this.room.id === 'steamValveHall' && !this.reactor.objects[0].open)
         limit = this.room.spawnPorts[0].x - 32
       if (this.gunRoute && this.challenge.door && !this.challenge.door.open)
         limit = Math.min(limit, this.room.spawnPorts[0].x - 34)
+      if(this.rail && this.rail.hold) {
+        // Keep the unlocked rear door reachable while a pilot is inside.
+        const h=this.rail.hold
+        if(p.y>roof && p.x<h.front.x+25)
+          limit=Math.max(this.camera,Math.min(limit,h.rear.x-61))
+      }
+      if(this.room.id==='departure' && !gate) {
+        // The closed gate holds the camera behind the player. Release that
+        // distance gradually as the cab comes in from the left.
+        limit=Math.min(this.room.x1-W,Math.max(this.camera+172*dt,p.x-440))
+      }
       this.camera = Math.min(limit, Math.max(this.camera, p.x - 160))
     }
 
@@ -816,7 +882,7 @@ export class Game {
     }
     const tool = p === this.p && p.useCaptured
     p.angle = dy && (!p.crouch || tool) ? dy * (dx ? Math.PI / 4 : Math.PI / 2) : 0
-    if (dash || p.hp <= 0) return
+    if (dash || p.missedCar || p.hp <= 0) return
     if (p === this.p && this.hasGrenades && press.has('h')) {
       if (!this.grenades) this.message('榴弹用尽　·　寻找 G 补给箱', 0.8)
       else p.throwQueued = true
@@ -826,13 +892,14 @@ export class Game {
       return
     }
     if (p.cool > 0) return
-    // H takes one firing beat. With both keys held, J resumes when the shared magazine runs dry.
-    if (p === this.p && this.grenades && (keys.has('h') || p.throwQueued)) {
+    const loaded=!this.sunBoards || this.time>=p.grenadeAt
+    if (loaded && p === this.p && this.grenades && (keys.has('h') || p.throwQueued)) {
       p.throwQueued = false
       this.throwGrenade(p, Math.atan2(Math.sin(p.angle), p.face * Math.cos(p.angle)))
       return
     }
-    if (assault && !this.comboGrenadeUsed && this.grenades && aim !== null) {
+    if(!loaded && tool && (keys.has('h') || p.throwQueued))return
+    if (loaded && assault && !this.comboGrenadeUsed && this.grenades && aim !== null) {
       const target = this.enemies.find(bossExposed)
       if (target) {
         this.throwGrenade(p, aim, target)
@@ -873,7 +940,8 @@ export class Game {
   }
 
   moveTeammate(dt, p) {
-    if (p.x < this.camera + 6) {
+    const train=this.rail && this.room.cars.length
+    if (!train && p.x < this.camera + 6) {
       const ledge = this.platforms.find((s) => s.ground && s.x + s.w > this.camera + 20 && s.x <= this.p.x)
       if (ledge) {
         p.x = Math.max(this.camera + 12, ledge.x + 12)
@@ -887,7 +955,8 @@ export class Game {
     const assault = this.comboAssault
     if (this.time >= this.aiAt || this.aiAssault !== assault) {
       const enemies = this.enemies.filter(
-        (e) => !e.entry && e.origin < this.room.x1 && e.x >= this.camera && e.x <= this.camera + W
+        (e) => !e.entry && e.origin < this.room.x1 && e.x >= this.camera && e.x <= this.camera + W &&
+          (!this.rail || !bulkhead(this,p.x,p.y-17,e.x,e.y))
       )
       const intent = chooseCompanionMove(
         p,
@@ -899,6 +968,7 @@ export class Game {
         Math.min(this.bossRoom.x1 - 12, Math.max(p.x, this.p.x + 64)),
         assault
       )
+      if(this.rail)railIntent(this,p,intent)
       this.aiKeys = new Set()
       if (intent.dx) this.aiKeys.add(intent.dx > 0 ? 'd' : 'a')
       if (intent.crouch) this.aiKeys.add('s')
@@ -908,7 +978,10 @@ export class Game {
       jump = intent.jump
       this.aiAt = this.time + 0.1
     }
-    this.move(dt, p, this.aiKeys, new Set(jump ? ['k'] : []), this.aiAim, assault)
+    const keys=train?new Set(this.aiKeys):this.aiKeys
+    const press=new Set(jump?['k']:[])
+    if(train)crossCoupling(this,p,keys,press)
+    this.move(dt,p,keys,press,this.aiAim,assault)
   }
 
   updateGate() {
@@ -916,10 +989,14 @@ export class Game {
     if (!gate || this.p.x < gate.trigger && !gate.alive && !gate.engaged) return
     if (gate.alive?.size) return
     if (gate.next === gate.waves.length) {
+      if(this.rail)this.room.openedAt=this.time
       this.emit('gateCleared',{room:this.room})
       this.gate = null
       const destination = this.rooms[this.room.index + 1].name
-      this.message('封锁解除  ·  通往' + destination, 2)
+      // Signs already point to the tail. Keep the approaching train and the
+      // tunnel reveal clear of a second, overlapping exit prompt.
+      if(this.room.id!=='departure' && this.room.id!=='escortGate')
+        this.message('封锁解除  ·  通往' + destination, 2)
       play('bonus')
       return
     }
@@ -965,12 +1042,12 @@ export class Game {
     this.items = this.items.filter((item) => item.x >= start)
     this.shots = this.entering ? [] : this.shots.filter((b) => b.pressure)
     if (this.entering) this.pressureHits = null
-    if (!this.brawl) {
+    if (!this.brawl && room.id!=='serviceTail') {
       for (const hero of this.party) if (hero.hp) hero.hp = Math.min(hero.hp + 1, hero.maxHp)
       this.emit('healed', {})
     }
     const teammate = this.teammate
-    if (teammate?.hp && teammate.x < start) {
+    if (teammate?.hp && teammate.x < start && !(this.rail && room.cars.length)) {
       teammate.x = start + 12
       teammate.y = floor
       teammate.vy = teammate.jumps = 0
@@ -983,6 +1060,7 @@ export class Game {
     else if (this.brawl) enterBrawlRoom(this)
     else if (this.info.duo) enterDuoEncounter(this)
     else enterSoloEncounter(this)
+    if(this.rail)enterRail(this)
     if (newCheckpoint) this.checkpointSnapshot()
     if (this.entering) this.director.intro(this, false)
     else this.stageMusic()
@@ -997,7 +1075,9 @@ export class Game {
     const p = this.p
     if (this.room !== this.bossRoom && !this.gate) {
       const next = roomAt(this.rooms, this.room.x1)
-      if (p.x >= next.x0 + next.enterOffset) this.enterRoom(next, this.room)
+      const waitForPartner=this.rail && next===this.bossRoom && this.teammate.hp &&
+        (this.teammate.x<this.end+29 || this.teammate.missedCar)
+      if (!waitForPartner && p.x >= next.x0 + next.enterOffset) this.enterRoom(next, this.room)
     }
     const teammate = this.teammate
     for (const item of this.items) {
@@ -1006,20 +1086,27 @@ export class Game {
         item.taken = false
         this.burst(item.x, item.y, 14, palette[item.kind])
       }
+      if(item.fromCrate && this.time-item.fromCrate.at<crateFlight)continue
       const touches = (hero) => hero.hp && Math.abs(item.x - hero.x) <= 18 && Math.abs(item.y - hero.y + 15) <= 24
       const teammateCanPickUp = this.room.kind !== 'boss' && (item.kind === 'S' || item.kind === 'R')
       const picker = touches(p) ? p : teammateCanPickUp && teammate && touches(teammate) ? teammate : null
       if (!picker) continue
-      if (item.kind === 'H' && (this.brawl || this.gunRoute || item.respawnDelay) && !this.party.some((hero) => hero.hp > 0 && hero.hp < hero.maxHp))
+      if (item.kind === 'H' && !this.party.some(hero => hero.hp > 0 && hero.hp < hero.maxHp))
         continue
       if (item.kind === 'G' && (!this.hasGrenades || this.grenades === grenadeCapacity)) continue
       item.taken = true
       if (item.respawnDelay) item.respawnAt = this.time + item.respawnDelay
       if (item.kind === 'H') {
-        const amount=this.brawl ? Math.min(brawlHealth.heal,p.maxHp-p.hp) : 2
-        for (const hero of this.party) if (hero.hp) hero.hp = Math.min(hero.maxHp, hero.hp+amount)
-        this.emit('healed',{})
-        this.message(this.info.duo ? '队伍补给　·　存活角色 +2' : '生命补给  +'+amount)
+        const gains = []
+        for (const hero of this.party) {
+          if (hero.hp <= 0 || hero.hp === hero.maxHp) continue
+          const amount = Math.min(this.brawl ? brawlHealth.heal : 2, hero.maxHp - hero.hp)
+          hero.hp += amount
+          const name = this.info.duo ? pilots[hero.pilot].name : '生命补给'
+          gains.push(name + ' +' + amount)
+        }
+        this.emit('healed', {})
+        this.message(gains.join('　·　'))
       } else if (item.kind === 'G') {
         const added = Math.min(item.grenades ?? grenadePack, grenadeCapacity - this.grenades)
         this.grenades += added
@@ -1099,6 +1186,10 @@ export class Game {
       if (e === boss) this.moveBoss(e, dt)
       else {
         const active=updateMinion(e,this,dt,boss?.combat?.phase)
+        if(e.insideVan) {
+          const {rear,front}=this.rail.hold
+          e.x=clamp(e.x,rear.x+26,front.x-26)
+        }
         if (e.followsGround) followGround(e,this.room)
         if (!active) {
           if (patrolSteps[e.kind]) e.stride=null
@@ -1160,6 +1251,8 @@ export class Game {
     if (barsBefore <= 1) return
     const bars = remainingBars(target)
     if (bars >= barsBefore) return
+    if (this.isReactor) battleSection(this.info.bossMusic,1)
+    if(this.rail)intensifyDragon(this,bars)
     if (target.info.bossSupport) {
       for (let bar = barsBefore - 1; bar >= bars; bar--) {
         const wave = target.info.bossSupport[bar]
@@ -1184,34 +1277,64 @@ export class Game {
     play('boom')
   }
 
+  waveSupply(kind) {
+    // A gate never relies on supplies beyond its exit. One H heals both
+    // living heroes. A dropped G refills one shared magazine, not two.
+    const soloHealth=this.solo && this.hasGrenades && this.room.kind==='arena' && kind==='H'
+    const sharedPack=this.info.duo && (kind==='H' || kind==='G')
+    if(!soloHealth && !sharedPack)return true
+    const left=Math.max(this.camera,this.gate.left),right=this.gate.right
+    const available=this.items.filter(i=>i.kind===kind && !i.taken && i.x>=left && i.x<=right).length
+    if(kind==='G')return this.grenades<=grenadeCapacity-grenadePack && !available
+    return this.party.some(p=>p.hp>0 && p.maxHp-p.hp>2*available)
+  }
+
+  usefulDrop(e){
+    if(e.gateUnit)return this.waveSupply(e.drop)
+    if(!this.info.bossSupport || !e.bossSupport || e.courier)return true
+    // A crate on a high ledge is a reason to climb. Leave one lower
+    // alternative when the squad cannot afford to cross the room.
+    const kind=e.drop
+    const held=this.items.filter(i=>i.kind===kind && !i.taken)
+    if(kind==='G')return this.grenades<=grenadeCapacity-grenadePack &&
+      !held.some(i=>i.y>=floor-30) && (this.grenades===0 || !held.length)
+    if(kind==='H')return this.party.some(p=>p.hp>0 && p.maxHp-p.hp>2*held.length)
+    return !held.length && !this.party.some(p=>p.hp>0 && p.power===kind && p.timer>2)
+  }
+
   onEnemyKilled(target, hit) {
     const boss = target.rank === 'boss'
     if (this.gate?.alive) this.gate.alive.delete(target)
-    if (!this.brawl) {
+    if (!this.brawl && !(boss && this.info.finalBattle && this.bossForm===2)) {
       this.burst(target.x, target.y, boss ? 110 : 18, '#ff6320', boss ? 105 : target.rank === 'grunt' ? 37 : 51)
       play('boom')
     }
     if (boss && this.info.finaleMode === 'rescue') {
+      wreckBorer(this,target)
       this.finale = { phase: 'fire', startedAt: this.time, wreck: target }
       this.emit('enemyKilled', { enemy: target, hit })
       return
     }
-    if (target !== this.lesson?.target) this.score += target.kind === 'tower' ? 300 : 200
+    if (target !== this.lesson?.target && !hit.uncredited) this.score += target.kind === 'tower' ? 300 : 200
     if (Object.hasOwn(weapons,target.kind)) {
       const x = clamp(target.x, Math.max(this.camera,this.room.x0) + 19, this.room.x1 - 22)
-      const support = this.room.platforms.filter((s) => s.ground).reduce((a,s) =>
+      const onTop=this.rail && this.room.cars.length && target.y<=roof
+      const support = this.room.platforms.filter(s=>onTop?s.y===roof:s.ground).reduce((a,s) =>
         Math.abs(x-clamp(x,s.x,s.x+s.w)) < Math.abs(x-clamp(x,a.x,a.x+a.w)) ? s : a)
       const onBank=clamp(x,support.x+15,support.x+support.w-15)
       dropWeapon(this,target.kind,onBank,deckY(support,onBank)-19)
     }
     if (target.kind === 'insulator') this.stageMusic()
-    if (target.drop) {
+    if (target.drop && this.usefulDrop(target)) {
       const x = this.room.kind === 'boss' ? clamp(target.x, this.end + 30, this.bossRoom.x1 - 30) : target.x
-      const item = { x, y: groundY(this.room,x) - 19, kind: target.drop }
+      const onTop=this.rail && this.room.cars.length && target.y<=roof
+      const item = { x, y: (onTop?roof:groundY(this.room,x)) - 19, kind: target.drop }
       if (target.courier && target.drop === 'G') item.grenades = courierGrenades
       this.items.push(item)
     }
-    this.emit('enemyKilled', { enemy: target, hit })
+    // A passing train can kill a soldier who walked on the track unaided.
+    // Release the gate and drops, but don't credit the player's bestiary.
+    if (!hit.uncredited) this.emit('enemyKilled', { enemy: target, hit })
     if (this.info.duo && target.rank === 'elite') finishDuoElite(this,target)
     else if (this.gunRoute && target.rank === 'elite') {
       this.challenge.beaten = true
@@ -1263,6 +1386,16 @@ export class Game {
         b.wait -= dt
         return true
       }
+      if(b.forgeReturn){
+        if(returningIron(this,b,dt))return true
+        const target=this.reactor.tracked[0]
+        this.burst(b.x,b.y,18,'#ffec80',57)
+        this.shake=3.5
+        play('hammerHit')
+        this.message('光盾反弹  ·  炮口回击',.81)
+        applyEnemyHit(this,target,{kind:'environment',owner:this.p,damage:5,x:b.x,y:b.y})
+        return false
+      }
       if (b.molten && b.y + b.vy * dt >= floor) {
         for (const direction of [-1, 1]) fragments.push({ x: b.x, y: floor - 7,
           vx: direction * 156, vy: 0, enemy: true, bossShot: true, hotWave: true, sandWave: 14, life: 2.4 })
@@ -1304,9 +1437,15 @@ export class Game {
       } else {
         b.y = nextY
       }
+      if (this.isReactor && b.geyser && blockGeyser(this,b)) return false
+      if (this.sunBoards && sunBoardsStop(this,b,dt))return false
+      if (this.gunRoute && this.challenge.span && strikesSpan(this,this.challenge.span,b,dt))return false
+      if (this.rail && (cargoBlock(this,b) || hitTruck(this,b) || roofStops(this,b,dt) || lockImpact(this,b,startX,dt)))return false
       if (this.room.covers.length) {
         const cover=interceptCover(this.room,b,startX,this.time)
         if (cover) {
+          if(!cover.hp && cover.drop)this.items.push(crateSupply(this.room,cover,this.time))
+          if(!cover.hp && cover.part)releasePart(this,cover)
           this.burst(b.x,b.y,cover.hp?4:17,'#efab53',cover.hp?6:23)
           play(b.grenade?'boom':cover.hp?'crawl':'deckSlam')
           return false
@@ -1319,6 +1458,10 @@ export class Game {
           if (b.grenade) play('boom')
           return false
         }
+      }
+      if (b.cannon && b.y>=floor) {
+        this.burst(b.x,floor,8,'#ffd080',22)
+        return false
       }
       if (this.info.duo && duoShot(this,b,dt)) return false
       if (this.gunRoute && shotEffect(this,b,fragments)) return false
@@ -1338,6 +1481,8 @@ export class Game {
               Math.abs(hero.y - (hero.crouch ? 8 : 16) - b.y) >= (hero.crouch ? 9 : 16)) continue
           const was = hero.hp
           const hit = this.hurt(hero, { source: b })
+          if (hit && this.isReactor && b.molten && hero.pilot==='lu' && hero.protected &&
+              cooldownTicks-hero.cooldown<=.22*tickRate)fragments.push(ricochet(this,b))
           if (hero.hp < was && b.chill) hero.chilledUntil = this.time + 0.95
           if (hero.hp < was && b.gust) {
             hero.x = clamp(hero.x+Math.sign(b.vx)*38,this.camera+13,this.room.x1-13)
@@ -1355,12 +1500,12 @@ export class Game {
         return false
       }
       if (this.gunRoute && hitScenery(this,b)) return false
-      const targets = this.lesson?.phase === 'flight' ? [this.lesson.target] : this.enemies
+      const targets = this.lesson?.phase === 'flight' ?
+        b.grenade && b.target===this.lesson.target ? [this.lesson.target] : [] : this.enemies
       const hit = (e) =>
         e.hp > 0 && !enemyEntering(e, this.time) &&
         e.origin < this.room.x1 &&
-        (e.kind === 'boss' ? touchesBoss(e, b.x, b.y, 3, 2) ||
-          (e.component && Math.abs(b.x - e.component[0]) <= 12 && Math.abs(b.y - e.component[1]) <= 12)
+        (e.kind === 'boss' ? hitsBoss(e, b)
           : Math.abs(e.x - b.x) < e.w + 3 && Math.abs(e.y - b.y) < e.h + 2)
       // The carrier is drawn in front of the boss, including when their bounds overlap.
       const target = (this.bossInfo.supplyCarrier && targets.find((e) => e.courier && hit(e))) || targets.find(hit)
@@ -1410,7 +1555,12 @@ export class Game {
   tick(dt, keys, press) {
     if (this.artifactHold && this.stepArtifact(dt, press)) return
     if (this.finale?.phase === 'await' && !press.has('u')) return
+    if(this.lessonField){
+      if(fieldGone(this))this.lessonField=null
+      else moveField(this.lessonField,dt)
+    }
     if (this.lesson?.phase === 'ready' && !press.has(this.lesson.key.toLowerCase())) return
+    if (this.brawl) dt=executionClock(this,dt,press)
     if (this.brawl && this.brawl.hitstop>0) {
       this.brawl.hitstop -= dt
       for (const key of press) this.brawl.queue.add(key)
@@ -1421,6 +1571,7 @@ export class Game {
       this.brawl.queue.clear()
     }
     this.time += dt
+    if(this.rail)rollTrain(this,dt)
     this.shake = Math.max(0, this.shake - 23 * dt)
     while (this.blasts.length && this.time - this.blasts[0].at >= 0.45) this.blasts.shift()
     this.sparks = this.sparks.filter((s) => {
@@ -1431,11 +1582,32 @@ export class Game {
       return s.life > 0
     })
     if (this.result) {
-      if (this.gunRoute && this.result==='win') this.director.stepClear(this)
+      if (this.gunRoute && this.result==='win') {
+        if(this.lastLight) {
+          if(!this.lastLight.done)stepLastLight(this,press)
+        } else if(!this.rail)this.director.stepClear(this,dt)
+        else if(!this.rail.arrival.done)approachStation(this,press,dt)
+      }
       this.delay -= dt
       if (this.delay <= 0 && this.result !== 'win') {
         this.onEnd(this.result)
       }
+      return
+    }
+    if(this.rail && this.rail.board) {
+      boarding(this,keys,press)
+      return
+    }
+    if(this.rail && this.rail.ignore) {
+      const key=this.rail.ignore
+      if(!keys.has(key))this.rail.ignore=null
+      else {
+        keys=new Set(keys)
+        keys.delete(key)
+      }
+    }
+    if (this.rail && this.rail.brake) {
+      reverseBrake(this)
       return
     }
     if (this.entering) {
@@ -1459,7 +1631,11 @@ export class Game {
       }
     }
     if (this.brawl) {
+      const before = this.brawl.kills
       stepBrawl(this,dt,keys,press)
+      const level = tallyStreak(this, this.brawl.kills - before)
+      const radio = this.director.transmission
+      if (level && !(radio && radio.until > this.time)) announceStreak(level)
       this.autoSave(dt)
       return
     }
@@ -1477,8 +1653,8 @@ export class Game {
     active.flame = null
     this.move(dt, active, keys, press)
     if (this.isReactor || this.info.duo) setTorch(Boolean(active.flame))
-    if (this.result) return
-    if (this.lesson && this.p.x >= 228) {
+    if (this.result || this.rail && this.rail.brake) return
+    if (this.lesson && this.p.x >= lessonTrigger) {
       this.startLesson()
       return
     }
@@ -1487,6 +1663,10 @@ export class Game {
     if (this.isReactor) updateReactorEncounter(this, dt)
     else if (this.info.duo) {
       stepDuoEncounter(this,dt)
+      if(this.rail) {
+        railStep(this)
+        if(this.rail.board || this.result)return
+      }
       duoSupply(this)
     }
     else stepSoloEncounter(this, dt)
@@ -1513,34 +1693,52 @@ export class Game {
     }
   }
 
-  draw(c, entranceTime = 0, reducedMotion = false) {
+  draw(c, _entranceTime = 0, reducedMotion = false) {
     c.imageSmoothingEnabled = true
-    const cell = this.brawl && this.brawl.sequence
-    const escape = cell && cell.kind === 'blackout'
-    if (escape && drawCell(c, this, this.time-cell.at, reducedMotion)) return
+    if(this.lastLight) {
+      drawLastLight(c,this,reducedMotion)
+      if(this.lastLight.done && this.firstGrowth)drawGrowth(c,this,reducedMotion)
+      return
+    }
+    if(this.rail && this.rail.board)return drawBoard(c,this,reducedMotion)
+    if(this.rail && this.rail.arrival && stationFilm(c,this,reducedMotion))return
     const cam = Math.round(this.camera)
-    if (this.entering) entranceTime = this.director.age(this)
     const t = this.time
     c.save()
     if (this.shake > 0 && !this.artifactHold && !reducedMotion)
       c.translate(Math.round((Math.random() - 0.5) * this.shake), Math.round((Math.random() - 0.5) * this.shake))
-    if (this.brawl && this.brawl.signatureMove && !this.brawl.signatureMove.blocked && !reducedMotion) {
-      const s=this.brawl.signatureMove
-      const t=Math.min(1,s.frame/18,(s.end-s.frame)/15)
-      const zoom=1+.28*t*t*(3-2*t)
-      const pivot=(s.px+s.ex)*.5-cam
-      c.translate(pivot,floor)
+    if (this.brawl) {
+      this.brawl.view=brawlView(this,cam,reducedMotion)
+      const {x,y,zoom}=this.brawl.view
       c.scale(zoom,zoom)
-      c.translate(-pivot,-floor)
+      c.translate(cam-x,-y)
     }
     if (this.isReactor) drawReactorDistance(c, this, cam, t)
-    else drawSoloDistance(c,this,cam,reducedMotion)
-    c.translate(-cam, 0)
+    else if(this.brawl && this.brawl.showdown) {
+      // Allow the fight to use the edge of the deck while keeping the
+      // much deeper skyline inside its painted panorama.
+      const {x,zoom}=this.brawl.view
+      c.save()
+      c.translate((x-cam-256+256/zoom)*.72,0)
+      drawSoloDistance(c,this,cam,reducedMotion)
+      c.restore()
+    } else drawSoloDistance(c,this,cam,reducedMotion)
+    if(this.rail && this.rail.view) {
+      const view=this.rail.view
+      c.scale(view.zoom,view.zoom)
+      c.translate(-view.x,-view.y)
+    } else c.translate(-cam, 0)
     if (this.isReactor) drawReactorRoom(c, this, cam, t)
     else drawSoloRoom(c,this,cam,reducedMotion)
+    if (this.room.id==='coreChamber') furnace(c,this,reducedMotion)
     if (this.sideRoute) drawEntrance(c,this)
     if (this.info.hasPressureBarrage && this.room.kind !== 'boss') {
-      for (const [x, y] of relayPorts(cam, this.end)) drawRelay(c, x, y)
+      if (!this.rail) {
+        for (const [x, y] of relayPorts(cam, this.end)) drawRelay(c, x, y)
+      } else if (this.room.cars.length && this.readyTicks > pressureTicks - tickRate) {
+        const charge = 1 - (pressureTicks - this.readyTicks) / tickRate
+        for (const [x, y] of relayPorts(cam, this.end)) airborneRelay(c,x,y,charge,t,reducedMotion)
+      }
     }
     if (this.isReactor || this.info.duo) drawReactorEffects(c,this,cam,t,reducedMotion)
     for (let index = 1; index < this.rooms.length; index++) {
@@ -1551,18 +1749,9 @@ export class Game {
     }
     if (this.room.artifact && !(this.room.id==='kiln' && !this.challenge.beaten))
       drawArtifact(c,this.room.artifact,t,this.artifacts)
-    for (const { kind, x, y, taken } of this.items) {
+    for (const { kind, x, y, taken, fromCrate } of this.items) {
       if (taken || x < cam - 22 || x > cam + W + 22) continue
-      drawPickup(c, kind, x, y, palette[kind], t, reducedMotion)
-    }
-    if (this.finale) {
-      const age = this.time - this.finale.startedAt
-      if (this.finale.phase !== 'fire' || this.finale.cannons) {
-        c.save()
-        c.filter = 'saturate(0.45) brightness(0.7)'
-        drawRobot(c, this.finale.wreck, t)
-        c.restore()
-      }
+      drawPickup(c, kind, x, y, palette[kind], t, reducedMotion,fromCrate)
     }
     if (this.wind) {
       const { x: start, w, speed } = this.wind
@@ -1581,28 +1770,22 @@ export class Game {
       }
       c.stroke()
     }
-    if (this.entering && this.firstFormWreck && entranceTime < 0.6) {
-      c.save()
-      c.globalAlpha = 1 - entranceTime / 0.6
-      c.filter = 'brightness(1.5) saturate(0.7)'
-      drawRobot(c, this.firstFormWreck, t)
-      c.restore()
-    }
     if (this.ropes.length) drawRopes(c,this,t,reducedMotion)
     if (this.brawl) drawBrawl(c,this,cam,reducedMotion)
     else for (const e of this.enemies) {
       if (e.entry && (e.entry.phase!=='entering' || e.entry.port.type==='dropship' || e.entry.port.type==='canopy')) continue
+      if(e.wreckBattery || e.kind==='boss' && this.bossInfo.giant)continue
       if (this.entering && e.kind === 'boss') {
         const rise = this.director.rise(this)
-        if (rise > 0) {
+        if (rise > 0 || e.suit && this.firstFormWreck) {
           c.save()
           c.beginPath()
           c.rect(cam, 0, W, floor)
           c.clip()
           if (this.bossInfo.entrance === 'swoop') c.translate((1-rise)*92,-(1-rise)*140)
-          else if (this.bossInfo.entrance === 'drop') c.translate(0,-(1-rise)*227)
-          else c.translate(0, (1 - rise) ** 2 * 118)
-          drawRobot(c, e, t, true)
+          else if(this.bossInfo.entrance==='drop' && !e.vane && !e.suit)c.translate(0,-(1-rise)*227)
+          else if(!e.hive && !e.vane && !e.hoist && !e.suit)c.translate(0, (1 - rise) ** 2 * 118)
+          if(!this.gunRoute || !drawSceneUnit(c,e,t,this,reducedMotion))drawRobot(c,e,t,true)
           c.restore()
         }
       }
@@ -1621,14 +1804,15 @@ export class Game {
         if(e.lane && this.stageId==='shipwreck_dunes') sandTell(c,e,t,reducedMotion)
         else if (e.lane) {
           const [start, end, height] = e.lane
+          const laneFloor=this.rail && this.room.cars.length?e.base+14:floor
           const step = Math.sign(end - start)
           c.fillStyle = e.info.color + '38'
-          c.fillRect(Math.min(start, end) - 15, floor - height, Math.abs(start - end) + 30, height)
+          c.fillRect(Math.min(start, end) - 15, laneFloor - height, Math.abs(start - end) + 30, height)
           c.fillStyle = '#ffdb80'
           for (let x = start; (end - x) * step > 0; x += 19 * step) {
-            c.fillRect(x, floor - 7, 5, 2)
-            c.fillRect(x + step * 4, floor - 5, 5, 2)
-            c.fillRect(x, floor - 3, 5, 2)
+            c.fillRect(x, laneFloor - 7, 5, 2)
+            c.fillRect(x + step * 4, laneFloor - 5, 5, 2)
+            c.fillRect(x, laneFloor - 3, 5, 2)
           }
         }
         if (e.mound) {
@@ -1641,7 +1825,7 @@ export class Game {
         c.save()
         if (e.arrives > t) c.globalAlpha = 0.45
         if (e.entry) enterDeck(c,this,e)
-        if (!this.gunRoute || !drawSceneUnit(c,e,t)) drawRobot(c,e,t,true)
+        if (!this.gunRoute || !drawSceneUnit(c,e,t,this,reducedMotion)) drawRobot(c,e,t,true)
         c.restore()
         if (e.courier) {
           const x = Math.round(e.x), y = Math.round(e.y)
@@ -1687,6 +1871,11 @@ export class Game {
         if (e.kind==='archon') deckCannon(c,e,t,reducedMotion)
         else for (const path of e.beams ?? e.tell ?? []) {
           const firing = Boolean(e.beams)
+          if(e.hoist && (e.clawSweep || e.combat.special))continue
+          if(e.suit && firing && e.combat.move==='cross'){
+            crossTrail(c,path,reducedMotion)
+            continue
+          }
           if (firing && e.electrodes) {
             const [x, y, tx] = path
             const span = tx - x
@@ -1701,6 +1890,8 @@ export class Game {
             }
             continue
           }
+          c.save()
+          c.lineJoin='round'
           c.beginPath()
           c.moveTo(path[0], path[1])
           for (let i = 2; i < path.length; i += 2) c.lineTo(path[i], path[i + 1])
@@ -1719,7 +1910,8 @@ export class Game {
             c.strokeStyle = '#fff6d8'
             c.lineWidth = 3
             c.stroke()
-          } else c.setLineDash([])
+          }
+          c.restore()
         }
         if (e.combat?.phase === 'counter' && e.tell) {
           const [x, y] = e.combat.mark
@@ -1737,44 +1929,24 @@ export class Game {
         }
       }
     }
-    if (this.lesson) drawLessonStation(c,this.lesson)
-    if (this.lesson && this.lesson.phase !== 'approach') {
-      const { target, ports, exitX } = this.lesson
-      if (target) {
-        drawRobot(c, target, t)
-        c.strokeStyle = '#ffe284'
-        c.lineWidth = 1
-        c.strokeRect(target.x - 18, target.y - 12, 36, 24)
-      } else {
-        for (const port of ports) drawRelay(c, port, lessonFireTop)
-        c.fillStyle = '#fc645630'
-        c.fillRect(ports[0] - 10, floor - 5, ports.at(-1) - ports[0] + 20, 5)
-        c.fillStyle = '#72ffc8'
-        c.fillRect(exitX, floor - 40, 2, 40)
-        c.beginPath()
-        c.moveTo(exitX + 2, floor - 40)
-        c.lineTo(exitX + 18, floor - 34)
-        c.lineTo(exitX + 2, floor - 28)
-        c.fill()
-      }
-    }
-    if (this.isReactor && this.result === 'win') {
-      const wreck = this.reactor.tracked[0]
-      const fall = reducedMotion ? 1 : Math.min(1, (t - this.director.clearAt) * 3)
-      c.save()
-      c.translate(0, (floor - 31 - wreck.y) * fall * fall)
-      drawRobot(c, wreck, t, true)
-      c.restore()
-    }
+    if(this.room.kind==='boss' && this.info.model==='welder')drawDuoDevice(c,this,this.challenge.devices[1],reducedMotion)
+    if (this.lesson || this.lessonField) drawTraining(c,this,reducedMotion)
     // Only these scripted shots are harmless. Keep them behind the signal
     // and the two heroes, whichever side the drill was on when it fell.
     if (this.signaling) drawReactorOrdnance(c,this,cam,reducedMotion)
     if (this.stageId==='shipwreck_dunes' && (this.finale || this.result==='win'))
       duneRescue(c,this,reducedMotion)
     const teammate = this.teammate
-    if (teammate?.hp) drawHero(c, teammate, t, true, false)
+    if (teammate?.hp) {
+      const cue=this.director.growthCue
+      if(this.entering && cue && cue.overload && cue.before[teammate.pilot].down && t<cue.at) {
+        glow(c,teammate.pilot==='lu'?'#ffc347':'#3cffff',teammate.x,teammate.y-4,13,4,.7)
+      }else if(teammate.missedCar)drawRailFall(c,teammate,t,false)
+      else drawHero(c,teammate,t,true,false)
+    }
     if (this.p.hp && !this.brawl) {
-      drawHero(c, this.p, t, true)
+      if(this.p.missedCar)drawRailFall(c,this.p,t,true)
+      else drawHero(c, this.p, t, true)
       if (this.info.duo && !this.entering) {
         const { x, y, pilot } = this.p
         c.fillStyle = pilots[pilot].color
@@ -1795,8 +1967,15 @@ export class Game {
     c.restore()
     if (this.isReactor) drawReactorForeground(c, this, cam, t)
     else drawSoloForeground(c,this,cam,reducedMotion)
-    if (escape) restoreLights(c, t-cell.at, reducedMotion)
-    else if (!this.entering && this.result !== 'win') this.hud(c)
+    if (!this.entering && this.result !== 'win') {
+      if(this.rail && this.room.cars.length && this.p.y<95) {
+        c.save()
+        c.globalAlpha=.34+.66*clamp((this.p.y-39)/56,0,1)
+        this.hud(c,reducedMotion)
+        c.restore()
+      }else this.hud(c,reducedMotion)
+      if (this.brawl) drawStreak(c, this, reducedMotion)
+    }
     else if (this.director.growthCue) drawGrowth(c,this,reducedMotion)
   }
 
@@ -1828,7 +2007,7 @@ export class Game {
     c.restore()
   }
 
-  hud(c) {
+  hud(c,reducedMotion) {
     const p = this.p
     c.fillStyle = '#051020df'
     c.fillRect(8, 7, 115, 31)
@@ -1844,7 +2023,13 @@ export class Game {
     c.fillText('DASH', 14, 33)
     const recharge = this.brawl ? 1.2 : 1.1
     c.fillRect(37, 28, Math.floor(79 * (1 - Math.max(0, p.recharge) / recharge)), 4)
-    let y = 40
+    // The left ledge is a real escape route. During giant encounters
+    // keep consumables below the floor, away from a jumping player's face.
+    const leavingStation=(this.room.id==='departure'||this.room.id==='escortGate') && !this.gate
+    const wide=this.room.kind==='boss' && (this.bossInfo.giant || this.bossInfo.model==='angel') ||
+      leavingStation || this.rail && this.room.cars.length>0
+    let y=wide?258:40
+    if(wide)c.save()
     if (this.hasSkill) {
       const pilot = pilots[p.pilot]
       c.fillStyle = '#051020df'
@@ -1867,7 +2052,8 @@ export class Game {
         c.fillStyle = n < p.charge ? pilot.color : '#44516a'
         c.fillRect(14 + n * 10.5, y + 15, 9, 4)
       }
-      y += 24
+      if(wide)c.translate(124,3)
+      else y += 24
     }
     // During the scripted run-in shots cannot be fired. Leave the ridge
     // below the skill meter clear for the rider approaching from the left.
@@ -1878,19 +2064,23 @@ export class Game {
       c.fillStyle = this.grenades ? palette.G : '#ff8b74'
       c.font = 'bold 10px "Microsoft YaHei",sans-serif'
       c.fillText('H  追踪榴弹　' + this.grenades + ' / ' + grenadeCapacity, 14, y + 12)
-      y += 18
+      if(!wide)y += 18
     }
     if (p.power && !signaling) {
+      if(wide)c.translate(248,0)
       c.fillStyle = '#051020df'
       c.fillRect(8, y, 53, 16)
       c.fillStyle = palette[p.power]
       c.font = 'bold 11px monospace'
       c.fillText(p.power + '  ' + Math.ceil(p.timer) + 's', 14, y + 12)
-      y += 18
+      if(wide)c.translate(-248,0)
+      else y += 18
     }
+    if(wide)c.translate(124,-3)
     if (this.isReactor && this.room.index >= 2) drawWeaponBadge(c, p, y, this.time)
     else if (this.gunRoute && p.captured && !signaling) drawToolBadge(c,this,y)
-    if (this.brawl) drawBrawlHud(c,this)
+    if(wide)c.restore()
+    if (this.brawl) drawBrawlHud(c,this,reducedMotion)
     c.font = 'bold 12px monospace'
     c.fillStyle = '#ffbf31'
     c.fillText('SCORE', 376, 23)
@@ -1929,7 +2119,12 @@ export class Game {
           56
         )
         c.textAlign = 'start'
-        if (teammate.captured) drawPartnerGear(c,teammate)
+        if (teammate.captured) {
+          c.save()
+          if(this.rail && this.room.cars.length)c.translate(-362,-23)
+          drawPartnerGear(c,teammate)
+          c.restore()
+        }
       }
       c.fillStyle = this.comboReady ? '#143d42' : '#051020df'
       c.fillRect(184, 33, 144, 15)
@@ -1980,14 +2175,15 @@ export class Game {
         c.fillText(status, 256, waveY + 11)
       }
     }
-    if (this.time < this.until && !this.result && !this.finale && !this.artifactHold) {
-      const row=this.info.duo && this.gate?.waves.length && this.gate.alive ? 68 : 52
-      c.font = 'bold 14px "Microsoft YaHei",sans-serif'
+    if (this.rail && this.rail.assembled && this.time-this.rail.assembled<1.89) drawPartAssembly(c,this.image.extras)
+    else if (this.time < this.until && !this.result && !this.finale && !this.artifactHold) {
+      const row=this.rail && fight?87:wide&&!this.info.duo?33:this.info.duo && this.gate?.waves.length && this.gate.alive ? 68 : 52
+      c.font = (wide?'bold 11px':'bold 14px')+' "Microsoft YaHei",sans-serif'
       const w = Math.ceil(c.measureText(this.notice).width / 2) + 16
       c.fillStyle = '#031224d9'
-      c.fillRect(256 - w, row, w * 2, 29)
+      c.fillRect(256 - w, row, w * 2, wide?20:29)
       c.fillStyle = '#ffcd44'
-      c.fillText(this.notice, 256, row+20)
+      c.fillText(this.notice, 256, row+(wide?14:20))
     }
     c.textAlign = 'start'
   }

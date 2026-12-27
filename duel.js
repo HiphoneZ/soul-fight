@@ -1,12 +1,13 @@
 import { stepFeet, duelScale, footCycle } from './stride.js'
 import { signatureKeys, signatureEdge, signatureOpener, holdOpener, jumpWindow, signatureTrack, stepSignature } from './signature-moves.js'
 import { lines } from './duel-lines.js'
-import { playerMoves, opponentMoves, chooseAction } from './duel-moves.js'
+import { playerMoves, opponentMoves, chooseAction, readPattern } from './duel-moves.js'
 import { finisherTrack, sampleFinisher } from './duel-finisher.js'
 import { throwInput, throwTrack, sampleThrow } from './grapple.js'
 import { airStrike, groundStrike, isAirStrike, kickStart, punchStart,
-  launchFrames, launchLift, launchTravel, pursuitArc } from './martial-frames.js'
-import { beats, flurryCooldown, flurryInput, kickLift } from './flurry.js'
+  launchFrames, launchLift, launchTravel } from './martial-frames.js'
+import { pursuitTrack, queuePursuit, stepPursuit, releasePursuit, pursuitDamage, pursuitEnergy } from './pursuit.js'
+import { beats, flurryCooldown, flurryInput, kickLift, chestGap, retreat } from './flurry.js'
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const ring=x=>clamp(x,36,476)
@@ -21,12 +22,13 @@ function fighter(skin, hp, hero) {
     skin,hp,max:hp,red:hp,color:color[skin],hero,x:hero?129:383,y:0,face:hero?1:-1,
     guard:false,low:false,walk:0,velocity:0,vertical:0,move:null,cd:0,safe:0,hit:0,stun:0,
     block:0,crack:0,braced:0,braceTimer:0,speed:0,down:0,half:false,charge:0,combo:0,comboTime:0,backHit:0,
-    columnCd:0,reply:false,blinkCounter:false,airUsed:false
+    columnCd:0,patternTime:0,patternCount:0,pattern:'',reply:false,blinkCounter:false,airUsed:false
   }
 }
 
-function see(hero) {
-  return {x:hero.x, air:hero.y>0, attacking:Boolean(hero.move), down:hero.down, safe:hero.safe,
+function see(hero,signature) {
+  const opening=signature && signature.frame===tick?'signature':hero.move && hero.move.age===tick?hero.move.name:null
+  return {opening,x:hero.x, air:hero.y>0, attacking:Boolean(hero.move), down:hero.down, safe:hero.safe,
     low:hero.low || hero.move && hero.move.name==='sweep'}
 }
 
@@ -62,7 +64,7 @@ export class Duel {
     this.readAt=0
     this.plan=null
     this.buffer=null
-    this.signatureMove=this.toss=this.flurry=this.finisher=null
+    this.clinch=this.pursuit=this.signatureMove=this.toss=this.flurry=this.finisher=null
     this.signatureIntent=this.kickIntent=this.flurryWait=0
     this.jumpAt=-10
     this.throwIntent=false
@@ -72,6 +74,7 @@ export class Duel {
     this.halfLine=0
     this.sinceBreak=Infinity
     this.summon=false
+    this.visor=this.finishPosition=null
     this.rings=[]
   }
 
@@ -94,7 +97,11 @@ export class Duel {
     if (phase==='prize') this.sound('discovery')
   }
 
-  get paired() { return this.signatureMove || this.toss || this.flurry || this.finisher }
+  get paired() { return this.clinch || this.pursuit || this.signatureMove || this.toss || this.flurry || this.finisher }
+
+  get radioCall(){
+    return this.info.id==='duel1' && this.phase==='intro' && this.line && this.line[0]==='林汐'
+  }
 
   get line() {
     if (this.phase==='fight') return this.halfLine && !this.paired?this.script.half[0]:null
@@ -114,18 +121,35 @@ export class Duel {
     if (phase==='ready') {
       if (age>=57) this.scene('fight')
     } else if (phase==='ko') {
+      if(this.pursuit)this.stepPursuit()
       if (p.move) this.move(p,e)
       if (!e.hp && e.launch) this.fly(e)
+      if(!e.hp && e.skin!=='staff' && !this.pursuit && !e.launch && !p.move && age>=18){
+        // Finish on the same side of the ring as the last hit. The winner
+        // lowers guard and steps away, without changing the scored position.
+        if(!this.finishPosition){
+          const dir=Math.sign(e.x-p.x) || p.face
+          const ex=dir>0?Math.max(152,e.x):Math.min(360,e.x)
+          const px=clamp(ex-dir*Math.max(151,Math.abs(e.x-p.x)),60,452)
+          this.finishPosition={p:p.x,e:e.x,dir,px,ex,at:age}
+        }
+        this.camera*=.945
+      }
       if (age<70) return
       if (!p.hp) return this.settle('lost')
       if (e.skin==='pilot') this.scene('switch')
       else this.scene('outro')
     } else if (phase==='catch') {
+      const {fromP,fromE,dir,pivot}=this.catchStart
+      const u=clamp(age/25,0,1)
+      const k=u*u*(3-2*u)
+      e.x=fromE+(pivot-fromE)*k
+      p.x=fromP+(pivot+dir*50-fromP)*k
       if (age>=30 || skip || press.has('i')) {
         // Stage the throw with enough space on its landing side, even in a corner.
-        e.face=Math.sign(p.x-e.x) || -p.face
+        e.face=dir
         p.face=-e.face
-        e.x=clamp(e.x,e.face>0?185:116,e.face>0?396:327)
+        e.x=pivot
         this.startX=p.x=e.x+e.face*50
         this.exitX=e.x-e.face*127
         this.scene('trick')
@@ -202,9 +226,9 @@ export class Duel {
     this.bannerTime=42
   }
 
-  impact(x,y,color,power) {
+  impact(x,y,color,power,slamFrame=null) {
     this.shake=Math.max(this.shake,power*0.35)
-    this.effects.push({x,y,color,power,age:0})
+    this.effects.push({x,y,color,power,age:0,slamFrame})
   }
 
   attack(f,spec,direction=f.face) {
@@ -219,7 +243,7 @@ export class Duel {
     } else if (m.name==='super') {
       f.charge=0
       this.sound(f.skin==='lu'?'shield':'cloak')
-      this.banner(f.skin==='lu'?'光盾震击':'折光连踢',f.color)
+      this.banner(f.skin==='lu'?'破浪七击':'折光连踢',f.color)
     } else if (m.level==='throw') this.sound('redWarn')
     else if (m.level==='break') this.sound('hammerWind')
     else if (m.blink) {
@@ -238,6 +262,7 @@ export class Duel {
   }
 
   bufferKeys(keys,press) {
+    if(this.pursuit)return queuePursuit(this.pursuit,press)
     if (this.paired) return
     const dx=axis(keys)
     const lin=this.p.skin==='lin'
@@ -272,15 +297,12 @@ export class Duel {
       if (f.y>0) {
         if ((key==='j'||key==='k') && !f.airUsed && !m) next=airStrike(key)
       } else if (m && m.name==='recoil' && m.contact && this.e.launch && m.age>=m.end && jumpAttack) {
-        const gap=(this.e.x-f.x)*f.face
-        this.jumpAt=this.age
-        const arc=pursuitArc(this.e.launch,gap,ringScale,moves[jumpAttack].start,jumpAttack==='plunge')
-        f.vertical=arc.vertical
-        f.speed=arc.speed*f.face
-        this.buffer=null
+        const automatic=dir===f.face && !this.flurryWait
+        this.pursuit=pursuitTrack(this.e,f.face,jumpAttack==='plunge'?'j':'k',automatic,
+          f.skin==='lin',false,f.x,64,448,ringScale,Math.min(3,4-f.combo))
+        this.e.launch=null
+        this.lockPair(f.face)
         this.sound('jump')
-        this.attack(f,moves[jumpAttack])
-        f.move.pursuit=arc
         return
       } else if (!m || jumpAttack && m.age<m.start && !m.contact &&
           (jumpAttack==='air'?kickStart(m.name):punchStart(m.name))) {
@@ -370,6 +392,9 @@ export class Duel {
     const m=f.move
     if (m && !holdOpener) {
       m.age+=tick
+      // A connected palm plants the lead foot and draws back the rear
+      // foot. A miss or a block still leaves Qin in reach for the punish.
+      if (m.name==='palm' && m.contact && !m.blocked && m.age>=m.end)f.x-=m.direction*1.5*tick
       if (m.name==='back' && m.age<=m.start) f.x-=f.face*16*tick/m.start
       if (m.name==='step' && active(m)) f.x+=m.direction*(f.skin==='lin'?119:102)*tick/14
       if (m.name==='super' && f.skin==='lin' && m.age<=8)
@@ -385,7 +410,7 @@ export class Duel {
           f.face=Math.sign(target.x-f.x)||-f.face
           this.impact(f.x,209,f.color,5)
         }
-      } else if (m.travel && active(m)) f.x+=m.direction*m.travel*tick/(m.end-m.start)
+      } else if (m.travel && active(m) && !m.contact) f.x+=m.direction*m.travel*tick/(m.end-m.start)
       else if (m.name==='columns') {
         for (const r of this.rings) if (m.age===r.when) this.sound('beam')
       } else if (m.age<=m.start && m.name!=='back' && m.name!=='step' &&
@@ -407,19 +432,16 @@ export class Duel {
         }
         f.move=null
         if (!f.hero && m.name==='step') f.reply=true
-        else if (!f.hero) this.plan={type:'idle',frames:6}
+        else if (!f.hero) this.plan=m.contact && !m.blocked?null:{type:'idle',frames:6}
       }
     }
     if (f.launch) this.fly(f)
     else if (f.y>0 || f.vertical) {
       if (!m || !m.aerial) {
-        if (m && m.pursuit) f.vertical-=m.pursuit.gravity*tick
-        else {
-          if (m && m.name==='plunge' && m.age>=m.start) f.vertical=Math.min(f.vertical,m.age>=m.end?-6:-1.35)
-          f.vertical-=0.24*tick
-        }
+        if (m && m.name==='plunge' && m.age>=m.start) f.vertical=Math.min(f.vertical,m.age>=m.end?-6:-1.35)
+        f.vertical-=0.24*tick
         f.y=Math.max(0,f.y+f.vertical*tick)
-        if (f.airUsed && m && (!m.pursuit || m.age<=m.start)) f.x+=f.speed*tick
+        if (f.airUsed && m) f.x+=f.speed*tick
         if (!f.y) {
           f.vertical=0
           f.airUsed=false
@@ -504,7 +526,9 @@ export class Duel {
     if (front && t.guard && canGuard) {
       m.blocked=true
       t.block=m.name==='sweep'?6:m.name==='smash'?13:m.name==='heel'?6:m.name==='hook'?2:m.light?8:13
-      if (!t.hero && (['hook','smash'].includes(m.name) || m.name==='heel' && this.random()>0.3 || m.name==='sweep')) {
+      const readEnd=t.patternCount>=3 && (['drive','heel','knee'].includes(m.name) ||
+        m.name==='jab' && t.patternCount%3===0)
+      if (!t.hero && (readEnd || ['hook','smash'].includes(m.name) || m.name==='heel' && this.random()>0.3 || m.name==='sweep')) {
         this.plan=null
         t.reply=true
       }
@@ -534,6 +558,7 @@ export class Duel {
       } else t.braced=0
       return
     }
+    if(m.level==='throw')return this.startClinch(f,t,m)
     if (f.hero) {
       t.reply=false
       if (m.name==='sweep' && t.guard && !t.low) this.onEvent('sweep','standing')
@@ -591,12 +616,56 @@ export class Duel {
       t.vertical=2.5
       t.velocity=f.face*(m.push || 40)*0.26
       f.comboTime=0
-      if (m.level==='throw') {
-        t.thrown=true
-        t.vertical=5.6
-        t.velocity=-f.face*12
-      }
     }
+  }
+
+  startClinch(f,t,m) {
+    // Shen lifts then slams forward. Qin plants a foot and turns the
+    // attacker over his shoulder. Keep both feet inside the ropes.
+    const qin=m.name==='toss'
+    const dir=f.face
+    const end=qin?-dir:dir
+    const pivot=end>0?Math.min(f.x,380):Math.max(f.x,132)
+    this.clinch={age:0,from:f.x,victim:t.x,dir,end,pivot,qin}
+    this.plan=this.buffer=t.move=null
+    t.guard=t.low=false
+    t.walk=t.velocity=t.vertical=t.stun=t.block=f.velocity=0
+    f.comboTime=t.comboTime=0
+    this.stats.perfect=false
+    this.impact(t.x-dir*9,198,f.color,4)
+    this.freeze=3
+    this.sound('armorPing')
+  }
+
+  stepClinch(){
+    const {e,p,clinch:g}=this
+    const a=g.age+=tick
+    const m=e.move
+    m.age+=tick
+    const brace=clamp(a/13,0,1)
+    e.x=g.from+(g.pivot-g.from)*brace*brace*(3-2*brace)
+    const grip=clamp(a/6,0,1)
+    const lift=clamp((a-4)/10,0,1)
+    const slam=clamp((a-14)/9,0,1)
+    const close=(g.victim-g.from)*(1-grip)+g.dir*29*grip
+    const swing=close*(1-lift)+g.end*(5*lift+77*slam*slam)
+    p.x=ring(e.x+swing)
+    const high=g.qin?66:89
+    p.y=high*Math.sin(lift*Math.PI*.5)*(1-slam*slam)
+    if(a===10)this.sound('rush')
+    if(a===14)e.face=g.end
+    if(a<23)return
+    this.clinch=null
+    p.face=-g.end
+    p.y=0
+    p.down=10
+    p.thrown=true
+    p.hit=7
+    this.gain(e,8)
+    this.impact(p.x,244,e.color,15)
+    this.freeze=6
+    this.sound('stomp')
+    this.afterDamage(p,this.deduct(e,p,m.name,m.damage))
   }
 
   timers(f) {
@@ -637,22 +706,29 @@ export class Duel {
 
   afterDamage(t,finale) {
     if (finale || !t.hp) {
-      if (finale) t.launch=null
+      if (finale) this.pursuit=t.launch=null
       this.rings=[]
       this.halfLine=this.bannerTime=0
       this.plan=this.signatureMove=this.toss=this.flurry=this.finisher=null
       for (const actor of this.pair) {
         actor.guard=actor.low=false
         const m=actor.move
-        if (actor.hero && !t.hero && !finale && m && (m.name==='recoil' || m.name==='back' || m.forwardOpener || m.pursuit)) continue
+        if(this.pursuit)continue
+        if (actor.hero && !t.hero && !finale && m && (m.name==='recoil' || m.name==='back' || m.forwardOpener)) continue
         actor.move=null
         actor.walk=actor.velocity=actor.vertical=actor.y=0
+      }
+      if(finale){
+        const dir=Math.sign(this.p.x-this.e.x) || -this.p.face
+        this.catchStart={fromP:this.p.x,fromE:this.e.x,dir,
+          pivot:clamp(this.e.x,dir>0?185:116,dir>0?396:327)}
       }
       this.scene(finale?'catch':'ko')
       return true
     }
     if (!t.hero && !t.half && t.hp<=t.max/2) {
       t.half=true
+      if(t.skin==='anchor')this.visor={at:this.time,x:t.x+t.face*12,y:248-t.y-(this.paired?52:88),dir:t.face}
       this.onEvent('half',t.skin)
       if (t.skin!=='pilot') {
         this.halfLine=168
@@ -699,7 +775,7 @@ export class Duel {
     }
     if (dx && !this.flurryWait && early && this.inReach(dx,96) &&
         (!p.y || p.vertical>0 && this.age-this.jumpAt<=6)) {
-      const gap=78
+      const gap=chestGap*ringScale
       // Reserve space for the full prone and airborne silhouettes at the rail.
       const freeSpace=(dx>0?448-p.x:p.x-64)-gap
       const start=Math.min(freeSpace,Math.max(0,(e.x-p.x)*dx-gap))
@@ -751,7 +827,9 @@ export class Duel {
       this.countSpecial()
       const finale=this.deduct(p,e,'super',hit.damage,s.damage-hit.damage)
       this.freeze=hit.stop
-      this.impact(e.x+e.face*13,248-e.y-hit.height,p.color,hit.power)
+      // Preserve the ground contact pose if this hit ends the round.
+      const slamFrame=hit.shield ? s.keys[s.index] : null
+      this.impact(e.x+e.face*13,248-e.y-hit.height,p.color,hit.power,slamFrame)
       this.sound(hit.cue)
       if (this.afterDamage(e,finale)) return
     }
@@ -780,7 +858,7 @@ export class Duel {
     const slam=name==='backThrow'
     this.freeze=slam?6:last?5:1
     e.hit=last?6:3
-    this.impact(e.x+(slam?0:e.face*15),slam?242:198-e.y,guarded?'#b6ecff':p.color,slam?19:last?12:5)
+    this.impact(e.x+(slam?0:e.face*15),slam?242:(name==='flurry'?187:198)-e.y,guarded?'#b6ecff':p.color,slam?19:last?12:5)
     this.sound(guarded?'armorPing':last?'hammerHit':'jab')
     this.afterDamage(e,finale)
   }
@@ -788,6 +866,23 @@ export class Duel {
   stepSignatureMove() {
     const {p,e,signatureMove:s}=this
     const beat=stepSignature(s,tick,e.hp)
+    // After recognising a repeated high opener, start a visible reply as
+    // the attacker recoils. Even the fastest reply leaves five free frames
+    // after the original 27-frame guard sequence. No input is read here.
+    if(s.blocked && s.frame===11 && e.pattern==='signature' && e.patternCount>=2) {
+      s.reply=opponentMoves[({anchor:'slide',mist:'pierce',pilot:'shoulder',staff:'staff'})[e.skin]]
+    }
+    if(s.reply) {
+      const u=clamp((s.frame-11)/14,0,1)
+      const gap=Math.abs(s.ex-s.px)
+      const reach=gap+Math.max(0,(e.skin==='staff'?85:141)-gap)*u*u*(3-2*u)
+      const mid=(s.px+s.ex)*.5
+      const focus=clamp(mid,48+reach*.5,464-reach*.5)
+      s.px=focus-s.dx*reach*.5
+      s.ex=focus+s.dx*reach*.5
+      if(s.frame===s.end-s.reply.start+5)this.attack(e,s.reply)
+      else if(e.move)e.move.age+=tick
+    }
     p.x=s.px
     p.y=s.lift
     p.face=s.lin && !s.blocked && s.frame>=20?-s.dx:s.dx
@@ -816,8 +911,8 @@ export class Duel {
     if (s.frame<s.end) return
     this.signatureMove=null
     if (s.finale || !e.hp) return this.afterDamage(e,s.finale)
-    if (s.blocked) { e.guard=true; e.block=6; e.reply=true }
-    else e.down=17
+    if (!s.blocked)e.down=17
+    else if (!s.reply) { e.guard=true; e.block=6; e.reply=true }
     p.comboTime=0
   }
 
@@ -845,6 +940,39 @@ export class Duel {
     }
   }
 
+  stepPursuit() {
+    const {p,e,pursuit:s}=this
+    const impact=stepPursuit(s,tick)
+    p.x=s.x
+    p.y=s.lift
+    e.x=s.ex
+    e.y=s.enemyLift
+    if (impact) {
+      this.countSpecial()
+      if(s.count===1)this.banner(s.label,p.color)
+      const damage=pursuitDamage(s,true)
+      const airborne=p.y>0 && e.y>0
+      const finale=this.deduct(p,e,'pursuit',damage,s.spent)
+      s.spent+=damage
+      this.gain(p,pursuitEnergy(s))
+      if(!e.hp) {
+        releasePursuit(s)
+        if(airborne)this.onEvent('airKO')
+      }
+      e.hit=5
+      this.freeze=s.release?5:s.sequence?1.5:3
+      this.impact(e.x-s.dx*15,207-e.y,p.color,s.release?13:6)
+      this.sound(s.release?'hammerHit':'jab')
+      if(this.afterDamage(e,finale))return
+    }
+    if (!s.done)return
+    this.pursuit=null
+    if (s.sequence && s.count)this.flurryWait=flurryCooldown*60
+    p.comboTime=0
+    p.stun=4
+    if(e.hp)e.down=16
+  }
+
   stepFlurry() {
     const {p,e,flurry:s}=this
     const {dx,guarded}=s
@@ -852,9 +980,9 @@ export class Duel {
     if (s.release) {
       s.age=frame-53
       const k=s.age/17
-      p.y=65*(1-k*k)
+      p.y=(kickLift(53)+3)*ringScale*(1-k*k)+6*Math.sin(k*Math.PI)
       e.x=clamp(s.exit+dx*(guarded?22:54)*k,64,448)
-      e.y=p.y+15*Math.sin(k*Math.PI)
+      e.y=0
       if (k>=1) {
         this.flurry=null
         this.flurryWait=flurryCooldown*60
@@ -865,14 +993,13 @@ export class Duel {
       }
       return
     }
-    const lift=Math.max(0,Math.min(1,(frame-9)/7))
     const first=Math.min(1,frame/9)
     const step=first*first*(3-2*first)
-    const travel=dx*s.travel*Math.max(0,(frame-9)/44)
+    const travel=dx*s.travel*retreat(frame)
     p.x=s.from+dx*s.start*step+travel
-    p.y=s.fromY*(1-step)+kickLift(frame,lift)*2.03*step
-    e.x=s.tx+(s.from+dx*(s.start+78)-s.tx)*step+travel
-    e.y=p.y*lift
+    p.y=s.fromY*(1-step)+(kickLift(frame)+3)*ringScale*step
+    e.x=s.tx+(s.from+dx*(s.start+chestGap*ringScale)-s.tx)*step+travel
+    e.y=0
     s.age+=tick
     if (frame!==beats[s.count]) return
     s.age=0
@@ -918,12 +1045,15 @@ export class Duel {
     const busy=this.paired
     if (!busy && free(p) && !p.y) p.face=Math.sign(e.x-p.x)||p.face
     if (!busy && free(e) && !e.y) e.face=Math.sign(p.x-e.x)||e.face
-    this.history[this.readAt]=see(p)
+    this.history[this.readAt]=see(p,this.signatureMove)
+    readPattern(e,this.history[(this.readAt+5)%25].opening)
     if (!busy) this.think()
     this.readAt=(this.readAt+1)%25
     if (!busy) this.startSpecial()
     if (this.paired) {
-      if (this.signatureMove) this.stepSignatureMove()
+      if (this.clinch) this.stepClinch()
+      else if (this.pursuit) this.stepPursuit()
+      else if (this.signatureMove) this.stepSignatureMove()
       else if (this.toss) this.stepThrow()
       else if (this.flurry) this.stepFlurry()
       else this.stepFinisher()

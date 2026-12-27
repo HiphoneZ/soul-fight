@@ -1,12 +1,15 @@
 import { stepFeet, brawlScale, footCycle, guardSteps } from './stride.js'
 import { signatureKeys, signatureEdge, signatureOpener, holdOpener, jumpWindow, signatureTrack, stepSignature } from './signature-moves.js'
 import { play } from './audio.js'
-import { advanceCell } from './cell-break.js'
+import { beginDisarm, disarmStep } from './disarm.js'
+import { enterShowdown, finishShowdown, showdownScene, officerHit, officerStep, officerParry, resetOfficer } from './brawl-duel.js'
+import { beginUltimate, advanceUltimate } from './brawl-ultimate.js'
 import { floor } from './sectors.js'
 import { applyEnemyHit } from './combat.js'
 import { attacks, cleaverThrust, airStrike, groundStrike, isAirStrike, kickStart, punchStart,
-  launchFrames, launchLift, launchTravel, pursuitArc } from './martial-frames.js'
-import { beginFlurry, advanceFlurry } from './flurry.js'
+  launchFrames, launchLift, launchTravel } from './martial-frames.js'
+import { pursuitTrack, queuePursuit, stepPursuit, releasePursuit, pursuitDamage, pursuitEnergy } from './pursuit.js'
+import { beginFlurry, advanceFlurry, flurryCooldown } from './flurry.js'
 import { throwInput, throwTrack, sampleThrow } from './grapple.js'
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
@@ -14,7 +17,6 @@ const exitOpen = g => g.brawl.cleared && g.room !== g.bossRoom
 const windup = { scrapper:28, baton:30, wardenGuard:24, shade:21 }
 const chains = { j:['jab','hook','smash'], k:['kick','heel'] }
 const travel = {back:-7.5,drive:15,knee:22,recoil:-5.5}
-export const ultimateTiming = {pause:0.12,lock:0.72}
 export const rearContact=(a,age)=>a.rearFirst===true && age<a.start+(a.end-a.start)*.4
 
 export const brawlHealth = {
@@ -67,14 +69,17 @@ export function strikeSpec(name, lin, armed) {
 
 export function createBrawl(game, snapshot) {
   const lin = game.p.pilot === 'lin'
-  return { lin, redHp:game.p.hp, injuredAt:-1, toss:null, signatureMove:null, flurry:null, flurryReadyAt:0, jumpAt:-1, blade: game.room.index >= 6 ? game.info.blade : '', rage:snapshot.rage ?? 0, kills:0,
-    lastRed:-3, lastHit:-3, lastBreak:-3, nextSwing:0, nextAttackAt:0, ultimate:-2, combo:0, stun:0, hitstop:0, dodgeUntil:0,
+  return { lin, redHp:game.p.hp, injuredAt:-1, toss:null, signatureMove:null, pursuit:null, flurry:null, flurryReadyAt:0, jumpAt:-1, blade: game.room.index >= 6 ? game.info.blade : '', rage:snapshot.rage ?? 0, kills:0,
+    lastRed:-3, lastHit:-3, lastBreak:-3, nextSwing:0, nextAttackAt:0, ultimateMove:null, combo:0, stun:0, hitstop:0, dodgeUntil:0,
     scoreChain:0, ultimateCount:[0,0], executions:[0,0], queue:new Set(), corpses:[] }
 }
 
 export function enterBrawlRoom(g) {
   const b = g.brawl
   b.wave = 0
+  b.showdown = null
+  b.streak = null
+  b.lastStreak = null
   b.nextWave = g.time + 0.3
   b.sequence = null
   b.attack = null
@@ -88,8 +93,8 @@ export function enterBrawlRoom(g) {
   const n = g.room.index
   if (!n) {
     if (b.lin) {
-      b.sequence = { kind:'blackout', at:g.time, beat:0, dark:false }
-      g.until = 0
+      b.nextWave = g.time + .1
+      g.p.safe = .65
     } else {
       g.say('lu','武器棚塌了？行，拿拳头开路！',g.p,2.2)
       g.director.radio(g,'qin','两短一长。外海船队交给我！',3.4)
@@ -104,12 +109,12 @@ export function enterBrawlRoom(g) {
     '满气按 I  ·  受击时也能解围',
     b.lin ? 'J 双刃连斩  ·  K 踢退' : 'J 大刀横斩  ·  K 踢退',
     'S + J 上挑  ·  高台有补给',
-    b.lin ? 'I 双刃旋斩可震出隐身刺客' : '拉后 + J  ·  背身横扫',
+    b.lin ? 'I 浮光掠影可识破隐身刺客' : '拉后 + J  ·  背身横扫',
     '小心包抄  ·  红光按 L',
-    b.lin ? '清掉库卫  ·  劈开军备箱' : '截下货运车  ·  劈开押运箱'
+    b.lin ? '击退库卫  ·  挑战近卫教官' : '截下货运车  ·  挑战押运队长'
   ]
   b.hint = guides[n]
-  b.hintUntil = g.time + (n === 0 && b.lin ? 13 : 6)
+  b.hintUntil = g.time + 6
 }
 
 function addRage(g, amount) {
@@ -153,12 +158,13 @@ function cinematic(g, press) {
   const { brawl:b, time:t, p } = g
   const scene = b.sequence
   const age = t-scene.at
-  const skip = age > 0.35 && (press.has('confirm') || press.has('j') || press.has('k'))
-  if (scene.kind === 'blackout') {
-    if (!advanceCell(g,scene,age,skip)) return
-    g.emit('breakout', {})
-    b.hintUntil = t+6
-  } else if (scene.kind === 'armory') {
+  const skip = age+1e-8 >= 0.35 && (press.has('confirm') || press.has('j') || press.has('k'))
+  if (scene.kind === 'armory') {
+    if (scene.phase==='opening') {
+      const u=clamp(age/.26,0,1)
+      p.x=scene.from+(scene.finish-scene.from)*u*u*(3-2*u)
+      p.face=u<.6 && scene.finish<scene.from?-1:1
+    }
     if (scene.phase === 'opening' && age >= 0.4) {
       scene.phase = 'offer'
       play('ready')
@@ -167,20 +173,7 @@ function cinematic(g, press) {
     g.finish(true)
     return
   } else {
-    // The previous room still fills the left half when the runner meets the blade.
-    const pan = Math.min(age / 0.5, 1)
-    g.camera = scene.start + (g.room.x0 - scene.start) * pan * pan * (3 - 2*pan)
-    if (age > 0.68 && !scene.caught) {
-      scene.caught = true
-      g.burst(p.x+16,p.y-30,14,'#ffeac3')
-      play('armorPing')
-    }
-    if (age > 1.06 && !scene.kicked) {
-      scene.kicked = true
-      g.shake = 4
-      play('heavy')
-    }
-    if (age < 1.6 && !skip) return
+    if (!disarmStep(g,scene,age,skip)) return
     b.blade = g.info.blade
     b.hintUntil = t+5
     g.say(p.pilot,b.lin?'一手一把，刚好。暗哨，来比比眼力。':'挺沉，趁手。接下来一刀一个。',p,2.5)
@@ -239,17 +232,20 @@ function hit(g,e,damage,action) {
   if (!applyEnemyHit(g,e,{kind:'brawl', owner:p, action, damage, sourceX:p.x, x:e.x, y:e.y})) return
   b.scoreChain = t-b.lastHit < 1.15 ? b.scoreChain+1 : 1
   b.lastHit = t
-  if (!e.hp) {
+  if(e.duelist)officerHit(g,e,action)
+  if (!e.hp && !e.duelist) {
     b.kills++
-    if (action!=='throw' && action!=='chainPunch' && action!=='swallowDrop') b.corpses.push({kind:e.kind,armed:e.armed,fallen:action==='collision',x:e.x, y:e.y, face:e.face, at:t, side:Math.sign(e.x-p.x)||1,launch:e.launch})
+    if (action!=='pursuit' && action!=='throw' && action!=='chainPunch' && action!=='swallowDrop') b.corpses.push({kind:e.kind,armed:e.armed,fallen:action==='collision',x:e.x, y:e.y, face:e.face, at:t, side:Math.sign(e.x-p.x)||1,launch:e.launch})
     if (e.kind === 'baton') b.lastBaton = e.x
   }
+  return true
 }
 
 function finishMove(g, e) {
   const { brawl:b, p, time:t } = g
   b.execution = {at:t, enemy:e, from:p.x, to:clamp(e.x-e.face*20,g.room.x0+16,g.room.x1-16)}
   b.executions[Number(Boolean(b.blade))]++
+  b.buffer=null
   b.attack = null
   b.stun = 0
   b.dodgeUntil = 0
@@ -262,65 +258,129 @@ function finishMove(g, e) {
   play('dash')
 }
 
+function canFollow(g,e) {
+  return e.hp>0 && !e.entry && !e.hidden && !e.blocking && !e.launch && !e.jump &&
+    !e.duelist && !(g.time<e.downUntil) && Math.abs(g.p.y-e.y-14)<=16 &&
+    Math.abs(g.p.x-e.x)<=(g.brawl.blade ? 116 : 96) && e.x>=g.camera+12 && e.x<=g.camera+500
+}
+
+function followTarget(g,first) {
+  // Never reach through the front rank, even when it is guarding.
+  let left, right
+  for (const e of g.enemies) {
+    if (e===first || e.entry || !e.hp || Math.abs(e.y+14-g.p.y)>16) continue
+    if (e.x<g.p.x) {
+      if (!left || e.x>left.x) left=e
+    } else if (!right || e.x<right.x) right=e
+  }
+  const a=left && canFollow(g,left)
+  const b=right && canFollow(g,right)
+  if (a && (!b || g.p.x-left.x<right.x-g.p.x)) return left
+  return b ? right : null
+}
+
+// Sample the fresh press before hitstop merges queued inputs. The training
+// window counts real playing time, even while the world runs at 1/4 speed.
+export function executionClock(g,dt,press) {
+  const b=g.brawl, a=b.execution
+  if (!a || !a.prompt || a.confirmed) return dt
+  const q=a.prompt
+  if (!canFollow(g,q.target)) {
+    a.prompt=null
+    return dt
+  }
+  if (press.has('j')) {
+    press.delete('j')
+    b.waitForJRelease=true
+    a.confirmed=true
+    return dt
+  }
+  q.remaining-=dt
+  if (q.remaining<=1e-8) a.prompt=null
+  if (!q.training || b.hitstop>0) return dt
+  if (b.streak) b.streak.at+=dt*.25
+  return dt*.25
+}
+
+function startFollow(g,a) {
+  const {p,brawl:b,room:r}=g
+  const e=a.prompt.target
+  const dx=Math.sign(e.x-p.x)||p.face
+  const cross=b.lin && b.blade && e.x+dx*24>=r.x0+16 && e.x+dx*24<=r.x1-16
+  const finish=clamp(e.x+dx*(cross?24:b.lin?-31:b.blade?-38:-21),r.x0+16,r.x1-16)
+  a.follow={e,dx,from:p.x,finish,cross,at:g.time,impact:b.lin && b.blade ? .28 : .23}
+  a.prompt=null
+  p.face=dx
+  e.swing=null
+  b.call=null
+  p.safe=Math.max(p.safe,.58)
+  play(b.blade?'slash':'rush')
+}
+
+function followStep(g,s) {
+  const {p,brawl:b,time:t}=g
+  const u=clamp((t-s.at)/s.impact,0,1)
+  p.x=s.from+(s.finish-s.from)*u*u*(3-2*u)
+  if (u===1 && s.e.hp) {
+    hit(g,s.e,s.e.hp,'followExecution')
+    if (!s.e.hp) {
+      b.doubleLearned=true
+      addRage(g,8)
+      g.emit('doubleKill',{})
+      g.burst(s.e.x,s.e.y-8,12,b.lin?'#8affff':'#ffc36a')
+      b.hitstop=.075
+      g.shake=3
+      play(b.blade?'blade':'crossPunch')
+    }
+  }
+  if (t-s.at>=.55) endExecution(g)
+}
+
 function stepExecution(g) {
-  const { brawl:b, p, time:t } = g
-  const {enemy:e, from,to,at} = b.execution
-  const age = t-at
-  p.x = from + (to-from)*Math.min(1,age/0.24)
-  p.face = Math.sign(e.x-p.x) || p.face
-  if (age >= 0.32 && e.hp) {
+  const {brawl:b,p,time:t}=g
+  const a=b.execution
+  if (a.follow) return followStep(g,a.follow)
+  const {enemy:e, from,to,at} = a
+  const age=t-at
+  p.x=from+(to-from)*Math.min(1,age/.24)
+  p.face=Math.sign(e.x-p.x)||p.face
+  if (!a.scanned && age>=.25) {
+    a.scanned=true
+    const target=followTarget(g,e)
+    if (target) {
+      a.offered=true
+      const duration=b.doubleLearned ? .4 : .8
+      a.prompt={target,remaining:duration,duration,training:!b.doubleLearned}
+      play('ping')
+    }
+  }
+  if (age>=.32 && e.hp) {
     hit(g,e,e.hp,'execution')
     addRage(g,28)
     g.emit('execution',{variant:b.blade||p.pilot})
     g.burst(e.x,e.y-8,8,b.lin?'#7bffff':'#ffb332')
     play(b.blade?'blade':'heavy')
-    g.shake = 2.3
-    b.hitstop = 0.09
+    g.shake=2.3
+    b.hitstop=.09
   }
-  if (age < 0.65) return
-  for (const unit of g.enemies) if (Math.abs(p.x-unit.x)<72 && !unit.entry) scatter(g,unit,51,0.34)
-  b.execution = null
-  p.safe = Math.max(0.14,p.safe)
+  if (age>=.38 && a.confirmed && !e.hp && canFollow(g,a.prompt.target)) return startFollow(g,a)
+  if (age>=.65) endExecution(g)
 }
 
-function ultimate(g) {
-  const { brawl:b, p, time:t } = g
-  b.rage = 0
-  b.ultimate = t
-  b.ultimateCount[Number(Boolean(b.blade))]++
-  b.attack = null
-  b.stun = 0
-  b.dodgeUntil = 0
-  p.safe = Math.max(p.safe,1)
-  let struck=0, revealed=0
-  for (const e of g.enemies) {
-    if (e.entry || !e.hp) continue
-    if (Math.hypot(e.x-p.x, e.y-p.y+15) <= 96) {
-      if (e.hidden && b.lin && b.blade) revealed++
-      scatter(g,e,79,0.85)
-      hit(g,e,b.blade?3:2,'ultimate')
-      struck++
-    } else if (e.swing) {
-      e.swing = null
-      e.readyAt = t+0.44
-    }
-  }
-  g.emit('brawlUltimate',{struck,revealed,followedBreak:t-b.lastBreak<=0.85})
-  play('resonance')
-  play(b.blade?'slash':b.lin?'heavy':'hammerHit',ultimateTiming.pause)
-  play(b.blade?'blade':b.lin?'swing':'hammerHit',b.blade?0.55:0.56)
-  g.shake = 2.5
-  b.hitstop = ultimateTiming.pause
-  banner(g,b.lin ? b.blade?'冰青旋刃绽放':'疾风回旋踢' : b.blade?'圆月旋风斩':'霸气震地拳')
+function endExecution(g) {
+  const {p,brawl:b}=g
+  for (const unit of g.enemies) if (unit.hp && Math.abs(p.x-unit.x)<72 && !unit.entry) scatter(g,unit,51,.34)
+  b.execution=null
+  p.safe=Math.max(.14,p.safe)
 }
 
 function takeAction(g,keys,press,dx) {
   const {brawl:b,p,time:t} = g
   if (press.has('i') && b.rage === 100) {
-    ultimate(g)
+    beginUltimate(g,dx)
     return
   }
-  if (b.stun > 0 || t < b.dodgeUntil || t-b.ultimate < ultimateTiming.lock) return
+  if (b.stun > 0 || t < b.dodgeUntil) return
   if (press.has('l') && p.recharge <= 0) {
     const target = g.enemies.find((e) => e.swing && e.swing.red &&
       e.swing.due-t >= -0.01 && e.swing.due-t <= 17/60 && Math.abs(e.x-p.x) <= (e.kind==='wardenGuard'?132:78)
@@ -342,6 +402,7 @@ function takeAction(g,keys,press,dx) {
   if (!buffered && keys.has('a') && keys.has('d') && key==='j') return
   const dir=buffered?b.buffer.dx:dx
   const low=buffered?b.buffer.low:keys.has('s')
+  const freshJ=buffered && key==='j'
   b.buffer = null
   const chain = chains[key]
   const index = key === b.previous && t < b.chainUntil ? (b.combo+1)%chain.length : 0
@@ -350,6 +411,7 @@ function takeAction(g,keys,press,dx) {
   b.previous = name === chain[index] ? key : ''
   b.combo = index
   startStrike(g,name)
+  b.attack.freshJ=freshJ
   b.driveCombo=continueDrive && index===1
   b.attack.driveFollow=continueDrive
 }
@@ -371,12 +433,11 @@ function startStrike(g,name) {
 function breakObject(g,prop) {
   const {room:r,brawl:b,p} = g
   if (prop.id === 'armory') {
-    if (!b.cleared) return
+    if (!b.cleared || !b.attack.freshJ) return
     p.face = 1
-    p.x = prop.x-31
     p.y = floor
     p.moving = false
-    b.sequence = {kind:'armory',at:g.time,phase:'opening',slot:0,refusals:0}
+    b.sequence = {kind:'armory',at:g.time,phase:'opening',from:p.x,finish:prop.x-31,slot:0,refusals:0}
   } else if (prop.id === 'lamp') r.artifact = { id:'C09',x:prop.x,y:227 }
   else g.items.push({kind:'H',x:prop.x,y:prop.y})
   prop.broken = true
@@ -417,6 +478,7 @@ function resolveStrike(g,a) {
       if (leg) e.kicks = (e.kicks||0) + 1
       if (!breaks && !(leg && e.kicks>=2)) {
         e.guardHit = t
+        if(e.duelist)officerParry(g,e)
         g.burst(e.x,e.y,6,'#63c7ff')
         play('armorPing')
         b.hitstop = 0.035
@@ -476,6 +538,62 @@ function resolveStrike(g,a) {
   }
 }
 
+function startPursuit(g,a) {
+  const {p,brawl:b,room:r}=g
+  const s=b.pursuit=pursuitTrack(a.lifted,a.face,a.follow,a.auto && g.time>=b.flurryReadyAt,
+    b.lin,Boolean(b.blade),p.x,r.x0+18,r.x1-18,1,3)
+  s.target.launch=null
+  s.target.swing=null
+  s.target.hit=0
+  b.attack=b.buffer=null
+  b.previous=''
+  p.guard=p.crouch=p.ground=p.moving=false
+  p.dash=p.vy=0
+  p.face=a.face
+  play('jump')
+}
+
+function advancePursuit(g,dt,press) {
+  const {brawl:b,p,time:t}=g
+  const s=b.pursuit, e=s.target
+  queuePursuit(s,press)
+  const impact=stepPursuit(s,dt*60)
+  p.x=s.x
+  p.y=floor-s.lift
+  e.x=s.ex
+  e.y=floor-14-s.enemyLift
+  e.hit-=dt
+  if (s.sequence && s.count)p.safe=Math.max(p.safe,dt*2)
+  if (impact) {
+    const last=s.count===s.limit
+    const amount=pursuitDamage(s,false)
+    const airborne=p.y<floor && e.y<floor-14
+    hit(g,e,e.hp<=amount+1e-8?e.hp:amount,'pursuit')
+    if (!e.hp) {
+      releasePursuit(s)
+      if(e.duelist && airborne)g.emit('airKO',{})
+    }
+    if(s.count===1)banner(g,s.label,b.lin?'#97fffe':'#ffd789')
+    addRage(g,pursuitEnergy(s))
+    b.hitstop=(last?5:s.sequence?1.5:3)/60
+    g.shake=last?2.8:1
+    g.burst(e.x-s.dx*7,e.y-8,last?12:6,b.lin?'#b5ffff':'#ffb754')
+    play(s.armed && s.last==='j'?'blade':last?'hammerHit':s.last==='j'?'jab':'heavy')
+  }
+  if (!s.done)return
+  if(s.sequence && s.count)b.flurryReadyAt=t+flurryCooldown
+  p.ground=true
+  p.vy=0
+  b.nextSwing=t+.08
+  b.pursuit=null
+  if(e.hp){
+    e.downUntil=t+.28
+    e.stun=.37
+    e.readyAt=t+.58
+    if(e.duelist)resetOfficer(e,t)
+  }
+}
+
 function kickBeat(g,e,damage,last) {
   const {brawl:b,time:t,p}=g
   const {guarded,count}=b.flurry
@@ -487,14 +605,14 @@ function kickBeat(g,e,damage,last) {
     banner(g,'凌空连环踢',tone)
   }
   addRage(g,guarded?1:2)
-  g.burst(e.x-p.face*9,e.y-9,last?18:6,tone)
+  g.burst(e.x-p.face*9,e.y-12,last?18:6,tone)
   b.hitstop=last?5/60:1/60
   g.shake=last?3.6:1.3
   play(guarded?'armorPing':last?'hammerHit':count%2?'jab':'heavy')
 }
 
-const singleLimit={scrapper:2.6,baton:2.5,wardenGuard:2,shade:2}
-const throwDamage={scrapper:2.8,baton:2.75,wardenGuard:2.1,shade:2.2}
+const singleLimit={captain:3,instructor:3,scrapper:2.6,baton:2.5,wardenGuard:2,shade:2}
+const throwDamage={captain:3.6,instructor:3.4,scrapper:2.8,baton:2.75,wardenGuard:2.1,shade:2.2}
 
 function closestBody(g,dx,reach,deck=g.p.y) {
   let nearest
@@ -581,6 +699,7 @@ function advanceSignature(g,dt) {
     e.stun=.47
     e.readyAt=t+.73
     e.enteredAt=Math.min(e.enteredAt,t-.81)
+    if(e.duelist)resetOfficer(e,t)
     e.kicks=0
   }
   p.y=floor
@@ -682,6 +801,7 @@ function advanceThrow(g,dt) {
     e.downUntil=t+0.31
     e.readyAt=t+0.73
     e.enteredAt=Math.min(e.enteredAt,t-0.81)
+    if(e.duelist)resetOfficer(e,t)
   }
   b.toss=null
   b.nextSwing=t+0.08
@@ -689,10 +809,17 @@ function advanceThrow(g,dt) {
 }
 
 function playerStep(g,dt,keys,press) {
+  if (g.brawl.waitForJRelease) {
+    if (!keys.has('j') || press.has('j')) g.brawl.waitForJRelease=false
+    else {
+      keys=new Set(keys)
+      keys.delete('j')
+    }
+  }
   const {brawl:b,p,time:t,room:r} = g
   const dx = Number(keys.has('d')) - Number(keys.has('a'))
   const dodging = t < b.dodgeUntil
-  const locked = b.stun>0 || t-b.ultimate<ultimateTiming.lock
+  const locked = b.stun>0
   if (b.attack && t>=b.attack.at+b.attack.duration) b.attack = null
   if (!dodging && !locked && !press.has('l') && !press.has('i') && beginFlurry(g,keys,press,dx)) {
     play('rush')
@@ -702,26 +829,13 @@ function playerStep(g,dt,keys,press) {
   const start=b.attack
   // Accept a jump strike during the impact pause, but finish showing the
   // upward heel before leaving the floor. A miss, block or KO never cancels.
-  let pursuit=false
   if (ready && start && start.lifted && start.lifted.hp && start.lifted.launch) {
     if (!keys.has('s') && (press.has('w') || keys.has('w') && (press.has('j') || press.has('k')))) {
-      if (keys.has('j') || press.has('j')) start.follow='plunge'
-      else if (keys.has('k') || press.has('k')) start.follow='air'
+      if (keys.has('j') || press.has('j')) start.follow='j'
+      else if (keys.has('k') || press.has('k')) start.follow='k'
+      start.auto=dx===start.face || press.has(start.face>0?'d':'a')
     }
-    if (start.follow && t-start.at>=start.end) {
-      p.ground=false
-      b.jumpAt=t
-      b.launchY=p.y
-      b.buffer=null
-      p.vy=-326
-      play('jump')
-      startStrike(g,start.follow)
-      const gap=(start.lifted.x-p.x)*p.face
-      const arc=pursuitArc(start.lifted.launch,gap,1,b.attack.start*60,start.follow==='plunge',b.blade)
-      b.attack.pursuit=arc
-      p.vy=-arc.vertical*60
-      pursuit=true
-    }
+    if (start.follow && t-start.at>=start.end) return startPursuit(g,start)
   }
   // Jump can be the last key in a chord, but cannot cancel an active hit.
   if (ready && start && p.ground && press.has('w') && !keys.has('s') && t-start.at<start.start &&
@@ -757,8 +871,8 @@ function playerStep(g,dt,keys,press) {
     p.ground=false
   }
   if (ready && p.ground && p.y===floor && throwInput(keys,press) && beginThrow(g)) return
-  if (!chord && !pursuit) takeAction(g,keys,press,dx)
-  if (b.execution) return
+  if (!chord) takeAction(g,keys,press,dx)
+  if (b.execution || b.ultimateMove) return
   const a = b.attack
   const waiting=a && ready && canStartSignature(g) &&
     stepsFromContact(a,t,dt)===0 && !a.contacts.size &&
@@ -781,11 +895,15 @@ function playerStep(g,dt,keys,press) {
     vx=a.face*a.travel*stride/a.start
   }
   if (a && a.name==='sweep' && b.lin && elapsed<0.14) vx=a.face*165
-  if (a && a.pursuit) vx=elapsed<a.start?a.face*a.pursuit.speed*60:0
   // Holding the last wind-up pose must not replay its forward stride.
   if (waiting) vx=0
   if (blocking) vx *= 0.54
   if (locked || p.crouch) vx=0
+  if (b.knockback) {
+    const travel=b.knockback*Math.min(1,dt*19)
+    b.knockback=locked && Math.abs(b.knockback)>.1?b.knockback-travel:0
+    vx+=travel/dt
+  }
   if (t<b.dodgeUntil) vx=sliding?b.dodgeFace*(b.lin?371:319):0
   p.dash = sliding?0.01:0
   const beforeStep=p.x
@@ -801,7 +919,7 @@ function playerStep(g,dt,keys,press) {
   }
   const prev = p.y
   if (a && a.name==='plunge' && elapsed>=a.start) p.vy=Math.max(p.vy,elapsed>=a.end?310:78)
-  p.vy+=(a && a.pursuit?a.pursuit.gravity*3600:770)*dt
+  p.vy+=770*dt
   p.y+=p.vy*dt
   p.ground = false
   for (const s of g.platforms) {
@@ -813,7 +931,7 @@ function playerStep(g,dt,keys,press) {
   stepFeet(p,p.moving && p.ground && !a && !sliding ? (p.x-beforeStep)*p.face : 0,blocking?22:brawlScale*footCycle)
   if (a && elapsed>=a.start && elapsed<a.end) resolveStrike(g,a)
   if (r.index===5 && p.x>=r.x0+140 && !b.blade) {
-    b.sequence = {kind:'blade',at:t,start:g.camera}
+    b.sequence = beginDisarm(g)
     p.x=r.x0+140
     p.y=floor
     p.vy=0
@@ -843,17 +961,19 @@ function enemyStep(g,e,dt,tokens) {
     const lift=e.launch
     lift.frame=Math.min(launchFrames,lift.frame+dt*60)
     e.x=clamp(e.x+lift.dx*launchTravel*dt*60/launchFrames,r.x0+18,r.x1-18)
-    e.y=floor-14-launchLift(lift.frame,lift.initial,1)
+    e.y=floor-14-(lift.fall ? lift.initial*(1-(lift.frame/launchFrames)**2) : launchLift(lift.frame,lift.initial,1))
     if (lift.frame===launchFrames) {
       e.launch=null
       e.downUntil=t+.28
       e.stun=.37
       e.readyAt=t+.58
+      if(e.duelist)resetOfficer(e,t)
       g.burst(e.x,floor-1,4,'#c1b4a3')
       play('stomp')
     }
     return
   }
+  if(e.duelist) return officerStep(g,e,dt,addRage)
   // Upper entrances have a short leap towards the main deck. A hero staying
   // on a shelf draws another jump attack instead of stranding units below.
   if (e.base<222 && age<0.8) {
@@ -890,6 +1010,14 @@ function enemyStep(g,e,dt,tokens) {
         addRage(g,20)
         b.stun=0.24
         b.attack=null
+        if (b.pursuit) {
+          // A third fighter may interrupt a manual string. Let both fall
+          // from their current heights, without granting another launcher.
+          const s=b.pursuit
+          if(s.target.hp)s.target.launch={frame:0,initial:s.enemyLift,dx:s.dx,fall:true}
+          b.pursuit=null
+          p.vy=65
+        }
         p.x=clamp(p.x+e.face*11,r.x0+14,r.x1-17)
       }
     }
@@ -943,14 +1071,25 @@ export function stepBrawl(g,dt,keys,press) {
   p.safe-=dt
   p.recharge-=dt
   b.corpses=b.corpses.filter(e=>t-e.at<(e.launch ? (launchFrames-e.launch.frame+9)/60 : .33))
+  const d=b.showdown
+  if (d && d.phase!=='won') {
+    const mid=(p.x+d.enemy.x)/2
+    d.center+=clamp((mid-d.center)*dt*9,-315*dt,315*dt)
+    if (d.phase==='enter' || d.phase==='ko')return showdownScene(g)
+  }
   if (b.execution) stepExecution(g)
   else {
-    if (!b.flurry && !b.toss && !b.signatureMove) playerStep(g,dt,keys,press)
+    if (!b.pursuit && !b.flurry && !b.toss && !b.signatureMove && !b.ultimateMove) playerStep(g,dt,keys,press)
     if (b.sequence || b.execution) return
-    const moving=b.flurry || b.toss || b.signatureMove
-    if (b.signatureMove) advanceSignature(g,dt)
+    const moving=b.pursuit || b.flurry || b.toss || b.signatureMove
+    if (b.ultimateMove) advanceUltimate(g,keys,dt,hit)
+    else if (b.pursuit) advancePursuit(g,dt,press)
+    else if (b.signatureMove) advanceSignature(g,dt)
     else if (b.toss) advanceThrow(g,dt)
-    else if (b.flurry) advanceFlurry(g,dt,(e,damage,last)=>kickBeat(g,e,damage,last))
+    else if (b.flurry) {
+      advanceFlurry(g,dt,(e,damage,last)=>kickBeat(g,e,damage,last))
+      if(!b.flurry && moving.target.duelist && moving.target.hp && !moving.guarded)resetOfficer(moving.target,t)
+    }
     else queueWave(g)
     const tokens={used:g.enemies.filter((e)=>e.swing && e.hp>0).length,limit:b.rage===100?5:2}
     for (const e of g.enemies) {
@@ -958,16 +1097,22 @@ export function stepBrawl(g,dt,keys,press) {
         const lastX=e.x
         enemyStep(g,e,dt,tokens)
         const walking=!e.jump && !e.launch && e.stun<=0 && !e.swing && !(t<e.downUntil) && e.y===floor-14
-        stepFeet(e,walking?(e.x-lastX)*e.face:0,guardSteps[e.kind])
+        if(!e.duelist)stepFeet(e,walking?(e.x-lastX)*e.face:0,guardSteps[e.kind])
       }
       if (g.result) return
     }
   }
   g.enemies=g.enemies.filter(e=>e.hp>0)
-  if (!b.flurry && !b.toss && !b.signatureMove && !b.cleared && b.wave===r.waves.length && !g.enemies.length && !b.execution) {
+  if (!b.pursuit && !b.flurry && !b.toss && !b.signatureMove && !b.ultimateMove && !b.cleared && b.wave===r.waves.length && !g.enemies.length && !b.execution) {
+    if(r.index===9){
+      if (!p.ground || b.attack && t<b.attack.at+b.attack.end)return
+      if(!d)enterShowdown(g)
+      else finishShowdown(g)
+      return
+    }
     b.cleared = true
     if (r.index===4 && !b.lin) r.artifact = {id:'C07', x:b.lastBaton, y:227}
-    b.hint=r.index===9 ? (b.lin ? '靠近军械库的军备箱按 J 选枪' : '靠近军火押运箱按 J 选枪') : '向右推进  ▶'
+    b.hint='向右推进  ▶'
     b.hintUntil=t+3.4
     play('ping')
   }
@@ -976,7 +1121,7 @@ export function stepBrawl(g,dt,keys,press) {
   const limit=exitOpen(g) ? r.x1 : r.x1-512
   const target=clamp(p.x-218,r.x0,limit)
   g.camera += clamp(target-g.camera,-dt*315,dt*315)
-  if (b.flurry || b.toss || b.signatureMove) return
-  if (r.artifact) g.collectArtifact(r.artifact)
+  if (b.pursuit || b.flurry || b.toss || b.signatureMove) return
+  if (r.artifact && !b.ultimateMove) g.collectArtifact(r.artifact)
   if (!g.artifactHold || g.artifactHold.flying) g.advance()
 }

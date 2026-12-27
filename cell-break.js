@@ -1,43 +1,10 @@
+import { beside } from './story-dialogue.js'
 import { glow, line, ramp, rect } from './render.js'
-import { piece } from './solo-art.js'
-import { play, cellSound } from './audio.js'
+import { piece,prepareAtlas } from './solo-art.js'
+import { mechanicalSound } from './audio.js'
+import { score } from './score.js'
+import { clamp, ease, lamp, pilot, plate, weather, deck, flash, beats } from './story-stage.js'
 
-const off = 14.8, power = 20.35, end = 27.5
-// Use simulation time. In particular, skipping or pausing cannot leave a
-// timeout armed to drop the weight after the fight has already started.
-const cues = [
-  [1.89,'whip'],[2.08,'snap'],[4.17,'whip'],[4.36,'snap'],
-  [off,'out'],[15.14,'fall'],[15.83,'crash'],[17.05,'cuff'],[17.29,'cuff'],[17.6,'chain'],
-  [18.13,'boot',-.26],[18.5,'boot',-.1],[18.84,'boot',.08],[19.15,'boot',.26],
-  [19.46,'boot',.44],[19.76,'boot',.6],[20.06,'boot',.73],
-  [power,'on'],[21.05,'radio'],[24.02,'escape']
-]
-
-export function advanceCell(g,scene,t,skip) {
-  if (skip) {
-    g.director.bubbles.clear()
-    g.director.transmission = null
-    if (scene.dark) {
-      scene.dark = false
-      g.stageMusic()
-    }
-    return true
-  }
-  while (scene.beat < cues.length && t >= cues[scene.beat][0]) {
-    const [,event,pan] = cues[scene.beat++]
-    if (event==='out' || event==='on') {
-      scene.dark = event==='out'
-      g.stageMusic()
-    }
-    if (event==='radio') g.director.radio(g,'herlan','全狱切备用电，封锁跨海通道！',2.82)
-    else if (event==='escape') g.say('lin','省得摸黑了！去黑潮军械库抢把枪！',g.p,3.43)
-    else if (event==='on') play('metalDoor')
-    else cellSound(event,pan)
-  }
-  return t >= end
-}
-
-const clamp = n=>Math.max(0,Math.min(n,1))
 const frames = [
   [112,15,244,421],[550,15,255,421],[997,15,249,421],[1431,22,249,410],
   [77,461,319,391],[500,449,312,405],[905,493,392,361],[1382,479,320,375]
@@ -49,39 +16,6 @@ function figure(c,image,i,x,h) {
   c.ellipse(x,245,43,5.4,0,0,Math.PI*2)
   c.fill()
   c.drawImage(image,...b,x-w/2,246-h,w,h)
-}
-
-function speak(c,x,y,tail,words,color,source) {
-  c.save()
-  c.font='bold 13px "Microsoft YaHei",sans-serif'
-  const w=c.measureText(words).width+25
-  const left=x-w/2, right=x+w/2
-  c.shadowColor='#020718b0'
-  c.shadowBlur=7
-  c.fillStyle='#071323f5'
-  c.strokeStyle=color
-  c.lineWidth=1
-  c.beginPath()
-  c.roundRect(left,y-24,w,32,6)
-  c.fill()
-  c.shadowBlur=0
-  c.stroke()
-  c.beginPath()
-  const base = Math.max(left+13,Math.min(right-13,tail))
-  c.moveTo(base-6,y+7.4)
-  c.lineTo(tail,y+19)
-  c.lineTo(base+5,y+7.4)
-  c.fill()
-  c.stroke()
-  c.textAlign='center'
-  c.fillStyle='#fff'
-  c.fillText(words,x,y-3.2)
-  if (source) {
-    c.font='bold 9px "Microsoft YaHei",sans-serif'
-    c.fillStyle=color
-    c.fillText(source,x,y-30)
-  }
-  c.restore()
 }
 
 function lash(c,dt) {
@@ -113,8 +47,8 @@ function lash(c,dt) {
   }
 }
 
-function chamber(c,g,t,low) {
-  const img=g.image.plates[0].image
+function chamber(c,art,t,low) {
+  const img=art.lockup
   const w=306*img.width/img.height
   c.drawImage(img,256-w/2,-12,w,306)
   rect(c,ramp(c,0,0,0,250,'#001b2ba3','#0a1b3382','#041226bf'),0,0,512,288)
@@ -128,7 +62,13 @@ function chamber(c,g,t,low) {
     glow(c,i?'#2de9ff':'#e77d42',x,236,108,16,.34)
     glow(c,'#77cdff',x,170,84,127,.26)
   }
-  rect(c,'#071629',0,254,512,30)
+  rect(c,ramp(c,0,254,0,50,'#122139','#173350','#081625'),0,254,512,52)
+  for(let x=-30;x<575;x+=54) {
+    line(c,'#0b1527',5,x,265,x+36,299)
+    line(c,'#3c5875',2.5,x+2,265,x+38,299)
+    line(c,'#39546f',5,x,299,x+36,265)
+    rect(c,'#39668d',x+42,265,3,34)
+  }
   for(let x=0;x<522;x+=34){
     rect(c,'#476685',x,254,32,2)
     rect(c,'#1e3953',x+2,257,29,7)
@@ -147,8 +87,8 @@ function chamber(c,g,t,low) {
   const lin=dt>=0 && dt<.43?1:t<5.62?0:t<8.49?2:3
   const flinch=low?0:clamp(1-dt/.33)*Number(dt>0)*5
   const bob=low?0:Math.sin(3*t)*.64
-  figure(c,g.image.cast,guard,guard===6?104:99,(guard===6?96:guard===5?114:107)+bob)
-  figure(c,g.image.cast,lin,339+flinch,113-bob)
+  figure(c,art.cast,guard,guard===6?104:99,(guard===6?96:guard===5?114:107)+bob)
+  figure(c,art.cast,lin,339+flinch,113-bob)
   // Cuffs and their floor tether remain in place until the blackout.
   const wrist=[330,328,326,324][lin]+flinch
   for(let i=0;i<9;i++) {
@@ -163,39 +103,125 @@ function chamber(c,g,t,low) {
   glow(c,'#3cecff',wrist,191,18,8,.37)
   if(active) lash(c,dt)
 
-  if (t>.53 && t<2.48) speak(c,193,99,143,'说不说！','#ff956d')
-  if (t>2.79 && t<4.84) speak(c,208,99,143,'我再问你一遍，说不说！','#ff956d')
-  if (t>5.62 && t<10.42) speak(c,331,99,326,'……你倒是问呐，都打了我两个小时了。','#7ffff0')
-  if (t>10.75 && t<12.71) speak(c,201,100,144,'……我没问？','#ff956d')
-  if (t>12.87) speak(c,427,90,497,'停电啦！','#ffd05a','门外')
-  rect(c,'#020912',0,0,512,9)
-  rect(c,'#020912',0,266,512,22)
-  if(t<.54) {
-    c.globalAlpha=1-t/.54
-    rect(c,'#020611',0,0,512,288)
-  }
+  if(t<.45)rect(c,'rgba(2,6,17,'+(1-t/.45)+')',0,0,512,288)
 }
 
-// The chamber is a separate shot west of the playable corridor. During the
-// sound bridge cut to the corridor, so relighting never includes the guard.
-export function drawCell(c,g,t,low) {
-  if (t>=power) return false
-  c.save()
-  if (t<off) chamber(c,g,t,low)
-  else rect(c,'#000',0,0,512,288)
-  c.restore()
-  return true
+function blackout(c,art,t,clock,low){
+  const drift=low?0:71*ease(t,0,3.48)
+  plate(c,art.prison,drift/155-.22)
+  const points=[[-53,50],[110,76],[247,94],[354,108],[435,115],[496,119],[550,121],[597,123]]
+  for(let i=points.length-1;i>0;i--){
+    const [px,y]=points[i],x=px-drift,k=1.2/(.8+.25*i)
+    const [bx,by]=points[i-1]
+    const u=t-(i*.41-.1)
+    c.save()
+    c.translate(x,y)
+    c.scale(k,k)
+    for(let j=0;j<7;j++){
+      const w=6+j*1.6
+      line(c,'#091a34',3.2,-w,j*22,w,(j+1)*22,w,j*22,-w,(j+1)*22,-w,j*22)
+      line(c,'#6994ac',.8,-w,j*22,w,(j+1)*22,w,j*22)
+    }
+    for(const v of [0,21]){
+      rect(c,'#0a1e33',-27,v,54,5)
+      rect(c,'#75a3c3',-27,v,54,1)
+      for(const dx of [-22,22])for(let j=0;j<3;j++)rect(c,'#eeac56',dx,v+5+j*2.8,4,1.3)
+    }
+    c.restore()
+    for(const dy of [0,21]){
+      c.beginPath()
+      c.moveTo(x,y+dy*k)
+      c.quadraticCurveTo((px+bx)*.5-drift,y+(dy+38)*k,bx-drift,by+dy*k)
+      c.lineWidth=k*2.5;c.strokeStyle='#0b1c35';c.stroke()
+      if(u<0){
+        c.strokeStyle='#7bd9ff'
+        c.lineWidth=k*.88;c.stroke()
+      }
+    }
+    if(u<0)lamp(c,x,y,'#7cf6ff',.6,k*.64)
+    if(u>=0 && u<.42){
+      const s=u/.42
+      lamp(c,x,y,'#87e9ff',1-s,low?1:2.5*k)
+      if(!low)for(let j=0;j<3;j++){
+        const h=Math.sin(clock*66+j)*18
+        line(c,'#aeffff',1.4,x,y,x+h,y+18,x-4,y+14+j*5,x+h*1.4,70+y)
+      }
+    }
+  }
+  rect(c,'rgba(1,9,22,'+.73*ease(t,2.87,3.5)+')',0,0,512,288)
+  weather(c,clock,low,true)
 }
-
-export function restoreLights(c,t,low) {
-  const elapsed=t-power
-  if (elapsed>=1) return
+function corridor(c,art,i,t,clock,low){
+  const dark=i<9, k=dark?1:i===9?1-ease(t,0,1.23):0
+  const light=i===7?flash(t-.24):0
+  const zoom=1+k*(low?.4:.65)
+  const breath=low?0:Math.sin(clock*3)*.66
+  plate(c,art.lockup,-.17,1+.1*k)
+  rect(c,'rgba(0,5,14,'+(.14+k*.84)+')',0,0,512,288)
+  if(!dark)for(let j=0;j<6;j++){
+    const s=i>9?1:ease(t,j*.16,j*.16+.23)
+    glow(c,'#80daff',464-j*82,52,64,176,.44*s)
+    rect(c,'rgba(212,255,255,'+s+')',441-j*82,33,40,2)
+  }
   c.save()
-  c.globalAlpha=clamp(1-elapsed/.62)
-  rect(c,'#000',0,0,512,288)
-  if(!low) for(let i=0;i<6;i++) {
-    const k=clamp((elapsed-i*.092)*6)
-    glow(c,'#abedff',44+i*85,52,88,163,.3*k)
+  c.translate(256,122)
+  c.scale(zoom,zoom)
+  c.translate(-256,-124+40*k)
+  deck(c,low?0:clock,-12,208,532)
+  const x=211+22*k, y=208
+  const touching=i===8&&t<1.5
+  const pose=i===7?11:touching?9:i===10?10:8
+  pilot(c,art,pose,x,y,148+breath)
+  if(dark){
+    rect(c,'rgba(1,6,17,'+(i===7?.61-.14*light:.39)+')',0,0,512,288)
+    if(i===7){
+      lamp(c,x+21,y-99,'#45eeff',.54+.46*light,1.25)
+      glow(c,'#0ee8ff',x+17,y-111,33,31,.22+.28*light)
+    }else if(touching){
+      lamp(c,x-5,y-130,'#68faff',ease(t,.12,.62),.59)
+    }
   }
   c.restore()
+  if(i===7)rect(c,'rgba(0,0,0,'+(1-ease(t,0,.44))+')',0,0,512,288)
+  if(i===7||i===8)return beside(c,'right',300,113,231)
+  if(i===10)return beside(c,'right',286,95,213)
+}
+const effect=name=>pan=>mechanicalSound(name,pan)
+const steps=[-.26,-.1,.08,.26,.44,.6,.73]
+const chamberStart=[0,0,2.61,5.4,10.68,12.79,14.8]
+// Keep the original 14.80 s interrogation and 5.55 s of darkness. A
+// reader may stay longer on a line without replaying a hit or a sound.
+const lengths=[3.5,2.61,2.79,5.28,2.11,2.01,5.55,2,1.52,1.26,.63]
+export const escape={
+  images:{prison:'p2-prison',lockup:'p2-lockup',cast:'cellcast',pilots:'story-pilots'},
+  prepare:()=>prepareAtlas('works'),
+  action:lengths,
+  read:[...lengths.slice(0,7),6,10.65,3.67,3.48],
+  sound:i=>({ambience:'prison_escape',music:i>=6&&i<=8?null:score.escape,dark:i>=6&&i<=8}),
+  subtitle(i,t,words){
+    if(i===1&&t<.53||i===7&&t<1.35||i===9&&t<.63)return ''
+    return words
+  },
+  cues:{
+    0:[.31,.72,1.13,1.54,1.95,2.36,2.77].map(at=>[at,'shortCircuit']),
+    1:[[1.89,effect('whip')],[2.08,effect('snap')]],
+    2:[[1.56,effect('whip')],[1.75,effect('snap')]],
+    6:[[.001,effect('out')],[.34,effect('fall')],[1.03,effect('crash')],[2.25,effect('cuff')],[2.49,effect('cuff')],[2.8,effect('chain')],
+      ...[3.33,3.7,4.04,4.35,4.66,4.96,5.26].map((at,i)=>[at,effect('boot'),steps[i]])],
+    7:beats(.24),9:[[.01,'metalDoor'],[.65,'ping']]
+  },
+  draw(c,art,i,t,clock,low){
+    if(!i)return blackout(c,art,t,clock,low)
+    if(i<6) {
+      rect(c,'#06111e',0,0,512,288)
+      c.save()
+      c.translate(0,-9)
+      chamber(c,art,chamberStart[i]+Math.min(t,lengths[i]),low)
+      c.restore()
+      if(i===3)return beside(c,'left',287,104,337)
+      if(i===5)return beside(c,'left',478,102,487)
+      return beside(c,'right',160,98,99)
+    }else if(i===6)rect(c,'#000',0,0,512,288)
+    else return corridor(c,art,i,t,clock,low)
+  }
 }

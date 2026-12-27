@@ -1,3 +1,4 @@
+import { barrelReach, mountFalcon } from './chase-flight.js'
 import { prepareWalker } from './walk-art.js'
 import { drawVisorShield } from './reactor-combat.js'
 import { prepareChaseRunners, deckRun } from './footwork.js'
@@ -28,7 +29,9 @@ const sheets = {
   },
   'citadel':{citadel:[0,0,1774,887]},
   'citadel-wreck':{carrierWreck:[0,0,1774,887]},
-  'falcon-gold':{falcon:[42,0,2130,717]},
+  'falcon-lancer':{falcon:[0,0,2060,763]},
+  'falcon-yaw':{yawLeft:[52,11,919,483], yawFront:[229,523,566,484], yawNose:[206,1038,610,490]},
+  'convoy-machine':{motor:[74,87,463,451],visor:[616,175,629,281],grille:[16,810,583,236],turret:[624,796,619,243]},
   'chieftain':{jeep:[68,4,880,496],flat:[68,516,880,496],halt:[68,1028,880,508]},
   'chase-boarders': {
     duck:[78,146,315,275],stepOut:[483,43,350,361],ready:[952,17,335,400],aim:[1399,15,270,402],
@@ -79,6 +82,7 @@ const sheets = {
     barrier:[4,515,438,314],rocks:[448,514,412,297],wreck:[871,563,472,236]
   },
   'chase-rail': {locomotive:[7,2,1763,389],wagon:[38,515,881,363],sling:[1034,394,623,486]},
+  'chase-pod': {sealed:[280,48,969,920]},
   'chase-rescue': {
     boat:[13,235,491,193],redPod:[540,30,448,422],pod:[1046,30,486,421],
     lamp:[138,528,231,459],bollard:[521,624,488,359],winch:[1055,517,420,473]
@@ -108,15 +112,130 @@ const sheets = {
   'combat-sprites': {guard:[891,261,123,102],shield:[696,258,102,105]}
 }
 const backdrops={estuary:'chase-estuary',gorge:'chase-gorge',gallery:'chase-tunnel',tunnel:'chase-shed',breaker:'chase-breaker',sea:'chase-sea',port:'chase-harbor',fleet:'chase-fleet',pier:'chase-pier',
-  crown:'p3-darksun',sky:'p3-cloudsea',tower:'p3-fresnel',hangar:'p3-keel',quay:'p2-pier',
-  shell:'boss-admiral-overload'}
+  sunrise:'p3-horizon',sky:'p3-cloudsea',tower:'p3-fresnel',quay:'p2-pier'}
 
-export async function loadChaseArt() {
+// Several large sheets first appear together when the pods land, then
+// again as the camera cuts to the truck. Rasterize those during loading,
+// and skip that work for a save that starts at the final meeting.
+const boardingLayers = new Set([
+  'chase-pod','p3-cloudsea','p3-fresnel','p2-rescue','p4-pilot','chase-sea','chase-qin',
+  'p2-pier','chieftain','combat-sprites','chase-boarders','chase-helan','chase-responder',
+  'chase-falcon','chase-sprint','chase-dockstep','chase-crew','chase-wright','chase-gunner',
+  'chase-sniper','chase-bulwark','chase-harbor','citadel','convoy-machine','chase-cast','chase-gear'
+])
+
+async function readChaseImage(name, fromPier) {
+  const response=await fetch('art/'+name+'.webp')
+  if (!response.ok) throw new Error('载入追车素材失败 '+name+' '+response.status)
+  const bitmap=await createImageBitmap(await response.blob())
+  if (fromPier || !boardingLayers.has(name)) return bitmap
+  const image=surface(bitmap.width,bitmap.height,1,c=>c.drawImage(bitmap,0,0))
+  bitmap.close()
+  return image
+}
+
+// Measured on the unchanged axle sheet. All the cab faces, the ledges
+// and the two bay interiors follow the same (188,-62) depth direction.
+function carrierShell(a,key,lift){
+  const original=a[key].image
+  return surface(1974,949+lift,1,c=>{
+    c.translate(0,62)
+    const dx=188,dy=-62
+    const wall=(x,y,u,v,fill)=>{
+      c.fillStyle=fill
+      c.beginPath()
+      c.moveTo(x,y)
+      c.lineTo(x+dx,y+dy)
+      c.lineTo(u+dx,v+dy)
+      c.lineTo(u,v)
+      c.closePath()
+      c.fill()
+      c.lineWidth=4
+      c.strokeStyle='#191722'
+      c.stroke()
+      line(c,'#e1bf7d',3,x+2,y,x+dx,y+dy)
+    }
+    const face=(name,x,y,u,v)=>{
+      const {image,region}=a[name]
+      c.save()
+      c.translate(x,y)
+      c.transform(1,dy/dx,(u-x)/(v-y),1,0,0)
+      c.drawImage(image,...region,0,0,dx,v-y)
+      c.restore()
+    }
+    c.save()
+    c.translate(0,-lift)
+    const roof=ramp(c,0,-3,0,122,'#ad8652','#796b40','#463d30')
+    wall(159,132,1121,101,roof)
+    wall(432,68,1128,68,roof)
+    for(let j=0;j<6;j++){
+      const x=502+j*93
+      line(c,'#2c2931',12,x,64,x+150,15)
+      line(c,'#d7aa69',3,x,60,x+150,11)
+    }
+    for(let j=0;j<6;j++){
+      const x=506+j*94
+      line(c,'#4c3b2e',4,x,80,x+160,27)
+      for(let i=0;i<3;i++)rect(c,'#b0a37c',x+25+i*48,66-i*16,8,5)
+    }
+    for(const x of [370,828,1020]){
+      line(c,'#2b2624',10,x+25,39,x+25,12,x+88,12,x+88,40)
+      line(c,'#b2a071',3,x+25,38,x+25,8,x+87,8,x+87,15)
+    }
+    wall(1128,68,1200,143,'#6e5438')
+    wall(1200,143,1200,267,'#352e25')
+    wall(1200,265,1375,201,roof)
+    wall(1341,203,1511,213,roof)
+    wall(1492,212,1640,358,'#433934')
+    polygon(c,'#3f372a',1341,205,1534,133,1692,149,1536,215)
+    line(c,'#eac177',5,1407,207,1573,151,1692,151)
+    face('visor',1510,201,1640,362)
+    wall(1640,358,1689,408,'#957447')
+    wall(1689,408,1689,442,'#4f3d28')
+    wall(1692,436,1761,706+lift,ramp(c,0,438,0,687,'#554834','#211e21','#40382a'))
+    for(let k=0;k<6;k++){
+      const x=1716+k*9,y=523+k*30
+      line(c,'#1c1720',20,x,y,x+dx-4,y+dy)
+      line(c,k%2?'#be8838':'#604421',10,x,y-6,x+dx-4,y+dy-6)
+    }
+    wall(1550,700+lift,1761,706+lift,'#24232a')
+    wall(1761,706+lift,1751,637+lift,'#312e2b')
+    for(let k=0;k<5;k++){
+      const x=1750+k*37,y=633+lift+k*dy/5
+      line(c,'#b2906b',12,x,y,x+9,y+66)
+    }
+    face('grille',1623,380,1694,512)
+    if(key==='citadel') {
+      for(const y of [352,596+lift])wall(20,y,389,y,'#776c4a')
+    }
+    c.drawImage(original,0,0,1774,447,0,0,1774,447)
+    c.drawImage(original,0,447,1774,90,0,447,1774,90+lift)
+    c.drawImage(original,0,537,1774,350,0,537+lift,1774,350)
+    if(key==='citadel')for(const y of [352,596+lift]){
+      wall(363,y,1005,y,ramp(c,0,y-60,0,y,'#141925','#5e5742'))
+      c.save()
+      c.beginPath();c.rect(364,y-153,636,153);c.clip()
+      wall(366,y,366,y-155,'#453627')
+      for(let i=0;i<4;i++){
+        const px=383+i*41
+        line(c,'#151b25',11,px,y-150,px,y-6-i*13)
+        line(c,'#65543d',4,px+5,y-146,px+5,y-12-i*13)
+      }
+      for(let i=0;i<6;i++){
+        line(c,'#211e24',6,379+i*105,y-5,491+i*105,y-42)
+        rect(c,'#f3ae52',395+i*103,y-163,31,5)
+      }
+      c.restore()
+      line(c,'#bca069',4,366,y,985,y)
+    }
+    c.restore()
+  })
+}
+
+export async function loadChaseArt(fromPier) {
   const art={}
   await Promise.all([...Object.keys(sheets),...Object.values(backdrops)].map(async name=>{
-    const image=new Image()
-    image.src='art/'+name+'.webp'
-    await image.decode()
+    const image=await readChaseImage(name,fromPier)
     art[name]=image
     if (Object.hasOwn(sheets,name)) {
       for (const [key,region] of Object.entries(sheets[name])) art[key]={image,region}
@@ -127,12 +246,7 @@ export async function loadChaseArt() {
   // wheelbase, floor, roof, tyres and tread dimensions unchanged.
   const lift=Math.round(deckHeight*1774/carrierWidth)-(887-353)
   for (const key of ['citadel','carrierWreck']) {
-    const original=art[key].image
-    art[key].body=surface(1774,887+lift,1,c=>{
-      c.drawImage(original,0,0,1774,447,0,0,1774,447)
-      c.drawImage(original,0,447,1774,90,0,447,1774,90+lift)
-      c.drawImage(original,0,537,1774,350,0,537+lift,1774,350)
-    })
+    art[key].body=carrierShell(art,key,lift)
   }
   await prepareChaseRunners(art)
   for (const key of ['stride4','walk0','runQin0','coat0']) {
@@ -291,59 +405,107 @@ export function transport(c,a,lane,x,y,w,spin,skid=0) {
     if(!skid || dx>900) rollingWheel(c,a,key,dx,767,106,spin)
   if(!skid) {
     // Lane identification stays above the next truck's roofline.
-    for(let i=0;i<=lane;i++) line(c,'#ffcf5e',20,468+i*41,83,492+i*41,56)
-    glow(c,'#ff4927',234,74+887-body.height,67,59,.78)
+    for(let i=0;i<=lane;i++) line(c,'#ffcf5e',20,507+i*41,45,531+i*41,18)
+    glow(c,'#ff4927',236,146+887-body.height,67,59,.78)
+    glow(c,'#ffc354',1792,325,96,49,.46)
   }
   c.restore()
 }
 
-export function rotorcraft(c,a,x,y,t,hp,zoom,bank,flash,portrait=false) {
-  c.save()
-  c.translate(x,y)
-  c.rotate(bank)
-  c.scale(zoom,zoom)
-  const angle=t*37
-  const rx=64*Math.cos(angle),rz=3*Math.sin(angle)
-  line(c,'#060c1dc9',1.3,-13-rx,-19-rz,-13+rx,-19+rz)
-  line(c,'#f4debdc9',.6,-13-rx,-19.5-rz,-13+rx,-19.5+rz)
-  line(c,'#182336',1.2,-13-rz*20,-19+rx/25,-13+rz*20,-19-rx/25)
-  oval(c,'#a3b0b522',-13,-19,64,3)
-  c.save()
-  // Separate the flexible gun mount from the fuselage for animated strafing.
-  c.beginPath()
-  c.rect(-58,-21,117,43)
-  if(hp && !portrait) {
-    c.moveTo(-58,10);c.lineTo(-39,9);c.lineTo(-34,8)
-    c.lineTo(-34,20);c.lineTo(-58,20);c.closePath()
+// Source pivot is the rotor mast. The yaw frames carry their own nose
+// bearing and tail axle; turns never flip a broadside in one step.
+const aspects=[
+  ['falcon',44,113,66,-7,34.6,16.4],
+  ['yawLeft',33,82,45,-8,23,17],
+  ['yawFront',21,48,24,-6,10,17],
+  ['yawNose',26,52,0,0,0,17]
+]
+function blades(c,t){
+  const phi=t*35
+  oval(c,'#15203a38',0,-19,64,4.1)
+  oval(c,'#fafdff30',0,-19,62,3.65)
+  for(let i=0;i<4;i++){
+    const phase=phi+i*Math.PI/2
+    const x=64*Math.cos(phase),y=3.65*Math.sin(phase)-19
+    line(c,'#0b1524',1.84,0,-19,x,y)
+    line(c,'#a9b9ba',.8,0,-19.5,x,y-.5)
+    line(c,'#ffd169',1.18,x*.87,y*.87-2.47,x,y)
   }
-  c.clip('evenodd')
-  sprite(c,a,'falcon',0,18,38,1,113)
-  c.restore()
-  for (const k of [0,1.571]) {
-    const dx=Math.cos(angle*1.5+k)*9,dy=Math.sin(angle*1.5+k)*9
-    line(c,'#131928',1.5,53-dx,-12-dy,53+dx,-12+dy)
+  oval(c,'#232534',0,-18.8,4.51,1.85)
+  oval(c,'#d6b372',0,-19.7,3.9,.91)
+}
+function airframe(c,a,t,hp,flash,k) {
+  const [key,axis,w,tailX,tailY]=aspects[k]
+  sprite(c,a,key,w*.5-axis,21,41,1,w)
+  if(tailX) {
+    for (const phase of [t*48,t*48+1.571]) {
+      const dx=Math.cos(phase)*(k===2?5:9),dy=Math.sin(phase)*9
+      line(c,'#131928',1.35,tailX-dx,tailY-dy,tailX+dx,tailY+dy)
+      line(c,'#ffc652',.65,tailX+.65*dx,tailY+.65*dy,tailX+dx,tailY+dy)
+    }
+    oval(c,'#b99461',tailX,tailY,1.32,1.4)
+    glow(c,'#ff391e',tailX-1.4,tailY-5.8,5.7,4,.65+.34*Math.sin(t*15))
   }
-  glow(c,'#ff391e',53,-17,6,4,.65+.34*Math.sin(t*15))
-  if (hp<=22.5) {
-    polygon(c,'#130e1e',7,-9,15,-6,12,0,5,-4)
-    glow(c,'#ff5f1d',11,-6,8,6,.65)
-    for (let i=0;i<10;i++) {
-      const p=(i/10+t*1.8)%1
-      oval(c,'rgba(44,35,51,'+(.74*(1-p))+')',12+p*49,-6-16*p+2*Math.sin(i*3+t*5),2+6*p,2+4*p)
+  blades(c,t)
+  if(hp<=22.5){
+    const fx=k<2?13:8
+    polygon(c,'#170f25',fx-4,-7,fx+7,-4,fx+2,5,fx-3,3)
+    glow(c,'#ff5f1d',fx,-2,8,6,.82)
+    for(let i=0;i<12;i++){
+      const p=(i/12+t*1.62)%1
+      oval(c,'rgba(44,35,51,'+(.8*(1-p))+')',fx+p*49,-2-17*p+2*Math.sin(i*3+t*5),2+6*p,2+4*p)
     }
   }
-  if (flash) glow(c,'#ffe18d',-9,0,33,17,.83)
+  if (flash)glow(c,'#ffe18d',-6,3,31,17,.78)
+}
+
+export function rotorcraft(c,a,e,t,frame){
+  const f=e.fall/103
+  const k=Math.round(6*Math.min(e.turn,1-e.turn))
+  const face=e.turn<.5?-1:1
+  const [,,,,,nose,chin]=aspects[k]
+  c.save()
+  c.translate(e.x,e.y)
+  c.rotate(e.bank-f*.91*face)
+  c.scale(face*(1-f*.74),1-f*.74)
+  airframe(c,a,t-f*f*.35,e.hp,e.flash,k)
+  if(!e.inRange || e.fall){
+    c.translate(-nose,chin)
+    const azimuth=e.cannon-e.bank
+    c.rotate(Math.atan2(Math.sin(azimuth),Math.cos(azimuth)*face)-Math.PI)
+    const reach=21.9-k*3.6
+    sprite(c,a,'turret',-reach*.375,4.18,8.3,1,reach)
+  }
+  c.restore()
+  if(!e.hp || !e.inRange)return
+  const [x,y]=mountFalcon(e)
+  c.save()
+  c.translate(x,y)
+  c.rotate(e.cannon)
+  const recoil=Math.max(0,1-(frame-e.fired)/7)
+  const kick=1.9*Math.sin(Math.PI*recoil)
+  sprite(c,a,'turret',8.2-kick/2,4.18,8.3,-1,21.9-kick)
+  oval(c,'#453128',0,0,2.22,2.22)
+  oval(c,'#d89e5e',0,0,1.35,1.35)
+  if(recoil>0){
+    glow(c,'#ff6529',barrelReach,0,12,8,.95*recoil)
+    polygon(c,'#fff4a5',barrelReach-kick,-1.8,barrelReach+9*recoil,0,barrelReach-kick,1.8)
+  }
   c.restore()
 }
 
-// The helicopter sheet only contains the fuselage. Use the same rotors as
-// the chase, frozen at an angle that keeps the tail and cockpit visible.
 export function paintChasePortrait(canvas, image, frame) {
   const c=canvas.getContext('2d')
-  const region=sheets[frame==='falcon'?'falcon-gold':'chase-falcon'][frame]
+  const region=sheets[frame==='falcon'?'falcon-lancer':'chase-falcon'][frame]
   if (frame==='falcon') {
-    const scale=Math.min(canvas.width/163,canvas.height/49)
-    rotorcraft(c,{falcon:{image,region}},canvas.width/2+scale*3,canvas.height*.54,.015,45,scale,0,0,true)
+    const scale=Math.min(canvas.width/146,canvas.height/53)
+    c.save()
+    c.translate(canvas.width/2-scale*2,canvas.height*.5)
+    c.scale(scale,scale)
+    airframe(c,{falcon:{image,region}},.014,45,0,0)
+    line(c,'#171620',4,-34.6,16.4,-52,22)
+    line(c,'#b2884c',1.5,-34.6,16,-52,21.6)
+    c.restore()
   } else c.drawImage(image,...region,0,0,canvas.width,canvas.height)
 }
 

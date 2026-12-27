@@ -5,6 +5,7 @@ import { fighterRegions } from './fighter-regions.js'
 // Exclude the painted prop at the grip so one world-size blade can change
 // hands without resizing along with a character or pose. Source atlas pixels.
 const gripCuts = {
+  breakfall6:[[1212,648],[1290,648],[1290,883],[1212,883]],
   // Neighbouring boots and hands overlap the rectangular crop in these sheets.
   'crosscut-lin6':[[429,1110],[444,1110],[444,1198],[429,1198]],
   'crosscut-lin7':[[430,884],[446,884],[446,1100],[430,1100]],
@@ -77,6 +78,8 @@ const named={
     'prow','recorder','console','secret']
 }
 export const portraitFrames={
+  'pier-captain':{w:1254,h:1254,poses:regions['pier-captain']},
+  'ice-instructor':{w:1774,h:887,poses:regions['ice-instructor']},
   'p2-signature':{w:1536,h:1024,poses:regions.signature},
   'p2-line':{w:1536,h:1024,poses:regions.line},
   'chase-boarders':{w:1774,h:887,poses:[,,[952,17,335,400]]},
@@ -112,7 +115,7 @@ export async function prepareAtlas(name) {
   if (prepared.has(name)) return
   const fullName=Object.hasOwn(fighterRegions,name)
   // Hero-only moves never use the white damage flash. Keep one canvas per pose.
-  const heroMove=/^(burst|twin|chain|spin|torrent|swallow|wheel|combos|jab|backfist|steel|crosscut)-/.test(name)
+  const heroMove=name==='chest-kicks' || /^(burst|twin|chain|spin|torrent|swallow|wheel|combos|jab|backfist|steel|crosscut|aerial)-/.test(name)
   const image=await readArt(fullName?name:(named[name] && name!=='coast'?'p3-':'p2-')+name)
   const poses = regions[name]
   const store = (key,x,y,w,h) => {

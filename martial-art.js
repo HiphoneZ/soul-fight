@@ -1,3 +1,4 @@
+import { kickLift } from './flurry.js'
 import { chainBeats } from './chain-punch.js'
 import { fighterFrame } from './solo-art.js'
 import { glow, line } from './render.js'
@@ -98,6 +99,48 @@ function arc(c,x,y,r,from,to,width,color) {
   c.stroke()
 }
 
+const jacket=pilot=>pilot==='lin'?8:0
+const boots=[.55,.39,.56,.40,.60,.45,.58,.41,.61,.43,.60,.43,.6,.45,.61,.43]
+
+// The planted opponent supplies the contact point. Alternate knee, heel,
+// other knee, other heel without moving the pelvis up and down each time.
+export function chestKicks(c,s,pilot,tone,x,y,scale,reduced,carry) {
+  const pose=!s.count ? 0 : s.count%2 ? s.age<4.5 ? 1 : 2 : s.age<4.5 ? 3 : 0
+  const index=jacket(pilot)+(carry?4:0)+pose
+  const contact=s.guarded?'#82d3ff':tone
+  c.save()
+  c.translate(x,y)
+  c.scale(s.dx*scale,scale)
+  if (s.release && s.age>=12) {
+    if (carry) carry(c)
+    fighterFrame(c,'flurry-'+pilot+11,0,0,34,.49)
+  } else {
+    const height=[35,32,34,33][pose]
+    fighterFrame(c,'chest-kicks'+index,0,pose%2?0:1,height,boots[index])
+  }
+  if(s.count && s.age<5) {
+    const u=1-s.age/5
+    const radius=s.count===6?9:6
+    c.globalAlpha*=u
+    glow(c,contact,23,-12,13,11,.42)
+    c.translate(23,-12)
+    for(let i=0;i<(reduced?3:7);i++){
+      c.rotate(2.69)
+      line(c,i%2?'#fffbe7':contact,.9,2,0,radius*(1.4-u*.5),0)
+    }
+  }
+  c.restore()
+  if (!reduced && s.count && s.age<7) {
+    c.save()
+    c.translate(x+30*s.dx*scale,y+kickLift(s.frame)*scale)
+    c.scale(s.dx*scale,scale)
+    c.globalAlpha=1-s.age/7
+    line(c,'#f5d7b4',.75,6,0,12+2*s.age,-1)
+    line(c,'#b89e8b',.6,12,-1,14+1.5*s.age,-3)
+    c.restore()
+  }
+}
+
 // A hip pivot per drawing keeps the fighter in place while the two feet
 // alternate. Impact frames are driven by the same six beats as the damage.
 const footwork = [0.5,0.49,0.53,0.41,0.51,0.43,0.55,0.39,0.42,0.51,0.425,0.49]
@@ -140,11 +183,48 @@ export function flyingKicks(c,s,pilot,tone,x,y,scale,reduced,carry) {
   c.restore()
 }
 
+// One airborne target per launch. The arena and both prologues read the
+// same contact index, including a manual J / K change during hitstop.
+const airAnchors=[.47,.35,.32,.42,.6,.34,.28,.3,.52,.4,.42,.44,.52,.51,.4,.4]
+const airHeights=[34,33,35,34,34,36,34,36,34,33,34,33,35,39,35,35]
+export function drawPursuit(c,s,pilot,tone,x,y,scale,reduced,carry) {
+  if(s.sequence && s.last==='k')return flyingKicks(c,s,pilot,tone,x,y,scale,reduced,carry)
+  c.save()
+  c.translate(x,y)
+  c.scale(s.dx*scale,scale)
+  const reset=s.release && s.frame-s.release.at>9
+  const contact=s.count && s.age<6
+  const row=jacket(pilot)+(s.armed?4:0)
+  if(reset) {
+    if(carry)carry(c)
+    fighterFrame(c,'flurry-'+pilot+11,0,0,34,.49)
+  } else if(contact && s.last==='k') {
+    if(carry)carry(c)
+    const pose=s.count===1?3:s.count===2?5:10
+    fighterFrame(c,'flurry-'+pilot+pose,0,pose===10?-6:0,poseH[pose],footwork[pose])
+  } else {
+    const pose=contact ? s.sequence || s.count>1 ? s.count : 3 : 0
+    const i=row+pose
+    fighterFrame(c,'aerial-strikes'+i,0,pose===2?5:pose===3?-2:0,airHeights[i],airAnchors[i])
+  }
+  if (contact && !reduced) {
+    c.globalAlpha*=1-s.age/6
+    const px=(s.ex-s.x)*s.dx/scale-6,py=(s.lift-s.enemyLift)/scale-20
+    glow(c,tone,px,py,10,8,.46)
+    for (let i=0;i<5;i++){
+      const a=i*1.257+s.count
+      line(c,i%2?tone:'#fff',.8,px+3*Math.cos(a),py+3*Math.sin(a),px+8*Math.cos(a),py+8*Math.sin(a))
+    }
+  }
+  c.restore()
+}
+
 // Sprite heights are relative to the street. In the arena the entire
 // choreography scales up, including the hands, centre of mass and dust.
 const liftPose=[[37,.47],[32,.52],[41,.51],[51,.5],[51,.54],[45,.58],[34,.58],[42,.49]]
 const turnPose={0:[42,.49],5:[32,.44],6:[32,.49],7:[42,.51]}
 const falls={
+  captain:[0,37,35,32,17],instructor:[8,35,34,31,15],
   scrapper:[0,34,23,32,16],baton:[4,36,22,36,18],
   wardenGuard:[8,37,22,35,16],shade:[12,35,24,34,16],
   anchor:[0,38,25,34,19],shen:[4,38,25,34,19],
@@ -152,13 +232,16 @@ const falls={
 }
 export function fallen(c,kind,pose,x,y,dx,angle,scale,flash) {
   const data=falls[kind]
-  const atlas=scale===1?'toss-crew':'toss-rivals'
+  const officer=kind==='captain' || kind==='instructor'
+  const atlas=officer?'officer-falls':scale===1?'toss-crew':'toss-rivals'
   const h=data[1+pose]
   c.save()
   c.translate(x,y)
   c.scale(scale*dx,scale)
   c.rotate(angle)
-  fighterFrame(c,atlas+(data[0]+pose),0,h/2,h,0.5,flash)
+  if (kind==='captain' && pose===3)fighterFrame(c,'pier-captain11',0,h/2,h,.5,flash)
+  else if (kind==='instructor' && pose>=2)fighterFrame(c,'instructor-recoil'+pose,0,h/2,h,.5,flash)
+  else fighterFrame(c,atlas+(data[0]+pose),0,h/2,h,0.5,flash)
   c.restore()
 }
 
@@ -188,7 +271,7 @@ const spins=[
   [.45,-10,-26],[.46,-13,-26],[.48,-16,-26],[.46,-13,-26],
   [.43,-9,-25],[.51,0,-26],[.52,10,-26],[.53,14,-26]
 ]
-const spunRows={wardenGuard:0,shade:4,mist:8,staff:12}
+const spunRows={instructor:4,wardenGuard:0,shade:4,mist:8,staff:12}
 
 function drawSwing(c,s,kind,ground,carry) {
   const i=s.view
@@ -205,14 +288,14 @@ function drawSwing(c,s,kind,ground,carry) {
     c.scale(face,1)
     if (across) {
       const row=falls[kind]
-      const key=(s.scale===1?'toss-crew':'toss-rivals')+(row[0]+s.victim)
+      const key=(kind==='instructor'?'officer-falls':s.scale===1?'toss-crew':'toss-rivals')+(row[0]+s.victim)
       const h=row[1+s.victim]
       fighterFrame(c,key,0,h*(s.victim===0 ? .65 : .4),h,.12)
     } else {
       const view=near?(deep?3:2):(deep?1:0)
       const height=deep ? (near?24:28) : (Math.abs(wristX)>11?29:26)
       const gripY=near ? (deep ? .1 : .24) : .78
-      fighterFrame(c,'spin-rivals'+(spunRows[kind]+view),0,height*(1-gripY),height,deep ? .5 : .16)
+      fighterFrame(c,(kind==='instructor'?'officer-falls':'spin-rivals')+(spunRows[kind]+view),0,height*(1-gripY),height,deep ? .5 : .16)
     }
     c.restore()
   }
@@ -268,6 +351,7 @@ export function drawThrow(c,s,kind,ground,tone,flash,reduced,carry) {
 // Match the eyes/visor of each supine pose to a common contact point.
 // [row, airborne h, resting h, head pivot, recoiling h, head pivot, face height].
 const onBack={
+  captain:[1,35,17.5,.86,22,.84,13.7],
   scrapper:[0,30,15.8,.744,18.1,.751,12.3],baton:[3,34,18.5,.845,21.7,.826,14.2],
   anchor:[0,35,17.5,.842,22,.833,14.4],shen:[3,35,17.5,.838,22,.837,14.2],
   pilot:[6,31,16.1,.857,21.8,.84,13.1]
@@ -312,7 +396,7 @@ function drawChainPunch(c,s,kind,ground,stand,carry,reduced) {
   c.scale(dx*scale,scale)
   const x=(s.px-s.ex)*dx/scale
   const data=onBack[kind]
-  const sheet=scale===1?'torrent-crew':'torrent-rivals'
+  const sheet=kind==='captain'?'officer-falls':scale===1?'torrent-crew':'torrent-rivals'
   const recoil=count>=2 && count<10 && age>=1.7 && age<3.4 && count%3===2
   if (count && fall<.84) {
     c.save()
@@ -378,6 +462,7 @@ const swallowPoses=[
 ]
 // Bent, launched, horizontal, landed. Align all four opponents by chest.
 const swallowVictims={
+  instructor: [8,35,.54,35,.49,42,.51,15,.45],
   wardenGuard:[0,30,.57,38,.51,18,.38,24,.45],
   shade:      [4,30,.55,38,.54,21,.39,25,.45],
   mist:       [0,30,.57,38,.50,19,.40,27,.47],
@@ -428,7 +513,7 @@ function drawSwallow(c,s,kind,ground,stand,carry,reduced) {
   if (!s.blocked && f>=5) {
     const which=f<32?0:f<54?1:f<79?2:3
     const height=data[1+which*2],pivot=data[2+which*2]
-    const sprite=(scale===1?'swallow-crew':'swallow-rivals')+(data[0]+which)
+    const sprite=(kind==='instructor'?'officer-falls':scale===1?'swallow-crew':'swallow-rivals')+(data[0]+which)
     c.save()
     if (s.target && !s.target.hp) c.globalAlpha=1-ease((f-92)/15)
     c.translate(0,-s.enemyLift/scale-height*.5)

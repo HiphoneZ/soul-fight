@@ -1,4 +1,13 @@
+import { admiralCore, admiralPorts, exhaust, bladeContact, hitsSuit } from './admiral.js'
+import { dockAim, dockCore, dockHit, dockJoints, dockMotion, dockPorts } from './hoist.js'
 import { bossX } from './rooms.js'
+import { perch } from './rail-route.js'
+import { solarCore, solarPorts, sunContact, touchesSun } from './sun-wheel.js'
+import { counterSight, driftSentry, fanFlow, sentryCore, sentryPorts, sight } from './airfoil.js'
+import { hivePort, hivePorts, hiveStep, touchesHive } from './hive.js'
+import { insideAuger, augerContact } from './borer.js'
+import { pincerContact, shellY } from './pincer.js'
+import { furnaceStep, ironHit, stampWidth, flight, gravity, aimFurnace, barrelTip } from './forge.js'
 import { play } from './audio.js'
 import { hasFuel } from './weapons.js'
 
@@ -19,14 +28,10 @@ const patterns = {
   hunter:  { prepare: 0.91, duration: 1.96, restY: 219 },
   forge:   { prepare: 0.76, duration: 1.65, restY: 212 },
   warden:  { prepare: 0.82, duration: 1.28, restY: 216 },
-  crab:    { prepare: 0.84, duration: 1.54, restY: 215 },
   kite:    { prepare: 0.93, duration: 1.31, restY: 220 },
-  drill:   { prepare: 1.05, duration: 2.05, restY: 210 },
   hive:    { prepare: 0.82, duration: 1.85, restY: 198 },
-  angel:   { prepare: 1.08, duration: 1.28, restY: 197 },
+  angel:   { prepare: 1.08, duration: 1.28, restY: 190 },
   welder:  { prepare: 0.97, duration: 1.88, restY: 210 },
-  eclipse: { prepare: 0.96, duration: 1.42, restY: 195 },
-  admiral: { prepare: 0.91, duration: 1.62, restY: 210 }
 }
 
 function enter(e, phase, time) {
@@ -68,57 +73,33 @@ function plan(e, time) {
       action.toX = across(even ? 240 : 85)
       action.toY = even ? 158 : 137
       break
-    case 'crab':
-      action.toX = mirrored(even ? 388 : 315)
-      action.toY = 213
-      action.pass = across(42)
-      break
     case 'kite':
       action.toX = mirrored(even ? 333 : 243)
       action.toY = even ? 131 : 154
-      break
-    case 'drill':
-      action.toX = even ? across(76) : mirrored(375)
-      action.toY = even ? 286 : 210
-      action.pass = mirrored(390)
-      action.componentHp = 5
       break
     case 'hive':
       action.toX = mirrored(even ? 382 : 251)
       action.toY = even ? 149 : 136
       break
     case 'angel':
-      action.toX = mirrored(even ? 385 : 276)
-      action.toY = even ? 197 : 161
+      action.mount={x:e.vane.x,y:e.vane.y,angle:e.vane.angle}
+      action.toX = mirrored(even ? 378 : 276)
+      action.toY = e.round%3===1 ? 184 : 161
       action.lineY = even ? 239 : clamp(target.y - 25, 98, 223)
       break
     case 'welder':
-      action.toX = even ? mirrored(370) : across(129)
+      action.toX = even ? mirrored(370) : across(163)
       action.toY = 210
       action.componentHp = 5
       action.hotGap = clamp(target.x + side * (e.hp <= e.info.hp * 2 ? 85 : 58), at(70), at(442))
       action.secondGap = clamp(action.hotGap - 112 * side, at(70), at(442))
       break
-    case 'eclipse':
-      action.toX = mirrored(even ? 396 : 269)
-      action.toY = even ? 159 : 143
-      break
-    case 'admiral': {
-      const fromRight = e.x > at(256)
-      action.direction = fromRight ? -1 : 1
-      action.toX = at(fromRight ? 419 : 93)
-      action.toY = 210
-      action.pass = at(fromRight ? 81 : 431)
-      break
-    }
   }
   if (e.info.duo) {
     const beat=e.round%3
     const type=e.info.model
     action.pattern=beat
-    action.special=beat===2 || (beat===1 && (type==='angel' || type==='eclipse' && e.info.bossSprite.arms))
-    if (action.special && type==='drill') action.toY=208
-    if (type==='eclipse' && e.info.bossSprite.arms && beat===1) action.componentHp=4
+    action.special=beat===2 || beat===1 && type==='angel'
   }
   e.face = action.direction
   e.combat = action
@@ -142,12 +123,19 @@ function socket(e, point, joint) {
 }
 
 export function bossCore(e) {
+  if(e.suit)return admiralCore(e)
+  if(e.sun)return solarCore(e)
+  if(e.vane)return sentryCore(e)
+  if(e.hoist)return dockCore(e)
+  if(e.ram && e.ram.exposed)return [e.ram.x+18,floor-29]
   const {coreX = 0, coreY = 0} = e.info.bossSprite
   return socket(e, [coreX, coreY], 'chest')
 }
 
 export function bossExposed(e) {
-  return e.kind === 'boss' && e.combat?.phase === (e.info.model === 'guard' ? 'attack' : 'recovery')
+  if(e.kind!=='boss' || !e.combat)return false
+  if(e.suit && (e.combat.phase==='settle' || e.combat.phase==='pressure' || e.suit.guide>.86))return true
+  return e.combat.phase===(e.info.model==='guard'?'attack':'recovery')
 }
 
 function muzzle(e) {
@@ -156,18 +144,56 @@ function muzzle(e) {
 }
 
 export function bossPorts(e) {
+  if(e.suit)return admiralPorts(e)
+  if(e.sun)return solarPorts(e)
+  if(e.vane)return sentryPorts(e)
+  if(e.hoist)return dockPorts(e)
+  if(e.hive)return hivePorts(e)
   const { arms, nodes } = e.info.bossSprite
   if (arms || nodes) return (arms ?? nodes).map((xy, i) => socket(e, xy, i ? 'right' : 'left'))
   return [muzzle(e), bossCore(e)]
 }
 
+function touchesPort(px, py, x, y, halfW, halfH) {
+  return Math.abs(x - px) <= halfW + 15 && Math.abs(y - py) <= halfH + 11
+}
+
+// The active wing tip is the node. A round touching its rim must not
+// explode on a larger body hitbox before it reaches the damage test.
+const roundHalfW = 3, roundHalfH = 2
+export function hitsComponent(e, shot) {
+  if (!e.component) return false
+  const [px, py] = e.component
+  if (e.info.model === 'kite') return touchesPort(px, py, shot.x, shot.y, roundHalfW, roundHalfH)
+  return Math.abs(shot.x - px) <= 12 && Math.abs(shot.y - py) <= 12
+}
+
+export function hitsBoss(e, shot) {
+  // A round from the maintenance step starts inside the broad silhouette.
+  // Let it cross the side plating and hit the centre of the exposed ring.
+  if(e.info.model==='dragon' && bossExposed(e) && shot.fromY===perch.y && shot.vx>0 &&
+    Math.abs(shot.y-e.y)<23 && shot.x<e.x-13)return false
+  return touchesBoss(e, shot.x, shot.y, roundHalfW, roundHalfH) || hitsComponent(e, shot)
+}
+
 export function touchesBoss(e, x, y, halfW, halfH) {
   if (e.buried) return false
+  if(e.suit)return hitsSuit(e,x,y,halfW,halfH)
+  if(e.hoist)return dockHit(e,x,y,halfW,halfH)
+  if(e.hive)return touchesHive(e,x,y,halfW,halfH)
+  if(e.sun)return touchesSun(e,x,y,halfW,halfH)
+  if(e.auger && insideAuger(e,x,y,halfW,halfH))return true
+  if(e.info.model==='forge'){
+    if(ironHit(e,x,y,halfW,halfH))return true
+    if(e.ram && e.ram.exposed && Math.abs(x-e.ram.x)<=stampWidth/2+halfW && y>=floor-48-halfH)return true
+  }
   const localX = (e.x - x) * e.face
-  const localY = y - e.y
+  const localY = y - (e.claws?shellY(e):e.y)
   function inside(cx, cy, w, h) {
     return Math.abs(localX - cx) <= w + halfW && Math.abs(localY - cy) <= h + halfH
   }
+  if(e.auger && e.auger.span.latched && bossExposed(e) && inside(-24,-69,12,12))return true
+  if(e.claws && bossExposed(e) && inside(-8,e.y-shellY(e)+44,18,18))return true
   const skin = e.info.bossSprite
   for (const [cx, cy, w, h] of skin.body) {
     if (inside(cx, cy, w, h)) return true
@@ -182,7 +208,7 @@ export function touchesBoss(e, x, y, halfW, halfH) {
   }
   if (skin.arms || skin.nodes) {
     for (const [px, py] of bossPorts(e)) {
-      if (Math.abs(x - px) <= halfW + 15 && Math.abs(y - py) <= halfH + 11) return true
+      if (touchesPort(px, py, x, y, halfW, halfH)) return true
     }
   }
   if (skin.claw) {
@@ -199,18 +225,32 @@ export function bossContact(e, x, y, halfHeight) {
   const {model, shortRecovery} = e.info
   const c = e.combat
   if (c.phase === 'recovery' || c.phase === 'counter') return false
+  // A folded thunder node can overlap the shooter during the low
+  // punish window. Lifting off must not turn that safe stance into a hit.
+  // The locomotive side is a walkable maintenance ledge. Its gun,
+  // electrified footboard, crane and vents own their individual hitboxes.
+  if(model==='dragon')return false
+  if(model==='kite' && c.phase==='windup')return false
+  if(e.suit)return bladeContact(e,x,y,halfHeight)
+  if(e.sun)return sunContact(e,x,y,halfHeight)
+  if(e.claws)return pincerContact(e,x,y,halfHeight)
+  if(e.auger)return augerContact(e,x,y,halfHeight)
+  if(model==='forge')return Math.abs(x-e.x+22)<25 && Math.abs(y-e.y-10)<19+halfHeight
   if (shortRecovery) {
     // Repositioning shells and arm mounts are safe. The arm's active path
     // handles its own damage separately from the stationary mount.
     if (c.phase !== 'attack' || model === 'welder' || (model === 'hunter' && !e.pose.rush)) return false
     if (model === 'hunter' && (x - e.x) * e.face < -8) return false
-    if (model === 'drill' && !e.pose.rush) return false
   }
   return touchesBoss(e, x, y, 7, halfHeight)
 }
 
 export function bossDamage(e, shot) {
   if (!bossExposed(e)) {
+    if(e.sun && e.combat.phase==='counter')return 0
+    if(e.sun)return shot.grenade?2:shot.pellet ? .45 : .9
+    if(e.info.overload)return shot.grenade?2.5:shot.pellet ? .5 : 1
+    if(e.info.model==='dragon')return shot.grenade?1.9:shot.pellet?.28:.57
     if (e.info.stageId === 'reactor_core') return shot.grenade ? 1.8 : 0.45
     if (e.info.model === 'guard') return 0
     if (e.info.shortRecovery) return shot.grenade ? 1.4 : shot.pellet ? 0.16 : 0.32
@@ -220,13 +260,24 @@ export function bossDamage(e, shot) {
   // A round touches the shell first. Test the rest of its ray against the
   // exposed core instead of requiring a projectile to pass through the shell.
   const [cx, cy] = bossCore(e)
-  const dx = cx - shot.x
-  const dy = cy - shot.y
-  const direct = dx * shot.vx + dy * shot.vy >= -12 * Math.hypot(shot.vx, shot.vy) &&
-    Math.abs(dx * shot.vy - dy * shot.vx) <= 14 * Math.hypot(shot.vx, shot.vy)
-  if (direct) e.coreHit = 0.1
+  const speed=Math.hypot(shot.vx,shot.vy)
+  function aimsAt(x,y,r) {
+    const dx=x-shot.x,dy=y-shot.y
+    return dx*shot.vx+dy*shot.vy>=-12*speed && Math.abs(dx*shot.vy-dy*shot.vx)<=r*speed
+  }
+  const aperture=e.info.model==='dragon'?44:e.sun?18:14
+  const high=e.auger && e.auger.span.latched && aimsAt(e.x-24,e.y-69,12)
+  const vent=e.suit && aimsAt(...exhaust(e),16)
+  const direct=high || aimsAt(cx,cy,aperture) || vent
+  if(high)e.auger.ventHit=.1
+  else if(direct)e.coreHit=.1
   if (shot.grenade) return direct ? 5 : 3
   if (e.info.stageId === 'reactor_core') return direct ? 1.5 : 1
+  if(e.info.model==='dragon' && direct && shot.fromY===perch.y)return shot.pellet?1.25:2.5
+  if(e.suit && direct)return (shot.pellet?.5:1)*(e.info.overload?2.5:2.26)
+  if(e.hoist && direct && e.hp<=e.max*.5)return shot.pellet?.95:1.9
+  if(e.sun && direct)return shot.pellet?1.4:2.8
+  if(e.info.overload)return (shot.pellet ? .5 : 1)*(direct?2:1.4)
   return (shot.pellet ? 0.5 : 1) * (direct ? 1.5 : 1)
 }
 
@@ -240,11 +291,14 @@ export function updateReactorBoss(e, game, dt) {
     e.combat = { phase, at: time, duration, marked: p.x }
   }
   e.coreHit = Math.max(0, (e.coreHit ?? 0) - dt)
-  e.face = p.x < e.x ? -1 : 1
+  furnaceStep(game,e)
+  if(game.result)return
+  e.face = -1
   const release = state.phase === 'recovery' ? Math.min(1, age * 8 + 0.15) : 0
   e.pose = { release, vent: state.phase === 'intake' ? 1 : (1 - release) * 0.54 }
   const raised = attackIndex !== 2 && (state.phase === 'windup' || state.phase === 'attack')
   e.y += ((raised ? 178 : 221) - e.y) * Math.min(1, dt * (raised ? 5 : 13))
+  aimFurnace(e,state,time)
   if (!reactor.supply?.hp && reactor.objects.some((pipe) => !pipe.spent) && !hasFuel(p) &&
     (overloaded && !reactor.calledAtOverload || e.round >= reactor.calls + 2)) {
     reactor.supply = game.spawnFromPort('supply', 'flamer')
@@ -267,13 +321,13 @@ export function updateReactorBoss(e, game, dt) {
       next('attack', 1.42)
       play('hammerWind')
     } else if (attackIndex === 1) {
-      const [x, y] = muzzle(e)
-      const flight = 0.83
-      const gravity = 390
-      shots.push({ x, y, vx: (p.x - x) / flight, vy: (floor - y) / flight - gravity * flight / 2,
-        gravity, molten: true, bossShot: true, enemy: true })
+      const {x,y}=barrelTip(e)
+      shots.push({x,y,vx:(state.marked-x)/flight,vy:(floor-y)/flight-gravity*flight/2,
+        gravity,molten:true,bossShot:true,enemy:true,landX:state.marked})
       play('heavy')
       next('attack', 1.22)
+      e.combat.angle=e.pose.gun.angle
+      e.combat.marked=state.marked
     } else {
       next('intake', 1.2)
       play('intake')
@@ -304,16 +358,6 @@ export function updateReactorBoss(e, game, dt) {
 function projectile(shots, [x, y], angle, speed, extra) {
   shots.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
     enemy: true, bossShot: true, life: 2.12, ...extra })
-}
-
-function shock(shots, port, face, height, speed) {
-  const waveY = floor - height
-  projectile(shots, port, face < 0 ? Math.PI : 0, speed, { vy: (waveY - port[1]) / 0.21, waveY })
-}
-
-function sandWave(e, shots, face, height, speed) {
-  const x = muzzle(e)[0]
-  projectile(shots, [x, floor - height / 2], face > 0 ? 0 : Math.PI, speed, { sandWave: height })
 }
 
 function heatedFloor(e, gap = e.combat.hotGap) {
@@ -370,7 +414,7 @@ function hazards(e, shots) {
 function telegraph(e, t) {
   const c = e.combat
   const edge = e.face > 0 ? rightEdge(e) : leftEdge(e)
-  const {model, bossSprite} = e.info
+  const {model} = e.info
   e.pose.load = t
   switch (model) {
     case 'guard':
@@ -380,43 +424,27 @@ function telegraph(e, t) {
     case 'hunter':
       if (c.even) e.lane = [c.toX, c.pass, 25]
       break
-    case 'crab':
-      if (c.even) e.lane = [c.toX, c.pass + e.face * 75, 24]
-      break
     case 'kite':
       if (c.even) {
         c.anchor = [clamp(c.targetX, leftEdge(e) + 30, rightEdge(e) - 30), floor - 8]
         e.tell = [arc(e)]
       }
       break
-    case 'drill':
-      e.lane = [c.even ? c.toX + e.face * 55 : c.toX, c.even ? c.pass : edge, e.hp <= e.info.hp ? 41 : 29]
-      if (c.even) {
-        e.y = mix(c.y, c.toY, ramp(t * 2.5))
-        e.x = mix(c.x, c.toX, ramp((t - 0.3) * 1.6))
-        e.mound = c.toX + e.face * 70
-      }
+    case 'hive':
+      if(c.even && t>.42)e.tell=[-1,1].filter(s=>e.hive.lock!==s).map(s=>line(hivePort(e,s),c.targetX,c.targetY))
       break
-    case 'angel':
-      const reverse=e.hp<e.max*0.5 && e.round%2===1
-      e.wind = { x: leftEdge(e) + 12, w: e.arena.width - 24, speed: (reverse?-1:1)*e.face * (c.even ? 69 : 56) }
-      e.tell = [line([e.x + e.face * 32, c.lineY], edge, c.lineY)]
+    case 'angel': {
+      const nozzle=sight(e,t)
+      fanFlow(e,false)
+      if(t>.36)e.tell=[line(nozzle,edge,c.lineY)]
       break
+    }
     case 'welder':
-      if (c.even) e.tell = heatedFloor(e)
-      else {
-        const claw = socket(e, bossSprite.claw, 'gun')
-        const end = clamp(c.targetX + e.face * 40, leftEdge(e) + 18, rightEdge(e) - 18)
-        e.lane = [claw[0], end, c.targetY < 191 ? 18 : 31]
-        e.tell = [line(claw, end, clamp(c.targetY, 175, 237))]
+      if(c.even)e.tell=heatedFloor(e)
+      else if(t>.36){
+        const [x,y]=dockAim(e)
+        e.tell=[[e.x+e.face*63,y,x,y]]
       }
-      break
-    case 'eclipse':
-      if (bossSprite.arms) e.tell = crossed(e, edge, c.even ? 1 : 0)
-      else if (c.even) e.tell = [line(muzzle(e), edge, floor - 12)]
-      break
-    case 'admiral':
-      e.lane = [c.toX, c.pass, 33]
       break
   }
 }
@@ -426,15 +454,9 @@ function arc(e) {
   return [...a, ...e.combat.anchor, ...b]
 }
 
-function crossed(e, edge, t) {
-  const high = 84 + t * 158
-  const low = floor - 6 - t * 158
-  return bossPorts(e).map((port, i) => line(port, edge, i ? low : high))
-}
-
 function attack(e, hero, age, t, shots, spawnEscort) {
   const c = e.combat
-  const { model, bossSprite, overload } = e.info
+  const { model } = e.info
   const edge = c.direction > 0 ? rightEdge(e) : leftEdge(e)
   const face = c.direction
   const pulse = Math.sin(t * Math.PI)
@@ -500,23 +522,6 @@ function attack(e, hero, age, t, shots, spawnEscort) {
       e.y = c.y - 16 * pulse
       if (beat(0, 0, 'ice')) hazards(e, shots)
       break
-    case 'crab':
-      if (c.even) {
-        e.x = mix(c.x, c.pass, ramp(t / 0.43) - ramp((t - 0.52) / 0.48))
-        e.y = c.y - Math.sin(t * Math.PI * 2) * 5
-        e.pose.rush = t < 0.5
-      } else {
-        e.x = c.x - face * 78 * ramp(t)
-        e.y = c.y - 22 * pulse
-      }
-      if (beat(0, c.even ? 0.89 : 0.04, 'bubble')) {
-        const port = muzzle(e)
-        const aim = direction(port, c.targetX, c.targetY)
-        for (const offset of [-0.38, 0.24]) {
-          projectile(shots, port, aim + offset, 138, {bubble: true, hp: 2, life: 2.72})
-        }
-      }
-      break
     case 'kite':
       e.x = c.x + face * 63 * pulse
       e.y = c.y + (c.even ? 18 : -12) * pulse
@@ -530,131 +535,78 @@ function attack(e, hero, age, t, shots, spawnEscort) {
         projectile(shots, port, aim - face * 0.28, 205)
       }
       break
-    case 'drill':
-      if (c.even) {
-        e.y = 286 - 102 * ramp(t * 4.3) + 26 * ramp((t - 0.25) * 3)
-        e.x = mix(c.toX, c.pass, ramp((t - 0.37) * 1.59))
-        e.pose.rush = t > 0.41 && t < 0.77
-        if (t < 0.16) e.mound = c.toX + face * 70
-        if (beat(0, 0.13, 'stomp')) e.pose.stomp = true
-        if (age > 0.68) e.component = [muzzle(e)[0] - face * 14, e.y + 11]
-        if (beat(1, 1.08, 'heavy')) sandWave(e, shots, face, 25, 257)
-        if (beat(2, 1.66, 'heavy')) sandWave(e, shots, e.hp <= e.info.hp ? face : -face, 42, 218)
-      } else {
-        e.x = c.x + face * 58 * pulse
-        e.y = c.y + 2 * Math.sin(t * 16)
-        e.component = [muzzle(e)[0] - face * 14, e.y + 11]
-        if (beat(0, 0.3, 'heavy')) sandWave(e, shots, face, 27, 235)
-        if (beat(1, 0.91, 'stomp')) sandWave(e, shots, face, e.hp <= e.info.hp ? 46 : 35, 272)
-      }
-      break
     case 'hive':
       e.x = c.x + (c.even ? 1 : -1) * face * 96 * ramp(t)
       e.y = c.y + pulse * 28
       if (!c.even) {
-        if (c.fired < 2 && beat(c.fired, (c.fired * 0.37) + 0.08, 'hatch')) {
-          const port = socket(e, c.fired === 1 ? [-24, 32] : [39, 34])
-          spawnEscort(port[0], port[1], c.fired === 1 ? -1 : 1)
+        if (c.fired<2 && age>=c.fired*.57+.12) {
+          const side=c.fired++===0?-1:1
+          if(e.hive.lock!==side) {
+            signal(e,'hatch')
+            spawnEscort(...hivePort(e,side),side)
+          }
         }
-      } else if (c.fired < 3 && beat(c.fired, 0.1 + c.fired * 0.32, 'volley')) {
-        const port = socket(e,c.fired%2?[-28,31]:[38,34],c.fired%2?'left':'right')
-        const aim = direction(port, c.targetX, c.targetY)
-        for (const offset of [-0.16, 0.16]) projectile(shots, port, aim + offset, 204)
+      } else if(c.fired<3) {
+        const j=c.fired,side=j%2?1:-1
+        const at=.17+j*.52
+        const port=hivePort(e,side)
+        const primary=e.hive.lock!==side
+        const cross=e.hp<=e.info.hp*2 && e.hive.lock!==-side
+        const across=hivePort(e,-side)
+        if(age<at){
+          e.tell=[]
+          if(primary)e.tell.push(line(port,c.targetX,c.targetY))
+          if(cross)e.tell.push(line(across,c.targetX,c.targetY))
+        }else{
+          c.fired++
+          if(primary || cross)signal(e,'volley')
+          if(primary){
+            const aim=direction(port,c.targetX,c.targetY)
+            for(const offset of [-.16,.16])projectile(shots,port,aim+offset,204)
+          }
+          if(cross)projectile(shots,across,direction(across,c.targetX,c.targetY),171)
+        }
       }
       break
     case 'angel':
       e.x = c.x + face * 87 * ramp(t)
       e.y = c.y - 16 * pulse
+      sight(e,1)
       if (t < 0.76) {
-        e.beams = [line([e.x + face * 32, c.lineY], edge, c.lineY)]
+        fanFlow(e,true)
+        e.beams = [line(sentryPorts(e)[0], edge, c.lineY)]
         beat(0, 0, 'beam')
       }
       break
     case 'welder':
-      e.component = socket(e, [-67, -10], 'gun')
       if (c.even) {
-        e.x = c.x + face * 42 * pulse
-        const heat = heatedFloor(e)
-        if (age < 0.46) {
-          e.tell = heat
-          e.welding = line(muzzle(e), heat[0][2], floor - 4)
-        } else if (e.hp <= e.info.hp * 2 && age > 0.96 && age < 1.38) {
-          e.tell = heatedFloor(e, c.secondGap)
-        } else if (age < 1.65) {
-          e.beams = e.hp <= e.info.hp * 2 && age >= 1.38 ? heatedFloor(e, c.secondGap) : heat
-          e.hotFloor = true
-          beat(0, 0.46, 'vent')
-          if (e.hp <= e.info.hp * 2) beat(1, 1.38, 'vent')
+        e.x=c.x+face*42*pulse
+        const heat=heatedFloor(e)
+        if(age<.46){
+          e.tell=heat
+          e.welding=line(dockPorts(e)[0],heat[0][2],floor-4)
+        } else if(e.hp<=e.max*.5 && age>.96 && age<1.38){
+          e.tell=heatedFloor(e,c.secondGap)
+          e.welding=line(dockPorts(e)[0],e.tell[1][0],floor-4)
+        } else if(age<1.65){
+          e.beams=e.hp<=e.max*.5 && age>=1.38?heatedFloor(e,c.secondGap):heat
+          e.hotFloor=true
+          beat(0,.46,'vent')
+          if(e.hp<=e.max*.5)beat(1,1.38,'vent')
         }
       } else {
-        const claw = socket(e, bossSprite.claw, 'gun')
-        const end = clamp(c.targetX + face * 40, leftEdge(e) + 18, rightEdge(e) - 18)
-        if (age >= 0.32 && age <= 1.25) {
-          const path = [line(claw, mix(claw[0], end, ramp((age - 0.32) / 0.39)), clamp(c.targetY, 175, 237))]
-          e.beams = path
-          e.clawSweep = true
-          if (beat(0, 0.34, 'stomp')) e.pose.stomp = true
-        } else if (age < 0.32) e.tell = [line(claw, end, clamp(c.targetY, 175, 237))]
+        const {x,y,tooth}=dockJoints(e)
+        if(age>=.32 && age<=1.14){
+          e.beams=[[x,y,tooth,y]]
+          e.clawSweep=true
+          if(beat(0,.58,'stomp'))e.pose.stomp=true
+        } else if(age<.32)e.tell=[[x,y,...dockAim(e)]]
+      }
+      {
+        const {ex,ey}=dockJoints(e)
+        e.component=[ex,ey]
       }
       break
-    case 'eclipse': {
-      const sweep = ramp(t / 0.82)
-      e.x = c.x + (c.even ? 1 : -1) * face * 68 * ramp(t)
-      e.y = c.y + 16 * pulse
-      if (bossSprite.arms) {
-        if (t < 0.83) {
-          const spread = c.even ? 1 - sweep : sweep
-          e.beams = crossed(e, edge, spread)
-          beat(0, 0, 'beam')
-        }
-      } else if (c.even) {
-        if (t < 0.82) {
-          e.beams = [line(muzzle(e), edge, floor - 12 - 145 * sweep)]
-          beat(0, 0, 'beam')
-        }
-      } else if (beat(0, 0.1, 'volley')) {
-        const port = muzzle(e)
-        const gap = direction(port, c.targetX, c.targetY) + (e.round % 4 === 1 ? 1 : -1) * 0.45
-        for (let i = 2; i <= 22; i++) {
-          const angle = gap + i * Math.PI / 12
-          const rim = [port[0] + 32 * Math.cos(angle), port[1] + 32 * Math.sin(angle)]
-          projectile(shots, rim, angle, 183)
-        }
-      }
-      break
-    }
-    case 'admiral': {
-      const back = overload && age >= 0.72
-      const amount = back ? 1 - ramp((age - 0.72) / 0.49) : ramp(age / (overload ? 0.5 : 0.66))
-      e.x = mix(c.x, c.pass, amount)
-      e.pose.slash = age < (overload ? 0.5 : 0.66) || (back && age < 1.21)
-      if (back) e.face = -face
-      if (beat(0, 0, 'rush')) e.pose.slash = true
-      if (overload) {
-        if (age > 0.5 && !back) e.lane = [c.pass, c.x, 28]
-        if (beat(1, 0.66, 'blade')) {
-          const tip = socket(e, bossSprite.blade, 'blade')
-          shock(shots, tip, face, 7, 245)
-          shock(shots, tip, -face, 7, 227)
-        }
-        // Each second pass plants the blade for a delayed riposte. Its travel
-        // breaks the five-second loop without reading the players' cooldowns.
-        if (c.even && age >= 1.21) {
-          e.face = face
-          const tip = socket(e, bossSprite.blade, 'blade')
-          if (age < 1.54) e.tell = [line(tip, edge, floor - 7)]
-          if (beat(2, 1.54, 'blade')) shock(shots, tip, face, 7, 195)
-        }
-      } else if (age >= 0.71) {
-        const target = hero.hidden ? c : {targetX: hero.x, targetY: hero.y - 16}
-        e.face = target.targetX < e.x ? -1 : 1
-        if (c.fired <= 3 && beat(c.fired, 0.75 + (c.fired - 1) * 0.18, 'volley')) {
-          const port = muzzle(e)
-          projectile(shots, port, direction(port, target.targetX, target.targetY), 262)
-        }
-      }
-      break
-    }
   }
 }
 
@@ -662,7 +614,7 @@ function attack(e, hero, age, t, shots, spawnEscort) {
 // a jump, a switch or a dodge. Each boss uses its own existing emitter.
 const lockTime = 0.6
 function counter(e, age, shots) {
-  const { model, bossSprite, overload } = e.info
+  const { model, bossSprite } = e.info
   const c = e.combat
   const [x, y] = c.mark
   e.cool = lockTime - age
@@ -670,21 +622,17 @@ function counter(e, age, shots) {
   const charging = age < lockTime
   const fire = !charging && !c.released
   if (fire) c.released = true
-  if (overload) e.pose.blade.angle = 0.8 * ramp(age / 0.4) - 1.08 * ramp((age - 0.44) / 0.16)
-  if (model === 'warden' || model === 'drill') {
-    const ice = model === 'warden'
-    if (charging) {
-      e.tell = [ice ? [x, 48, x, floor - 2] : [x, floor - 2, x, 48]]
-      if (!ice) e.mound = x
-    } else if (fire) {
-      signal(e, ice ? 'ice' : 'stomp')
-      projectile(shots, [x, ice ? 48 : floor - 2], ice ? Math.PI / 2 : -Math.PI / 2,
-        325, ice ? { ice: true } : { geyser: true, sand: true })
+  if (model === 'warden') {
+    if (charging) e.tell = [[x,48,x,floor-2]]
+    else if (fire) {
+      signal(e,'ice')
+      projectile(shots,[x,48],Math.PI/2,325,{ice:true})
     }
     return
   }
-  if (model === 'kite' || model === 'angel' || model === 'welder' || model === 'eclipse') {
-    const ports = bossSprite.nodes || bossSprite.arms ? bossPorts(e) : [muzzle(e)]
+  if (model === 'kite' || model === 'angel' || model === 'welder') {
+    const ports=e.vane?[counterSight(e,x,y,age/.35)]:e.hoist?[dockPorts(e)[0]]:
+      bossSprite.nodes || bossSprite.arms ? bossPorts(e) : [muzzle(e)]
     const paths = ports.map((port) => line(port, x, y))
     if (charging) e.tell = paths
     else {
@@ -693,16 +641,14 @@ function counter(e, age, shots) {
     }
     return
   }
-  const ports = model === 'hive'
-    ? [socket(e, [-24, 32], 'left'), socket(e, [39, 34], 'right')]
-    : [overload ? socket(e, bossSprite.blade, 'blade') : muzzle(e)]
+  const ports = model === 'hive' ? hivePorts(e) : [muzzle(e)]
   if (charging) e.tell = ports.map((port) => line(port, x, y))
   else if (fire) {
-    signal(e, overload ? 'blade' : model === 'crab' ? 'heavy' : 'volley')
+    signal(e,'volley')
     for (const port of ports) {
       const distance = Math.hypot(x - port[0], y - port[1])
       const speed = Math.max(312, distance / 0.76)
-      projectile(shots, port, direction(port, x, y), speed, {life: distance / speed + 0.14, slash: overload})
+      projectile(shots, port, direction(port, x, y), speed, {life: distance / speed + 0.14})
     }
   }
 }
@@ -732,49 +678,11 @@ function pose(e, time, t) {
       p.left = {pivotX: -18, pivotY: -12, angle: 0.47 * loading + breathe * 0.16}
       p.right = {pivotX: 13, pivotY: -20, angle: -0.78 * loading - breathe * 0.25}
       break
-    case 'crab':
-      p.jaw = {pivotX: -41, pivotY: -10, angle: 0.39 * loading - 0.13 * release + 0.05 * breathe}
-      p.right = {pivotX: 46, pivotY: 12, angle: Math.sin(time * (attacking ? 26 : 6)) * 0.19}
-      break
     case 'kite': {
       const spread = preparing ? ramp(t * 1.7) : attacking ? 1 - ramp((t - 0.68) * 3) : 0
       const lift = (c.even ? 1 : -1) * (21 * spread + 4 * breathe) - 16 * ramp((e.y - 183) / 30)
       p.left = {pivotX: -20, pivotY: 3, angle: 0.19 * spread, dy: lift}
       p.right = {pivotX: 27, pivotY: 3, angle: -0.19 * spread, dy: -lift}
-      break
-    }
-    case 'hive': {
-      const doors = release + loading + (attacking ? Math.sin(Math.PI * t) : 0)
-      p.left = {pivotX: -8, pivotY: -20, angle: 0.28 * doors}
-      p.right = {pivotX: 24, pivotY: -20, angle: -0.28 * doors}
-      break
-    }
-    case 'angel': {
-      const tilt = loading * 0.44 + breathe * 0.12
-      p.left = {pivotX: -13, pivotY: -25, angle: tilt}
-      p.right = {pivotX: 18, pivotY: -25, angle: -tilt}
-      break
-    }
-    case 'welder': {
-      const swing = attacking ? ramp(t / 0.236) : 0
-      let angle = preparing ? 0.51 * ramp(t) : attacking ? 0.51 - swing * 0.695 : -0.18 * release
-      if (c.even) angle = preparing ? ramp(t) * 0.18 : attacking ? 0.18 - ramp(t / 0.8) * 0.36 : 0
-      p.gun = {pivotX: 43, pivotY: -40, angle,
-        dx: attacking && !c.even ? -38 * ramp(t / 0.45) * ramp((1 - t) / 0.39) : 0}
-      break
-    }
-    case 'eclipse':
-      if (e.info.bossSprite.arms) {
-        const lift = (c.even ? -1 : 1) * (attacking ? 0.26 - ramp(t / 0.82) * 0.52 : 0.26 * loading)
-        p.left = {pivotX: -7, pivotY: -11, angle: lift}
-        p.right = {pivotX: -8, pivotY: 4, angle: -lift}
-      } else p.spin = time * 0.52
-      break
-    case 'admiral': {
-      const kneel = release * (e.info.overload ? 1 : 0.5)
-      p.chest = {pivotX: 0, pivotY: -5, angle: -0.12 * kneel, dy: 10 * kneel}
-      p.blade = {pivotX: -23, pivotY: -14, angle: loading * 0.88 - kneel * 0.18, dy: 6 * kneel}
-      p.gun = {pivotX: 18, pivotY: -24, angle: !e.info.overload && attacking && t > 0.42 ? 0.21 : 0, dy: 9 * kneel}
       break
     }
   }
@@ -798,6 +706,9 @@ export function updateBoss(e, hero, dt, time, shots, spawnEscort, pressure, sign
     shortRecovery && e.round % 2 === 0 ? shortRecovery : recovery
   const duration = preparing ? prepare : attacking ? attackTime : opening
   const t = clamp(age / duration, 0, 1)
+  if(e.hive)hiveStep(e,dt)
+  if(e.vane)driftSentry(e,dt)
+  if(e.hoist)dockMotion(e,dt,age,t)
   e.pose = pose(e, time, t)
   e.cool = preparing ? prepare - age : 1
   e.flash = Math.max(0, (e.flash ?? 0) - dt)
@@ -830,8 +741,7 @@ export function updateBoss(e, hero, dt, time, shots, spawnEscort, pressure, sign
   } else if (c.phase === 'settle') {
     const land = ramp(age / 0.38)
     e.y = mix(c.y, pattern.restY, land)
-    const retreat = model === 'admiral' && e.info.overload ? 49 : 24
-    e.x = mix(c.x, clamp(c.x - e.face * retreat, bossX(e.arena, 104), bossX(e.arena, 406)), land)
+    e.x = mix(c.x, clamp(c.x - e.face * 24, bossX(e.arena, 104), bossX(e.arena, 406)), land)
     if (land === 1 && !shots.some((b) => b.bossShot)) enter(e, 'recovery', time)
   } else {
     const float = pattern.restY < 205 || model === 'warden'
@@ -853,7 +763,6 @@ export function updateBoss(e, hero, dt, time, shots, spawnEscort, pressure, sign
     e.pose.shield = {pivotX: -16, pivotY: -12, angle: open ? -0.46 * lift : 0.08 * e.pose.load,
       dx: open ? 40 + 39 * lift : -7 * e.pose.load, dy: open ? -12 : 0}
   }
-  e.buried = model === 'drill' && e.y > floor + 24
 }
 
 export function beamHits(beam, hero) {

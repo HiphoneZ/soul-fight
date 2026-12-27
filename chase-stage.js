@@ -54,6 +54,11 @@ export class ChaseStage {
   get scene() { return this.phase!=='drive' && this.phase!=='crossing' }
   get beat() { return sequences[this.phase][this.index] }
   get fraction() { return this.age/(this.beat[0]*stepRate) }
+  get radioCall() {
+    // Once the hatch shuts, Lu is out of view. Switch back to the nearby
+    // character as soon as the shot cuts to Qin at the tower.
+    return this.phase==='intro' && this.beat[2]==='fall'
+  }
 
   stageMusic() {
     const quiet=this.phase==='meeting'
@@ -170,6 +175,14 @@ export class ChaseStage {
   draw(c,lowMotion) {
     c.save()
     c.imageSmoothingEnabled=true
+    // Prepare the crew, cockpit and driving HUD under the loading panel.
+    // No road tick runs until control actually passes to Lin.
+    if (this.phase==='intro' && this.poseTime===0) {
+      c.save()
+      paintChase(c,this.run,this.art,lowMotion)
+      c.restore()
+      c.clearRect(0,0,512,288)
+    }
     if (this.scene) paintScene(c,this,lowMotion)
     else if (this.phase==='crossing') paintCrossing(c,this.art,this.crossing,lowMotion,this.trackingTime)
     else paintChase(c,this.run,this.art,lowMotion)

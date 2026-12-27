@@ -494,10 +494,11 @@ export const reactorRooms = [
     items: [supply(608, 'H', 169), supply(663, 'G', 169), supply(717, 'R', 169)]
   }),
   sector('coreChamber', '熔岩炉芯', 512, {
-    checkpoint: 3, kind: 'boss', shelves: [[120, 217, 102], [265, 130, 75]],
+    checkpoint: 3, kind: 'boss',
+    platforms:[{x:0,y:floor,w:512,ground:true},{x:27,y:172,w:79},{x:120,y:185,w:102,crushable:true}],
     spawnPorts: [port('supply', 'sideDoor', 476, 234, -1)],
     gimmicks: [{ id: 'oil', x: 160 }, { id: 'oil', x: 340 }],
-    items: [supply(156, 'H', 196), supply(78, 'R', 223), supply(107, 'G')]
+    items: [supply(206, 'H', 164), supply(78, 'R', 223), supply(107, 'G')]
       .map((item) => ({ ...item, respawnDelay: bossSupplyDelay[item.kind] }))
   })
 ]

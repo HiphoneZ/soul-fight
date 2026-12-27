@@ -1,6 +1,7 @@
 import { drawReactorGimmicks } from './gimmicks.js'
 import { entryProgress } from './rooms.js'
 import { signalEntry } from './entry-art.js'
+import { crateFlight } from './dune-surface.js'
 import { floor } from './sectors.js'
 import { glow, line, rect } from './render.js'
 import { prop } from './reactor-art.js'
@@ -102,9 +103,20 @@ export function drawReactorMarker(c, x, text, active) {
   glow(c, color, x + 22, 195, 10, 9, 0.52)
 }
 
+export const pickupPalette = { S: '#ffb32c', R: '#57e8ff', H: '#69ff98', G: '#d1ff72' }
 const pickupSize = { H: [20, 19], G: [16, 20], S: [21, 19], R: [23, 14], tank: [23, 23] }
-export function drawPickup(c, kind, x, base, tint, time, reducedMotion) {
+export function drawPickup(c, kind, x, base, tint, time, reducedMotion, fromCrate) {
   const [w, h] = pickupSize[kind]
+  if(fromCrate && time-fromCrate.at<crateFlight) {
+    const u=Math.max(0,(time-fromCrate.at)/crateFlight)
+    const land=Math.min(1,u*1.5), bounce=3*Math.max(0,u-2/3)
+    const lift=reducedMotion?0:4*(19*land*(1-land)+4*bounce*(1-bounce))
+    const px=fromCrate.x+(x-fromCrate.x)*(1-(1-u)**2)
+    const py=fromCrate.y+(base-fromCrate.y)*land-lift
+    glow(c,tint,px,py,15,14,.52)
+    prop(c,kind,px,py,w,h)
+    return
+  }
   const y = base + (reducedMotion ? 0 : 2 * Math.sin(time * 4))
   glow(c, tint, x, base + 11, 17, 3, 0.75)
   glow(c, tint, x, y, 20, 19, 0.49)

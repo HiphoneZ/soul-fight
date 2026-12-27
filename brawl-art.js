@@ -1,3 +1,5 @@
+import { drawOfficer, officerPose, officerBar } from './officer-art.js'
+import { drawDisarm, disarmInsert } from './disarm.js'
 import { piece, fighterFrame, drawMainGun } from './solo-art.js'
 import { enterDeck } from './entry-art.js'
 import { glow, rect, line, ramp } from './render.js'
@@ -5,11 +7,11 @@ import { drawLeap } from './sprites.js'
 import { runFighter } from './footwork.js'
 import { floor } from './sectors.js'
 import { launchFrames, launchLift, launchTravel } from './martial-frames.js'
-import { brawlHealth, ultimateTiming, rearContact } from './brawl.js'
-import { breakout, cleaverStrike, linCounter, twinStance, twinStrike, twinCatch } from './brawl-motion.js'
+import { brawlHealth, rearContact } from './brawl.js'
+import { breakout, drawBurstEffects, cleaverStrike, linCounter, twinStance, twinStrike, twinCatch } from './brawl-motion.js'
 import { flurryCooldown } from './flurry.js'
 import { shipBlade } from './shipblade.js'
-import { drawSignature, drawThrow, flyingKicks, fallen, techniqueFrame, techniquePose, drivePose, kneeLift } from './martial-art.js'
+import { drawSignature, drawThrow, chestKicks, drawPursuit, fallen, techniqueFrame, techniquePose, drivePose, kneeLift } from './martial-art.js'
 
 const rows = {scrapper:0,baton:4,wardenGuard:8,shade:12}
 const heights = [43,40,41,46,42,30,31,41,42,43,51,37]
@@ -17,6 +19,63 @@ const feet = [0.51,0.39,0.43,0.5,0.34,0.43,0.42,0.49,0.49,0.39,0.52,0.39]
 const poses = {drive:1,jab:1,hook:2,kick:4,rise:3,sweep:5,air:6}
 const tint = (b) => b.lin?'#64faff':'#ffb330'
 const ease = n=>Math.min(1,Math.max(0,n))
+
+// Crop inside the original world camera. Gate triggers, spawns and the
+// 512-wide armory keep their world coordinates even when we see less of it.
+const fightScale = 1.25
+export function brawlView(g,cam,reduced) {
+  const {p,brawl:b,time}=g
+  const s=b.signatureMove
+  let phase=0, peak=fightScale, focus=p.x
+  if (!reduced && b.ultimateMove) {
+    const m=b.ultimateMove
+    phase=ease(Math.min(m.age/.15,(m.duration-m.age)/.21))
+    peak=Math.min(1.06,fightScale)
+    focus=cam+256
+  } else if (!reduced && s && !s.blocked) {
+    phase=ease(Math.min(s.frame/18,(s.end-s.frame)/15))
+    peak=1.5
+    focus=(s.px+s.ex)*.5
+  } else if (!reduced && b.execution) {
+    const a=b.execution, age=time-a.at
+    const follow=a.follow
+    peak=1.48
+    if (follow) {
+      const elapsed=time-follow.at
+      const entry=(follow.from+a.enemy.x)*.5
+      const path=ease(elapsed/(follow.impact+.06))
+      focus=entry+((follow.finish+follow.e.x)*.5-entry)*path*path*(3-2*path)
+      phase=ease((.55-elapsed)/.19)
+    } else {
+      phase=ease(Math.min(age/.23,(.65-age)/(a.offered ? .085 : .19)))
+      focus=(p.x+a.enemy.x)*.5
+    }
+  } else if (!reduced && b.sequence && b.sequence.kind==='blade') {
+    const age=time-b.sequence.at
+    phase=ease(Math.min(age/1.4,(b.sequence.duration-age)/.58))
+    peak=1.7
+    focus=p.x+(b.lin?12:0)
+  }
+  const mix=phase*phase*(3-2*phase)
+  const zoom=fightScale+(peak-fightScale)*mix
+  const crop=512-512/zoom
+  const normal=crop*ease((p.x-cam-64)/384)
+  const close=Math.min(crop,Math.max(0,focus-cam-256/zoom))
+  // Track high shelves, not the bob of every ground-level jump.
+  const anchor=232*ease((p.y-80)/98)
+  const top=Math.min(288-288/zoom,anchor*(1-1/zoom)+mix*12)
+  let x=cam+normal+(close-normal)*mix
+  const d=b.showdown
+  if(d && d.phase!=='won' && !reduced){
+    const u=ease(d.phase==='enter'?(time-d.at)/.72:d.phase==='ko'?(.68-time+d.at)/.54:1)
+    const mid=d.center-cam-256/zoom
+    const aim=Math.max(-91,Math.min(crop+91,mid))
+    const pad=54
+    const framed=Math.max(p.x+pad-512/zoom,Math.min(p.x-pad,cam+aim))
+    x+=(framed-x)*u*u*(3-2*u)*(1-mix)
+  }
+  return {x,y:top,zoom}
+}
 
 function arc(c,x,y,r,from,to,width,color) {
   c.beginPath()
@@ -89,6 +148,22 @@ function crewPose(c,e,striking,h,hit=false,stride=null) {
 }
 
 function fighter(c,e,t) {
+  if(e.duelist) {
+    if(e.gateLift<1){
+      if(!e.gateLift)return
+      c.save()
+      c.beginPath()
+      const h=2+44*e.gateLift
+      c.rect(e.x-24,floor-h,48,h)
+      c.clip()
+      drawOfficer(c,e,t)
+      c.restore()
+      return
+    }
+    shadow(c,e.x,floor,16)
+    drawOfficer(c,e,t)
+    return
+  }
   if (e.entry && e.entry.phase==='warning') return
   const entering=e.entry ? ease((t-e.entry.startedAt-0.35)/0.4) : 1
   const wind=e.swing ? ease((t-e.swing.at)/e.swing.duration) : 0
@@ -170,9 +245,61 @@ function heroFrame(c,p,index,stride=null) {
   fighterFrame(c,p.pilot+index,0,0,heights[index],feet[index],false,stride)
 }
 
+const followPoses=[
+  [92,0,264,311,43,.52],[494,2,258,309,41,.54],[866,8,331,302,39,.44],
+  [4,316,369,305,42,.6],[452,316,372,305,43,.39],[857,315,367,306,42,.47],
+  [74,625,249,272,33,.53],[450,625,351,304,35,.45],[864,625,368,281,35,.44],
+  [27,939,378,309,33,.5],[467,939,345,307,37,.51],[815,939,431,307,39,.47]
+]
+
+function followPose(c,g,s) {
+  const {lin,blade}=g.brawl
+  const age=g.time-s.at
+  const u=ease(age/s.impact)
+  let phase=u<.45 ? 0 : u<.83 ? 1 : 2
+  if (!lin && !blade && age>s.impact+.13) phase=1
+  if (!lin && blade) phase=u<.67 ? 0 : age<s.impact+.1 ? 1 : 2
+  if (lin && blade) phase=u<.68 ? 0 : age<s.impact+.025 ? 1 : 2
+  const i=(lin?6:0)+(blade?3:0)+phase
+  const [sx,sy,w,h,height,pivot]=followPoses[i]
+  const width=height*w/h
+  const flight=lin && !blade ? 13*(1-ease(age/.41))+Math.sin(Math.PI*ease(age/.45))*4 : 0
+  c.drawImage(g.image.extras.follow,sx,sy,w,h,-width*pivot,-height-flight,width,height)
+}
+
+function followPrompt(c,g) {
+  const a=g.brawl.execution
+  const q=a.prompt
+  if (!q || a.confirmed) return
+  const target=q.target
+  c.save()
+  c.translate(target.x,target.y-58)
+  const ink=q.remaining<q.duration*.3?'#ff9762':'#fff5ab'
+  c.fillStyle='#091728'
+  c.beginPath()
+  c.arc(0,0,10,0,2*Math.PI)
+  c.fill()
+  arc(c,0,0,9,-Math.PI/2,Math.PI*1.5,1.7,'#4d5460')
+  arc(c,0,0,9,-Math.PI/2,Math.PI*2*q.remaining/q.duration-Math.PI/2,1.8,ink)
+  c.textAlign='center'
+  c.fillStyle=ink
+  c.font='900 12px Arial'
+  c.fillText('J',0,4)
+  c.beginPath()
+  c.moveTo(-3,11);c.lineTo(3,11);c.lineTo(0,15);c.fill()
+  if (q.training) {
+    c.font='bold 8.5px "Microsoft YaHei"'
+    c.lineWidth=2.3
+    c.strokeStyle='#081222'
+    c.strokeText('追加处决',0,-14)
+    c.fillText('追加处决',0,-14)
+  }
+  c.restore()
+}
+
 function hero(c,g,reduced) {
   const {p,brawl:b,time:t} = g
-  const ult=t-b.ultimate
+  const ult=b.ultimateMove
   const tone=tint(b)
   const a=b.attack
   const action=b.execution
@@ -186,17 +313,18 @@ function hero(c,g,reduced) {
   c.translate(p.x,p.y)
   c.scale(p.face,1)
   if (b.stun>0) c.rotate(-.18)
-  if (p.safe>0 && p.safe<1.61 && !action && ult>1 && Math.floor(t*16)%2===0) c.globalAlpha=.78
+  if (p.safe>0 && p.safe<1.61 && !action && !ult && Math.floor(t*16)%2===0) c.globalAlpha=.78
   if (action) {
     const age=t-action.at
-    if (b.lin) linCounter(c,b.blade,age)
+    if (action.follow) followPose(c,g,action.follow)
+    else if (b.lin) linCounter(c,b.blade,age)
     else if (b.blade) heroFrame(c,p,age<.22?8:age<.31?10:age<.42?9:age<.55?11:8)
     else {
       c.translate(4*Math.sin(Math.PI*age/.65),0)
       heroFrame(c,p,age<.17?7:age<.30?2:age<.45?1:age<.54?2:0)
     }
-  } else if (ult<ultimateTiming.lock) {
-    breakout(c,b,ult,tone,p.ground,reduced)
+  } else if (ult) {
+    breakout(c,g,reduced)
   } else if (!a && b.stun<=0 && !p.guard && !p.crouch && p.dash<=0 && p.ground && p.moving && p.stride!=null) {
     runFighter(c,p.pilot,p.stride,b.blade)
   } else if (twin && (!a || a.name!=='recoil' && a.name!=='heel')) {
@@ -244,7 +372,7 @@ function hero(c,g,reduced) {
     c.scale(1,1+Math.sin(t*7)*0.012)
     heroFrame(c,p,b.blade?8:0)
   }
-  if (p.guard && !action && !a && ult>=ultimateTiming.lock)
+  if (p.guard && !action && !a && !ult)
     arc(c,-1,p.crouch?-15:-20,p.crouch?17:23,-1.05,1.05,t-b.blockAt<.2?1.8:.9,'#7efbffcf')
   c.restore()
 }
@@ -257,9 +385,12 @@ function drawScene(c,g,cam,reduced) {
     if (scene.phase !== 'take') {
       c.save()
       c.translate(p.x,p.y)
-      heroFrame(c,p,age<0.19?11:8)
+      if(age<.23 && Math.abs(scene.from-scene.finish)>10) {
+        c.scale(p.face,1)
+        runFighter(c,p.pilot,(age*5)%1,b.blade)
+      } else heroFrame(c,p,age<0.19?11:8)
       c.restore()
-      glow(c,'#ca89ff',p.x+31,p.y-23,44,39,0.6)
+      glow(c,'#ca89ff',scene.finish+31,p.y-23,44,39,0.6)
       return
     }
     const a=ease(age*1.55)
@@ -273,43 +404,7 @@ function drawScene(c,g,cam,reduced) {
     c.restore()
     return
   }
-  if (scene.kind==='blackout') {
-    hero(c,g,reduced)
-    return
-  }
-  const rush=ease(age/0.58)
-  const throwback=ease((age-1.07)*2.1)
-  const enemy=p.x+161-(b.lin?117:104)*rush+throwback*102
-  rect(c,'#050e21a3',cam-5,-5,522,300)
-  const zoom = Math.min(ease(age*2.1),ease((1.6-age)*3.4))
-  c.save()
-  c.translate(p.x+21+(cam+256-p.x-21)*zoom,p.y-25-zoom*46)
-  const scale = reduced ? 1 : 1+0.94*zoom
-  c.scale(scale,scale)
-  c.translate(-p.x-21,-p.y+25)
-  glow(c,tint(b),p.x+18,p.y-30,73,72,0.27)
-  c.save()
-  c.translate(enemy,p.y-Math.sin(Math.PI*rush)*(b.lin?12:68)-Math.sin(Math.PI*throwback)*30)
-  c.rotate(throwback*1.83)
-  c.scale(-1,1)
-  if (age<0.78) armedPose(c,'boarders',(b.lin?2:0)+Number(age>=0.49))
-  else fighterFrame(c,b.lin?'crew12':'crew0',0,0,42)
-  c.restore()
-  c.save()
-  c.translate(p.x,p.y)
-  heroFrame(c,p,age<0.52?0:age<0.83?7:age<1.04?2:age<1.38?4:8)
-  if (age>0.72 && age<1.38) {
-    const u=ease((age-0.72)/0.66)
-    const lift=Math.sin(u*Math.PI)
-    c.translate(17,-28-lift*33)
-    if (b.lin) {
-      heldBlade(c,1,10+12*lift-14*u,2+2*u,u*6.28-.92,24)
-      heldBlade(c,1,-8-16*lift-16*u,-4-lift*7+10*u,Math.PI-u*6.28-.72,24,-1)
-    } else shipBlade(c,11-17*u,-3,u*6.28-3.79)
-  }
-  if (age>0.55 && age<0.96) glow(c,'#fff2a7',16,-28,22,26,0.93)
-  c.restore()
-  c.restore()
+  drawDisarm(c,g,age,reduced)
 }
 
 function sheathe(c,lin) {
@@ -320,8 +415,9 @@ function sheathe(c,lin) {
 }
 
 function kicked(c,e,s) {
-  const pose=s.guarded?2:s.release?3:s.count%2===1?0:1
-  const h=(e.kind==='baton'?42:e.kind==='shade'?37:39)*(pose===3?0.8:1)
+  if(e.duelist)return officerPose(c,e,s.guarded?2:s.count%2?8:13,e.x,e.y+14,-s.dx,e.hit>.03)
+  const pose=s.guarded?2:s.release?3:s.age>=4.5?1:s.count%2===1?0:3
+  const h=(e.kind==='baton'?42:e.kind==='shade'?37:39)*(pose===1?.94:1)
   const x=e.x, y=e.y+14
   c.save()
   c.translate(x,y)
@@ -330,7 +426,7 @@ function kicked(c,e,s) {
     glow(c,'#459aff',7,-23,16,22,0.65)
     arc(c,-4,-20,17,-1.16,1.13,s.age<2?2:1,'#c2faff')
   }
-  fighterFrame(c,'flurry-impact'+(rows[e.kind]+pose),0,0,h,0.49,e.hit>0.039)
+  fighterFrame(c,'chest-recoil'+(rows[e.kind]+pose),0,0,h,0.49,e.hit>0.039)
   c.restore()
   rect(c,'#121122',x-11,y-h-6,22,3.2)
   rect(c,s.guarded?'#6aebff':'#ff8855',x-10,y-h-5,20*e.hp/e.max,1.4)
@@ -342,8 +438,18 @@ export function drawBrawl(c,g,cam,reduced) {
     rect(c,'#06091a85',cam-4,-5,520,298)
     glow(c,tint(b),p.x,p.y-27,70,66,0.18)
   }
-  const {flurry,toss,signatureMove}=b
-  const pair=flurry || toss || signatureMove
+  drawBurstEffects(c,g,reduced)
+  if(b.showdown && b.showdown.phase==='ko') {
+    const {enemy:e,at}=b.showdown
+    const age=t-at
+    c.save()
+    c.globalAlpha=ease((.68-age)/.25)
+    shadow(c,e.x,floor,26)
+    officerPose(c,e,11,e.x,floor,e.face)
+    c.restore()
+  }
+  const {flurry,toss,signatureMove,pursuit}=b
+  const pair=pursuit || flurry || toss || signatureMove
   const belt=b.blade && (ctx=>sheathe(ctx,b.lin))
   for (const e of g.enemies) {
     if (e.x<cam-60 || e.x>cam+570 || pair && e===pair.target) continue
@@ -353,6 +459,27 @@ export function drawBrawl(c,g,cam,reduced) {
       fighter(c,e,t)
       c.restore()
     } else fighter(c,e,t)
+  }
+  if (pursuit) {
+    const s=pursuit, e=s.target
+    shadow(c,p.x,floor,13)
+    shadow(c,e.x,floor,12)
+    const low=s.enemyLift<6 && s.release
+    if(e.duelist)officerPose(c,e,low?11:s.release||s.count%2?10:9,e.x,e.y+14,e.face,e.hit>.03)
+    else if (low || !s.count) {
+      fallen(c,e.kind,low?3:2,e.x,e.y+(low?6:-3),s.dx,0,1,e.hit>0)
+    } else {
+      c.save()
+      c.translate(e.x,e.y+14)
+      c.scale(-s.dx,1)
+      const pose=s.release?3:s.count%2===1?0:1
+      fighterFrame(c,'flurry-impact'+(rows[e.kind]+pose),0,0,pose===3?30:36,.49,e.hit>.03)
+      c.restore()
+    }
+    if(e.hp && !e.duelist){
+      rect(c,'#14162a',e.x-11,e.y-29,22,3)
+      rect(c,'#ff835f',e.x-10,e.y-28,20*e.hp/e.max,1.5)
+    }
   }
   if (flurry) {
     shadow(c,p.x,flurry.deck,14)
@@ -406,14 +533,15 @@ export function drawBrawl(c,g,cam,reduced) {
   else if (signatureMove) {
     const e=signatureMove.target
     drawSignature(c,signatureMove,e.kind,floor,()=>fighter(c,e,t),belt,reduced)
-    if (signatureMove.count && e.hp) {
+    if (signatureMove.count && e.hp && !e.duelist) {
       const top=floor-(signatureMove.lin?99:57)
       rect(c,'#14162a',e.x-11,top,22,3)
       rect(c,'#ff835f',e.x-10,top+1,20*e.hp/e.max,1.5)
     }
   }
   else if (toss) drawThrow(c,toss,toss.target.kind,floor,tint(b),toss.target.hit>0.04,reduced,belt)
-  else if (flurry) flyingKicks(c,flurry,p.pilot,tint(b),p.x,p.y,1,reduced,belt)
+  else if (pursuit) drawPursuit(c,pursuit,p.pilot,tint(b),p.x,p.y,1,reduced,belt)
+  else if (flurry) chestKicks(c,flurry,p.pilot,tint(b),p.x,p.y,1,reduced,belt)
   else if (p.hp) {
     if (g.result==='win') {
       c.save();c.translate(p.x,p.y)
@@ -422,6 +550,7 @@ export function drawBrawl(c,g,cam,reduced) {
       c.restore()
     } else hero(c,g,reduced)
   }
+  if (b.execution) followPrompt(c,g)
 }
 
 export function drawBrawlHealth(c,g) {
@@ -459,15 +588,20 @@ export function drawBrawlHealth(c,g) {
   }
 }
 
-export function drawBrawlHud(c,g) {
+export function drawBrawlHud(c,g,reduced) {
   const {brawl:b,time:t}=g
   c.save()
+  if (b.sequence && b.sequence.kind==='blade') {
+    disarmInsert(c,g,reduced)
+    c.restore()
+    return
+  }
   const color=tint(b)
   rect(c,'#031325eb',8,39,115,26)
   c.fillStyle=color
   c.font='bold 9px "Microsoft YaHei",sans-serif'
   const style = b.blade ? b.lin?'高频双刃':'工业大刀':'空手'
-  c.fillText(style+'　'+(b.rage===100?'I 解围！':'气 '+b.rage),14,51)
+  c.fillText(style+'　'+(b.rage===100?'I 大招！':'气 '+b.rage),14,51)
   rect(c,'#343950',14,55,100,5)
   rect(c,ramp(c,14,55,100,0,color,'#fff9da'),14,55,b.rage,5)
   for (let k=10;k<100;k+=10) rect(c,'#182641',14+k,55,0.8,5)
@@ -478,7 +612,7 @@ export function drawBrawlHud(c,g) {
     rect(c,'#031325ed',8,68,115,17)
     c.font='bold 8.7px "Microsoft YaHei",sans-serif'
     c.fillStyle=remaining>0?'#dbe6f9':color
-    c.fillText('凌空连环踢',14,79)
+    c.fillText('连踢 / 空追',14,79)
     c.textAlign='right'
     c.fillStyle=color
     c.fillText(remaining>0?Math.ceil(remaining)+' 秒':'就绪',114,79)
@@ -492,6 +626,7 @@ export function drawBrawlHud(c,g) {
     c.fillText(b.scoreChain+' HITS!',14,cooldown?101:84)
   }
   c.textAlign='center'
+  officerBar(c,b.showdown,t)
   if (b.call && b.call.until>t && !b.sequence) {
     c.font='italic bold 14px "Microsoft YaHei",monospace'
     c.fillStyle=b.call.color
@@ -507,7 +642,7 @@ export function drawBrawlHud(c,g) {
     c.fillText('第 '+(g.room.index+1)+' 区   '+b.wave+'/'+g.room.waves.length+' 波',426,42)
   }
   const radio=g.director.transmission
-  if (b.hintUntil>t && !b.sequence && !g.artifactHold && !b.execution && !b.flurry && !b.toss && !b.signatureMove && !(radio && radio.until>t)) {
+  if (b.hintUntil>t && !b.sequence && !g.artifactHold && !b.execution && !b.pursuit && !b.flurry && !b.toss && !b.signatureMove && !b.ultimateMove && !(radio && radio.until>t)) {
     c.font='bold 10px "Microsoft YaHei",sans-serif'
     const w=c.measureText(b.hint).width+27
     rect(c,'#061326e8',256-w/2,261,w,18)

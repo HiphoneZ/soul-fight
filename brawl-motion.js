@@ -1,7 +1,8 @@
 import { fighterFrame } from './solo-art.js'
-import { shipBlade } from './shipblade.js'
+import { dragBlade, shipBlade } from './shipblade.js'
+import { glow, line } from './render.js'
 import { kneeLift } from './martial-art.js'
-import { ultimateTiming, rearContact } from './brawl.js'
+import { rearContact } from './brawl.js'
 
 // Height in world pixels and the horizontal pivot within each drawing.
 // The pivot follows the planted foot, palm or hips, never the tip of a blade.
@@ -119,15 +120,6 @@ export function linCounter(c,blade,age) {
   frame(c,'burst-lin',i,0,-leap(age,.145,.49,17))
 }
 
-// Each row is the time (seconds) of a distinct drawing. The brief freeze
-// before enemies scatter is used for the wind-up, the lock ends on recovery.
-const beats = {
-  'burst-lu':  [0,.053,.113,.18,.241,.31,.394,.479,.557,.64,.714,.789],
-  'burst-lin': [0,.052,.11,.177,.24,.311,.38,.445,.519,.586,.69,.778],
-  'burst-dao': [0,.068,.117,.212,.295,.377,.46,.55,.711],
-  'burst-twin':[0,.064,.117,.185,.283,.375,.468,.568,.715]
-}
-
 // Fist centres measured from the foot pivot. Reuse the exact dock blade
 // with the hilt behind the fingers and the brass guard in front.
 const grips=[
@@ -136,10 +128,17 @@ const grips=[
   [1.3,-16.7,2.94,2.82],[23.7,-12.5,.27,.35],[7.1,-29.4,-.47,-.68]
 ]
 
-function turnBlade(c,i,u) {
+function turnBlade(c,i,u,drag=false) {
   const [x,y,a,b]=grips[i]
-  const angle=a+(b-a)*u
-  const guardX=x+4*Math.cos(angle), guardY=y+4*Math.sin(angle)
+  let angle=a+(b-a)*u,reach=4
+  if(drag){
+    const start=dragBlade(x,y,clamp(u*2))
+    const lift=clamp(2*u-1)
+    const turn=lift*lift*(3-2*lift)
+    angle=start.angle+(Math.PI*2+grips[1][2]-start.angle)*turn
+    reach=start.reach+(4-start.reach)*turn
+  }
+  const guardX=x+reach*Math.cos(angle), guardY=y+reach*Math.sin(angle)
   shipBlade(c,guardX,guardY,angle,'grip')
   frame(c,'burst-dao',i)
   shipBlade(c,guardX,guardY,angle,'edge')
@@ -220,25 +219,191 @@ function groundRipple(c,t,tone,radius) {
   c.restore()
 }
 
-export function breakout(c,b,elapsed,tone,ground,reduced) {
-  const sheet=b.lin ? b.blade?'burst-twin':'burst-lin' : b.blade?'burst-dao':'burst-lu'
-  const keys=beats[sheet]
-  const age=elapsed+ultimateTiming.pause-(elapsed===0?Math.max(0,b.hitstop):0)
-  let i=0
-  while (i+1<keys.length && age>=keys[i+1]) i++
-  if (ground && !reduced) {
-    groundRipple(c,age-ultimateTiming.pause,tone,96)
-    if (sheet==='burst-lu' || sheet==='burst-twin') groundRipple(c,age-keys[b.lin?7:8],tone,43)
+// The dash and axe-kick frames share a single sheet with air pursuit.
+const rovingPoses=[
+  [24,20,270,304,39,.5],[371,45,286,280,37,.5],
+  [721,58,329,264,35,.47],[1107,30,318,295,40,.47],
+  [26,365,301,323,42,.44],[379,340,284,347,46,.5],
+  [758,340,223,289,36,.54],[1101,351,325,270,35,.38],
+  [61,720,228,340,38,.5],[357,706,266,307,42,.55],
+  [714,696,276,370,42,.54],[1046,766,369,291,32,.57]
+]
+export function rovingPose(c,g,i) {
+  const [x,y,w,h,height,pivot]=rovingPoses[i]
+  const width=w*height/h
+  c.drawImage(g.image.extras.roving,x,y,w,h,-width*pivot,-height,width,height)
+}
+
+function scrape(c,g,s,reduced) {
+  if(s.age>.26 || s.originY!==s.deck)return
+  const [handX,handY]=grips[0]
+  const contact=t=>s.start+dragBlade(handX,handY,clamp(t/.06)).tip*s.startFace
+  const supported=x=>g.room.platforms.some(p=>p.y===s.deck && x>=p.x && x<=p.x+p.w)
+  const tip=contact(s.age)
+  if(s.age<=.06 && supported(tip)){
+    glow(c,'#ff7319',tip,s.deck-1,16,7,.85)
+    line(c,'#fff2bd',1.45,tip-4,s.deck-.5,tip+4,s.deck-.5)
   }
-  if (sheet==='burst-dao') {
-    const next=i+1<keys.length?keys[i+1]:ultimateTiming.lock+ultimateTiming.pause
-    return turnBlade(c,i,(age-keys[i])/(next-keys[i]))
+  if(reduced)return
+  c.save()
+  for(let i=0;i<13;i++){
+    const born=i*.006-.016, a=s.age-born
+    if(a<0)break
+    const x=contact(born)
+    if(!supported(x))continue
+    const vx=-s.startFace*(54+i*43%139)
+    const vy=45+i*17%109
+    const height=vy*a-620*a*a
+    if(height<0)continue
+    c.globalAlpha=clamp((.21-a)*10)
+    const px=x+a*vx,py=s.deck-height-.65
+    const streak=Math.min(.029,a)
+    line(c,i%3?'#ffb349':'#fff4b0',i%3 ? .86 : 1.2,px-vx*streak,py+(vy-1240*a)*streak,px,py)
   }
-  const lift=sheet==='burst-lu'?leap(age,.258,.56,18):
-    b.blade?leap(age,.153,.571,20):leap(age,.35,.69,18)
-  if (sheet==='burst-twin') {
-    if (i===2) return frame(c,'twin-flow',5,2,-lift)
-    if (i===8) return frame(c,'twin-flow',8)
+  c.restore()
+}
+
+// The hand lands eight world pixels in front of the foot pivot. Continue the
+// shard arcs at that point when control returns, even if Lin has moved away.
+function iceShards(c,hit,t,reduced){
+  const age=t-hit.at
+  if(age>.34)return
+  c.save()
+  c.translate(hit.x,hit.y)
+  c.globalAlpha=clamp((.31-age)*6)
+  glow(c,'#47d8ff',0,-1,36,9,.83)
+  for(const side of [-1,1])for(let i=0;i<(reduced?3:8);i++){
+    const k=i*5%8
+    const vx=65+k*17,vy=78+(i*43+(side>0?9:0))%97
+    const u=reduced ? .075 : age
+    const up=Math.max(0,vy*u-625*u*u)
+    const len=(i%3===0?10:6)-k*.26
+    const x=side*(4+vx*u),y=-2-up
+    c.save()
+    c.translate(x,y)
+    c.rotate(side*(.4+.19*i+u*(i%2?-5:7)))
+    c.scale(1,clamp(1.15+up*.25-age*2.7))
+    c.fillStyle=i%2?'#34b9ea':'#78f7ff'
+    c.beginPath()
+    c.moveTo(0,-len)
+    c.lineTo(2,.1)
+    c.lineTo(0,len*.36)
+    c.lineTo(-2,0)
+    c.closePath()
+    c.fill()
+    c.fillStyle='#e2ffff'
+    c.beginPath()
+    c.moveTo(0,-len)
+    c.lineTo(0,len*.2)
+    c.lineTo(-1.75,0)
+    c.fill()
+    c.restore()
   }
-  frame(c,sheet,i,0,-lift)
+  c.restore()
+}
+
+export function drawBurstEffects(c,g,reduced) {
+  if(g.brawl.iceImpact)iceShards(c,g.brawl.iceImpact,g.time,reduced)
+  const s=g.brawl.ultimateMove
+  if (!s) return
+  const tone=g.brawl.lin?'#acfcff':'#ffba58'
+  if (!reduced && s.age<.34) {
+    c.save()
+    c.translate(s.start,s.originY)
+    groundRipple(c,s.age,tone,76)
+    c.restore()
+  }
+  if (s.kind==='wheel')scrape(c,g,s,reduced)
+  if (s.kind==='blink') {
+    for (const cut of s.cuts) {
+      const age=s.age-cut.at
+      if(age<0)continue
+      const size=s.landed?19:11
+      const dx=cut.dx*size
+      c.save()
+      c.translate(cut.e.x,cut.e.y-9)
+      c.globalAlpha=reduced ? .5 : s.landed?clamp((s.duration-s.age)*5):Math.max(.19,1-age*4)
+      c.strokeStyle='#46f4ef'
+      c.lineWidth=2
+      c.beginPath()
+      c.moveTo(-dx,-size*.6);c.lineTo(dx,size*.5)
+      if(s.landed){c.moveTo(-dx,size*.45);c.lineTo(dx,-size*.65)}
+      c.stroke()
+      c.strokeStyle='#ecffff'
+      c.lineWidth=.75
+      c.stroke()
+      c.restore()
+    }
+  }
+  if (reduced)return
+  if(s.kind==='wheel' && s.beat>=0 && s.beat<4) {
+    const a=s.phase*Math.PI*2
+    c.save()
+    c.translate(g.p.x,g.p.y-23)
+    c.scale(g.p.face,1)
+    c.lineWidth=1.7
+    c.strokeStyle='#ffb02cbb'
+    c.beginPath()
+    c.ellipse(0,0,52,10,-.12,a-1.4,a)
+    c.stroke()
+    c.restore()
+  }
+  if (s.kind==='charge' || s.kind==='vault') {
+    c.save()
+    c.translate(g.p.x,s.deck)
+    groundRipple(c,s.age-(s.kind==='charge'?1.13:s.duration-.19),tone,69)
+    c.restore()
+  }
+}
+
+export function breakout(c,g,reduced) {
+  const s=g.brawl.ultimateMove, t=s.age
+  if(s.kind==='wheel') {
+    if(s.beat<0)return turnBlade(c,0,t/.12,s.originY===s.deck)
+    if(s.beat===4) {
+      if(s.phase<.25)return steel(c,3,-.71+3.1*s.phase)
+      return steel(c,4,.05+.14*s.phase)
+    }
+    const turn=s.phase*6
+    return turnBlade(c,Math.min(6,1+Math.floor(turn)),turn%1)
+  }
+  if(s.kind==='charge') {
+    if(t<.90) {
+      const i=t<.08?0:t<.17?1:t<.59?2:t<.65?3:t<.76?4:5
+      return rovingPose(c,g,i)
+    }
+    return frame(c,'burst-lu',t<.96?4:t<1.02?5:t<1.08?6:t<1.13?7:t<1.22?8:9)
+  }
+  if (s.kind==='vault') {
+    if(t<.14)return frame(c,'burst-lin',t<.06?0:1)
+    if (s.tailX===undefined) {
+      const u=s.route.length?s.phase:clamp((t-.14)/.22)
+      const index=s.beat%2===0?7:8
+      const cut=g.image.extras.follow
+      if(u<.43)return c.drawImage(cut,74,625,249,272,-16,-33,30,33)
+      if(index===7)c.drawImage(cut,450,625,351,304,-16,-35,41,35)
+      else c.drawImage(cut,864,625,368,281,-19,-35,46,35)
+      return
+    }
+    const tail=t-s.duration+.48
+    return rovingPose(c,g,tail<.105?8:tail<.21?9:tail<.29?10:11)
+  }
+  if(t<.14)return frame(c,'burst-twin',t<.06?0:1)
+  if(s.tailX!==undefined) {
+    const age=t-s.duration+.41
+    return frame(c,'twin-flow',age<.11?5:age<.19?6:age<.27?7:8)
+  }
+  const i=Math.max(0,s.beat)
+  if(!reduced && s.route.length) {
+    const leg=s.route[i]
+    const gap=(g.p.x-leg.from)*leg.dx
+    if(gap>16){
+      c.save()
+      c.globalAlpha=.22
+      frame(c,'twin-edge',0,-Math.min(30,gap))
+      c.restore()
+    }
+  }
+  const [sheet,pose]=[['twin-edge',1],['twin-cut',2],['twin-flow',6],['burst-twin',5],['twin-cut',7]][i]
+  frame(c,sheet,pose)
 }

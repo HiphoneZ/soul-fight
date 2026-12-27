@@ -19,7 +19,7 @@ export const challenges = [
     requires:'dawn_lighthouse', ending:true, stage:'jungle_outpost', room:'trainingReef', x:1028, y:248,
     clue:'师父的战书　·　02 丛林前哨　第 5 区旧演练礁东侧铁门',
     hero:'lu', skin:'pilot', hp:130, artifact:'C17', award:'duel_qinwang',
-    tip:'陆骁用光盾震击迎上铁山靠。林汐挡住两短，第三拍用 L 穿背，再留意海绿光圈。'
+    tip:'陆骁用「破浪七击」迎击铁山靠。林汐挡住两短，第三拍用 L 穿背，再留意海绿光圈。'
   }
 ]
 

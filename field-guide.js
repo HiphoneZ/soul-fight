@@ -13,7 +13,7 @@ const minions = [
   ['lobber','抛弹兵','3','看斜举的宽口抛弹器。常在高台或盾后向上发射，瞄准出手时的位置。提前移开。','p2-tube'],
   ['ambush','伏击荚','3','靠近后荚壳闪光，随后扑击。提前冻结再补一枪。',12,'cryo'],
   ['repair','维修机','2','从近处投下绿色光束修复伤兵，优先维修双管炮架。打断连线再拆火力点。',['p3-patrol',4,2,5]],
-  ['escort','侧袭护卫机','2 / 追车 9','侧面锁定后直线俯冲。第 15 关从左上或头顶袭来，机枪 3 发或冲锋枪 9 发可击落。',['p3-patrol',4,2,6]],
+  ['escort','侧袭护卫机','2 / 追车 9','侧面锁定后直线俯冲。第 16 关从左上或头顶袭来，机枪 3 发或冲锋枪 9 发可击落。',['p3-patrol',4,2,6]],
   ['arc','高压电弧兵','3','电极发亮后发射跳动电弧，击倒可取枪。',['p2-infantry',4,2,0],'arc'],
   ['flamer','喷火工兵','3','近身直喷前会先预热。越过火线，从背后夺枪。','enemy-flamer','flamer'],
   ['cryo','液氮冷冻兵','3','冷气团飞得慢，命中后短时间妨碍走位。',['p2-infantry',4,2,1],'cryo'],
@@ -29,7 +29,7 @@ const minions = [
   ['scrapper','黑潮码头打手','4','徒手重锤、工业大刀跃劈都有红光。等落下前按 L 处决。',['p2-crew',4,4,0]],
   ['baton','黑潮重棍镇暴兵','5','S + K 破站防，连踢两次也能崩防。注意长棍横抡的距离，红光时闪避可反杀。',['p2-staff',2,2,0]],
   ['wardenGuard','冰牢看守狱卒','3','警棍和单刀直刺都很快。看见低身红光，在突刺前按 L。',['p2-crew',4,4,9]],
-  ['shade','暗影潜行刺客','4','冰雾脚印暴露方位。听见破风声准备闪避，双刃解围可破隐。',['p2-boarders',2,2,2]],
+  ['shade','暗影潜行刺客','4','冰雾脚印暴露方位。听见破风声准备闪避，双刃大招可破隐。',['p2-boarders',2,2,2]],
   ['tideGuard','黑潮近卫军','6','红肩甲、黄目镜，手持红标冲锋枪。双层运兵车上下两层同时出兵，等近卫踏上踏板再开火，机枪 2 发或冲锋枪 6 发。清空一车后，瞄准车尾露出的机芯。',['chase-boarders',4,2,2]],
 ]
 const minibosses = [
@@ -45,7 +45,8 @@ const minibosses = [
   ['battery','双管炮架','15','每轮三连重炮，维修机优先修它。用高台换射角。',['p3-armor',4,2,3]],
   ['commander','黑潮督战队','20','顶盾前冲时正面减伤一半。绕过盾面，当心回身扇射。',['p3-armor',4,2,4]],
   ['redTank','旗舰猩红重炮车','20','三枚错位抛射的炮弹覆盖连续落点。冲出标记区域再回身。',['p3-armor',4,2,5]],
-  ['blackFalcon','武装直升机「黑隼」','45','第 15 关逐浪长堤，三架分别从左上方切入，每次一架。掠过就扫射，随后转到头顶和正前方。瞄准机身，机枪 15 发或冲锋枪 45 发。旋翼不受伤，飞离不算击落。',['falcon-gold',1,1,0]],
+  ['blackFalcon','武装直升机「黑隼」','45','第 16 关逐浪长堤，三架分别从左上方切入，每次一架。掠过就扫射，随后转到头顶和正前方。瞄准机身，机枪 15 发或冲锋枪 45 发。旋翼不受伤，飞离不算击落。',['falcon-lancer',1,1,0]],
+  ['railCart','铁道机枪平车','22','三号站台的双管机枪巡逻车。','rail-rig'],
 ]
 const elites = [
   ['guardian','重装守卫','35','蓝盾只挡正面。撤盾架炮时瞄准金环，也能翻到背面打。','boss-guardian-visor'],
@@ -59,18 +60,22 @@ const elites = [
   ['maglev','磁浮防暴盾机','65','先融冰再通电，让重盾吸上顶轨。露核后受伤增加。',['p3-elite',4,2,4],'arc'],
   ['smelter','铸舰炉卫','65','切缆浇冷，趁湿再补冻。吊箱落空五秒后复位。',['p3-elite',4,2,5],'cryo'],
   ['archon','黑潮镜盾执政官','反噬 2 格','蓄能红光覆盖整层地面，跳上高台躲避。用酸液除锈，吹正镜面反射两炮，每炮后重新校准。灯塔的镜架无需除锈。',['p3-elite',4,2,6],'air'],
+  ['captain','押运队长','24','码头军备栈桥。看准棍头的金光，闪过重抡后用后 + K 挑空，再按 W + J 追斩。',['pier-captain',4,4,0]],
+  ['instructor','近卫教官','22','冰牢军械库。不要抢在第一刃后反击。第二刃沿原方向突刺，绕背可让她扑空。',['ice-instructor',4,2,0]],
+  ['railGuard','轨电铁幕卫','65','焊断盾后的两枚限位销，从左侧推他上斜坡。跨线门架撞断供能柱后，伤害变为 2.5 倍。',['rail-guard',3,2,0],'air'],
 ]
 const bosses = [
   ['hunter','空中猎手','110 × 2','拉索时击毁挂点。跳开扇形炮和延时航弹。','boss-hunter-manta','arc'],
-  ['forge','熔炉之王','135 × 2','避开脚底的熔沟与火柱，进气口张开时瞄准金环。','boss-forge-tripod','flamer'],
-  ['crab','深渊巨钳','130 × 2','跳过低冲、打破绿泡。躲开喷流后攻击卡住的腹甲。','boss-pincer-bathyscaphe','acid'],
+  ['forge','熔炉之王','135 × 2','跳上架台躲喷流，看到阴影就转移。巨足卡住或进油口张开时打金环。','boss-forge-tripod','flamer'],
+  ['crab','深渊巨钳','130 × 2','低冲时登高，剪索前退到桥左。斜桥能挡喷流，融开泄洪阀后集火金环。','boss-pincer-bathyscaphe','acid'],
   ['kite','雷翼','150 × 2','闪避交叉电弧和分翼射击。断开翼端节点可打断雷幕。','boss-kite-twinnodes','air'],
-  ['drill','掘沙者','140 × 3','提前越过沙浪，趁钻尖出土打碎钻壳。关尾需亲手按 U 清弹。','boss-drill-crawler','air'],
+  ['drill','掘沙者','140 × 3','跳过沙浪，登上翘板打钻壳。也能在沙面推桶。关尾亲手按 U 清弹。','boss-drill-crawler','air'],
   ['hive','蜂巢母机','155 × 3','清除护卫机，沿声波间隙换层。焊枪可以穿过闭合舱门。','boss-hive-trilobe','welder'],
   ['angel','天穹哨兵','170 × 3','避开风炮与四道光柱。翼刃可用电弧反电，顺风能引燃火墙。','boss-sentinel-airfoil','arc'],
   ['welderBoss','铸舰巨臂','140 × 4','留意夹爪轨迹和焊线空隙，攻击压力阀可打断。','boss-welder-joint','welder'],
-  ['eclipse','黑日核心','330 + 345','从环弹缺口穿过，避开引力中心。第二形态可打断激光笼的引航臂。','boss-eclipse-ring'],
-  ['admiral','赫岚将军','360 + 440','换位躲冲锋和三次延时炮击。过载后留意返身斩和空中十字，落地反击。','boss-admiral-blade'],
+  ['eclipse','黑日核心','360 + 440','避开巨臂，乘升台打高处节点。错过也可以等金环落到甲板上再开火。','boss-eclipse-ring'],
+  ['admiral','赫岚将军','330 + 345','换位躲冲锋和三次延时炮击。过载后留意返身斩和空中十字，落地反击。','boss-admiral-blade'],
+  ['dragon','黑潮铁龙','160 × 3','机炮锁定后跳开三连射。借货柜挡炮，回头打邻轨炮车的驱动轴。散热时可跳上机车侧踏板平射核心，见红灯就撤。','rail-dragon','air'],
 ]
 const duelists=challenges.map(c=>[c.id,c.name,c.ending?'130 + 130':c.hp,c.tip,['p4-'+c.skin,4,3,0]])
 const families=[
@@ -79,7 +84,7 @@ const families=[
 ]
 export const beasts=families.flatMap(([rank,prefix,rows])=>rows.map(([id,name,hp,tip,image,tool],i)=>{
   const art=typeof image==='number'?['combat-sprites',6,5,image]:typeof image==='string'?[image,1,1,0]:image
-  const egg=({hunter:'启动双感应塔',forge:'引燃两根废油管',crab:'开闸泄洪',kite:'推歪两根接地桩',drill:'推油桶至鼓包再引爆',welderBoss:'先冻关节再断配重缆'})[id]
+  const egg=({hunter:'启动双感应塔',forge:'引燃两根废油管',crab:'开闸泄洪',kite:'推歪两根接地桩',drill:'推油桶至鼓包再引爆',welderBoss:'先冻关节再断配重缆',dragon:'切开耦合器防爆罩后推回磁芯'})[id]
   return {id,name,hp,tip,art,tool,egg,rank,code:prefix+String(i+1).padStart(2,'0')}
 }))
 export const byKind=new Map(beasts.filter(b=>b.name).map(b=>[b.id,b]))
@@ -97,10 +102,10 @@ const additionalNotes={
     elite_cloud_spire:'天梯 · 融掉闸箱厚冰',elite_dawn_lighthouse:'灯塔 · 煮沸冷却锅'},
   cryo:{elite_moonlit_shipyard:'船坞 · 浇冷后补冻',egg_moonlit_shipyard:'船坞 · 冻脆焊臂关节'},
   acid:{puzzle_black_tide_bridge:'舰桥 · 溶解锈销',elite_black_tide_bridge:'舰桥 · 清洁反射塔'},
-  air:{puzzle_shipwreck_dunes:'沙海 · 轰钟开门',elite_shipwreck_dunes:'沙海 · 震裂晶甲',
+  air:{elite_cargo_railway:'铁道 · 推上斜坡',egg_cargo_railway:'铁道 · 推回磁芯',puzzle_shipwreck_dunes:'沙海 · 轰钟开门',elite_shipwreck_dunes:'沙海 · 震裂晶甲',
     egg_shipwreck_dunes:'沙海 · 推重油桶后引爆',puzzle_black_tide_bridge:'舰桥 · 校准反光镜',
     elite_black_tide_bridge:'舰桥 · 镜盾反噬',elite_dawn_lighthouse:'灯塔 · 镜盾反噬'},
-  welder:{puzzle_moonlit_shipyard:'船坞 · 切缆放下跳板',elite_moonlit_shipyard:'船坞 · 断索浇冷'}
+  welder:{elite_cargo_railway:'铁道 · 切断限位销',egg_cargo_railway:'铁道 · 切开防爆罩',puzzle_moonlit_shipyard:'船坞 · 切缆放下跳板',elite_moonlit_shipyard:'船坞 · 断索浇冷'}
 }
 
 export const tools = Object.entries(equipment).map(([id,spec])=>{
@@ -113,11 +118,11 @@ export const tools = Object.entries(equipment).map(([id,spec])=>{
 // pickups without giving them a Q slot or counting them again in the codex.
 export const prologueGear=[
   {id:'cleaver',award:'barehand_blade',name:'工业大刀',hero:'陆骁',stage:'码头突围',from:'scrapper',
-    tip:'从拆船打手手中夺下。双手握紧缠柄，踏步横斩能扫过身前的一排敌人。',reach:70,chain:'2 / 2 / 3',finisher:'圆月旋风斩'},
+    tip:'从拆船打手手中夺下。踏步横扫身前一排敌人。满气按 I 旋进，可用 A / D 折返一次。',reach:70,chain:'2 / 2 / 3',finisher:'狂刀卷风'},
   {id:'rifle',award:'era_changed',name:'能量步枪',model:'BR-01「破浪」',hero:'陆骁',stage:'码头突围',art:['p2-signature',1,2,0],
     source:'军备栈桥 · 黑潮军火押运箱',tip:'截下黑潮运往前线的军火，从押运车上取走。自丛林前哨起可装 S 散射弹或 R 速射弹。'},
   {id:'dagger',award:'give_me_that',name:'高频双刃',hero:'林汐',stage:'暗牢脱身',from:'shade',
-    tip:'从暗影刺客手中夺下一对弧刃。双手交叉快斩，满气旋斩能逼出身边的隐身刺客。',reach:55,chain:'1 / 2 / 2',finisher:'冰青旋刃绽放'},
+    tip:'从暗影刺客手中夺下一对弧刃。满气按 I 穿阵破隐，收刀时所有刀痕一齐爆发。',reach:55,chain:'1 / 2 / 2',finisher:'浮光掠影'},
   {id:'pistol',award:'cards_on_table',name:'能量手枪',model:'BP-05「流光」',hero:'林汐',stage:'暗牢脱身',art:['p2-signature',1,2,1],
     source:'冰牢军械库 · 黑潮军备箱',tip:'劈开黑潮军械库的封存箱，缴获青光能量手枪。自极夜冰牢起可装 S 散射弹或 R 速射弹。'}
 ]
@@ -125,13 +130,13 @@ export const prologueGear=[
 // Both stay with the truck. Neither occupies the Q slot or counts as an elemental tool.
 export const chaseTargets=['tideGuard','escort','blackFalcon']
 export const vehicleGear=[
-  {id:'guardSmg', name:'黑潮近卫冲锋枪', stage:'逐浪长堤',
-    source:'第 15 关 · 「翻浪」抢修车随车备枪',
+  {id:'guardSmg', name:'黑潮近卫冲锋枪', stage:'16 逐浪长堤',
+    source:'第 16 关 · 「翻浪」抢修车随车备枪',
     unlock:'陆骁登车后随防弹衣一同取得。',
     tip:'近卫军配发红标款，陆骁拿到同型号的黄标备枪。离开枪架即可边跑边打，不装 S 弹或 R 弹。',
     ammo:'弹药不限',fire:'每秒约 6.7 发 · 单发 1 伤'},
-  {id:'deckGun', name:'车载高射机枪', stage:'逐浪长堤', art:['chase-falcon',1,1,1],
-    source:'第 15 关 · 「翻浪」抢修车车顶枪架',
+  {id:'deckGun', name:'车载高射机枪', stage:'16 逐浪长堤', art:['chase-falcon',1,1,1],
+    source:'第 16 关 · 「翻浪」抢修车车顶枪架',
     unlock:'切到陆骁，在枪架旁按 E 上架。',
     tip:'靠近枪架按 E 上架或离架。弹尽换回冲锋枪。黑隼出场后去后平台取弹，再回枪架按 E。',
     ammo:'初始及上限 30 发 · 每箱补 20 发',fire:'每秒 12 发 · 单发 3 伤'}
@@ -168,7 +173,7 @@ export function recordEvent(book,{target,kind,stage}) {
     else {
       // Stage-specific notes keep e.g. the sandbar and bridge uses of
       // the air gun from revealing each other's boss solution.
-      const supplemental=stage==='shipwreck_dunes' || stage==='dawn_lighthouse' ||
+      const supplemental=stage==='cargo_railway' || stage==='shipwreck_dunes' || stage==='dawn_lighthouse' ||
         stage==='black_tide_bridge' || stage==='cloud_spire' || stage==='moonlit_shipyard' &&
         (target==='cryo' || kind!=='egg')
       entry[supplemental ? kind+'_'+stage : kind]=true

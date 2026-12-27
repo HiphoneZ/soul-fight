@@ -1,4 +1,7 @@
-import { bossDamage, bossExposed } from './bosses.js'
+import { parryLine } from './admiral.js'
+import { breakClasp } from './sun-wheel.js'
+import { hitsValve } from './hoist.js'
+import { bossDamage, bossExposed, hitsComponent } from './bosses.js'
 import { enemyEntering } from './rooms.js'
 
 export const grenadeDamage = 5
@@ -56,12 +59,16 @@ export function applyEnemyHit(game, enemy, hit) {
     if (rule === 'frontal_shield' && frontal && impact.y >= enemy.y - 8 && hit.weapon!=='welder') return reflect(rule)
   }
 
+  if(shot && enemy.suit && enemy.info.overload && parryLine(enemy,shot,game.time))
+    return reflect('admiral_parry')
   const part = shot && boss && enemy.component && enemy.combat.componentHp > 0 &&
-    Math.abs(shot.x - enemy.component[0]) <= 12 && Math.abs(shot.y - enemy.component[1]) <= 12
+    (hitsComponent(enemy, shot) || enemy.hoist && hitsValve(enemy,shot))
   let damage = shot ? (shot.grenade ? grenadeDamage : 1) : hit.damage
   if (boss && !environment && !part) {
-    if (shot) damage = bossDamage(enemy, shot)
-    else if (!bossExposed(enemy)) {
+    if (shot) {
+      damage=bossDamage(enemy,shot)
+      if(enemy.sun && shot.grenade && damage===grenadeDamage)damage+=breakClasp(game,enemy)
+    }else if (!bossExposed(enemy)) {
       if (enemy.info.model === 'guard') return reflect('boss_armor')
       if (enemy.info.stageId === 'reactor_core' && hit.kind === 'tool') damage *= 0.45
       // A resonance pulse retains its area damage. Point hits use the shell's resistance.
@@ -87,7 +94,7 @@ export function applyEnemyHit(game, enemy, hit) {
   if (damage <= 0) return reflect('element')
 
   game.onEnemyImpact(hit)
-  game.emit('enemyHit', { enemy, hit })
+  if (!hit.uncredited) game.emit('enemyHit', { enemy, hit })
   if (!part) {
     applyBodyDamage(game, enemy, hit, damage)
     return true

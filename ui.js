@@ -1,18 +1,20 @@
 import {readProfile, saveProgress, saveName, saveArchive, exportProfile, importProfile, temporarySession} from './storage.js'
+import { startTheater } from './theater.js'
 import { ChaseStage } from './chase-stage.js'
 import { loadChaseArt } from './chase-art.js'
 import { prepareAtlas } from './solo-art.js'
+import { prepareComboArt, drawComboArt } from './duo-art.js'
 import { chaseId } from './chase-course.js'
 import { Game, tickRate, points } from './game.js'
-import { chapters, ending, stages, stagesById, pilots, number, secondFormSection, mergeStageProgress, stageGrowth } from './campaign.js'
+import { chapters, ending, stages, stagesById, pilots, number, secondFormSection, mergeStageProgress, stageGrowth, stageOpen } from './campaign.js'
 import { portrait, preloadBossSprite, preloadCombatArt, preloadReactorArt } from './sprites.js'
-import { musicVolume, pauseMusic, play, prepareAudio, setMusic, setMusicVolume, setStageAudio, soundOn, stageAmbience, toggle, unlock } from './audio.js'
+import { musicVolume, streakMode, setStreakMode, pauseMusic, play, prepareAudio, setMusic, setMusicVolume, setStageAudio, soundOn, stageAmbience, toggle, unlock } from './audio.js'
 import { score } from './score.js'
 import { createStageOverlay } from './director.js'
 import { fitBattleCanvas } from './render.js'
 import { loadReactorScene, prepareReactorBackdrop } from './reactor-art.js'
 import { loadSoloScene, prepareSoloScene } from './solo-scene.js'
-import { armoryKey, showArmory } from './armory.js'
+import { armoryKey, updateArmory } from './armory.js'
 import { playDuration } from './play-stats.js'
 import { createArchive } from './archive.js'
 import { ACHIEVEMENTS } from './achievements.js'
@@ -25,6 +27,9 @@ import { lines } from './duel-lines.js'
 
 const $ = (id) => document.getElementById(id)
 const screen = $('game').getContext('2d')
+screen.canvas.addEventListener('pointerdown',event=>{
+  if(event.isPrimary && mode==='play' && game.showingFinale)press.add('confirm')
+})
 const reactorOverlay = createStageOverlay($('game'), $('reactorBubbles'), $('reactorRadio'), $('reactorClear'))
 const reactorStage = stages.indexOf(stagesById.get('reactor_core')) + 1
 const keys = new Set(),
@@ -74,7 +79,7 @@ function connected(ok, service = 'campaign') {
 }
 
 function stageData(stage) {
-  const saved = profile.stages.find(row => row.stage === stage)
+  const saved = profile.stages.find(row => row.stageId === stages[stage-1].stageId)
   const queued = unsaved.get(stage)
   if (!queued) return saved || { stage, best: 0, checkpoint: 0, bank: 0, section: 0 }
   const current = mergeStageProgress(saved && { ...saved, score:saved.best }, queued)
@@ -92,6 +97,14 @@ function cleared() {
   let count = 0
   while (count < stages.length && stageData(count+1).cleared) count++
   return count
+}
+function completedCount() {
+  return stages.filter((info,i)=>stageData(i+1).cleared).length
+}
+function canPlay(stage) {
+  const id=stages[stage-1].stageId
+  return stageOpen(id, profile.stages.some(row=>row.stageId===id),
+    prev=>stageData(stages.indexOf(stagesById.get(prev))+1).cleared)
 }
 function showProgress() {
   const done = cleared()
@@ -255,7 +268,7 @@ function show(next) {
   if (next !== 'play') {
     reactorOverlay.hide()
     $('artifactHold').hidden = true
-    $('comboCutIn').hidden = $('skillCutIn').hidden = $('rescue').hidden = true
+    $('skillCutIn').hidden = $('rescue').hidden = true
   }
   if (next === 'play') {
     if (!game.result) game.stageMusic()
@@ -293,7 +306,7 @@ function show(next) {
     $('fireKeys').innerHTML = duel ? '<kbd>J</kbd>拳' : fight ? '<kbd>J</kbd>拳 / 刃' : '<kbd>J</kbd>射击'
     $('jumpKeys').innerHTML = fight ? '<kbd>K</kbd>腿' : '<kbd>K</kbd>跳跃'
     $('dashKeys').innerHTML = fight ? '<kbd>L</kbd>闪避' : '<kbd>L</kbd>冲刺'
-    $('skillHint').textContent = duel?'必杀':fight?'解围':next==='home'?'技能':pilots[game.p.pilot].skill
+    $('skillHint').textContent = duel?'必杀':fight?'大招':next==='home'?'技能':pilots[game.p.pilot].skill
     $('weaponKeys').hidden = next !== 'play' || !game.p.captured
     for (const [key,label] of Object.entries(fight?{j:'拳',k:'腿',l:'闪避'}:{j:'射击',k:'跳跃',l:'冲刺'}))
       document.querySelector(`#touch [data-key="${key}"]`).textContent=label
@@ -414,40 +427,13 @@ $('rename').onclick = () => {
   }
 }
 
+let theater
 function story(chapter, done) {
-  let index = 0
-  const { scenes } = chapter
   show('story')
-  setMusic(chapter === ending ? score.harbor : score.beacon)
-  $('chapterTitle').textContent = chapter.title
-  const render = () => {
-    const [art, speaker, text, effect] = scenes[index]
-    $('story').dataset.effect = effect || ''
-    if (effect === 'blackout') play('hammerHit')
-    if (effect === 'power') play('metalDoor')
-    const src = 'art/' + art + '.webp'
-    if ($('scene').getAttribute('src') !== src) {
-      $('scene').src = src
-    }
-    $('page').textContent = number(index + 1) + ' / ' + number(scenes.length)
-    $('speaker').textContent = speaker
-    $('speaker').style.color = speaker.includes('林汐')
-      ? pilots.lin.color
-      : speaker.includes('赫岚')
-        ? '#ff795f'
-        : speaker.includes('秦望')
-          ? '#9ef0a2'
-          : pilots.lu.color
-    $('line').textContent = text
-    $('forward').textContent = index + 1 === scenes.length ? '结束 ▶' : '继续 ▶'
-  }
-  render()
-  $('forward').focus({ preventScroll: true })
-  $('story').onclick = (event) => {
-    if (event.target === $('skip') || ++index === scenes.length) return done()
-    play('ping')
-    render()
-  }
+  theater=startTheater(chapter,()=>{
+    theater=null
+    done()
+  },active=>archive.playStats.enable(active),reactorOverlay.transmit)
 }
 
 function showPilot(pilot) {
@@ -490,6 +476,7 @@ async function startRound(info,practice,round=1,retry=false) {
   duel=new Duel(info,{round,retry,sound:play,onEvent(kind,detail) {
     if (practice) return
     if (kind==='flurryLanded') archive.duelTechnique(info,'flurry_kick')
+    if (kind==='airKO') archive.duelTechnique(info,'air_ko')
     if (kind==='chainPunchLanded') archive.duelTechnique(info,'chain_punch',detail)
     if (kind==='swallowLanded') archive.duelTechnique(info,'swallow_drop',detail)
     if (kind==='throwLanded') archive.duelTechnique(info,'back_throw')
@@ -573,6 +560,8 @@ function arenaFrame(delta) {
   }
   duelPilot()
   paintDuel(screen,duel,duelArt,motionPreference.matches)
+  if (duel.radioCall) reactorOverlay.transmit('lin',duel.line[1])
+  else if (!$('reactorRadio').hidden) reactorOverlay.transmit('','')
   if (duel.result) {
     if (!duel.practice) {
       if (duel.stats.breakUlt) archive.tracker.unlock('guard_break_ult',duel.info.stage)
@@ -589,6 +578,8 @@ function arenaPause() {
     <p>J 连拳，K 连腿。按住方向再出招，前后随朝向互换。<br>
     前 + J 突进　前 + K 飞膝　后 + J 回身重击　后 + K 转身挑踢<br>
     W + J 下砸　W + K 跳踢　S + J 对空　S + K 扫腿<br>
+    近身前 + W + K 连踢。后 + K 挑空后，W + J / K 追击，再点 J 或 K 可混合追至三次。<br>
+    挑空后前 + W + J / K 自动三击 / 六踢，与地面连踢共用 15 秒冷却。<br>
     橙光重击、红光投技用 L 躲，满气按 I 必杀。</p>
     <label class="volume">♫ ${score[duel.info.id].name}
       <input type="range" id="volume" aria-label="背景音乐音量" min="0" max="100" value="${musicVolume}">
@@ -704,13 +695,16 @@ function chaseFrame(delta) {
     $('chaseShield').disabled=Boolean(game.run.shieldWait || game.run.shield)
   }
   showPersonalSkill(game.run,game.phase==='drive' && !game.run.driver,true)
+  if(game.radioCall)reactorOverlay.transmit(game.beat[3],game.beat[4])
+  else if(!$('reactorRadio').hidden)reactorOverlay.transmit('','')
   game.draw(screen,motionPreference.matches)
 }
 
 async function beginChase(stage,progress,{demoRoom,replay}) {
   try {
-    const [art]=await Promise.all([loadChaseArt(),loadSkillPortraits('lu')])
-    game=new ChaseStage(stage,demoRoom===2?{checkpoint:1}:progress,art,save,archive,replay)
+    const entry=demoRoom===2?{checkpoint:1}:progress
+    const [art]=await Promise.all([loadChaseArt(entry.checkpoint===1),loadSkillPortraits('lu')])
+    game=new ChaseStage(stage,entry,art,save,archive,replay)
     game.practice=demoRoom>0
     acc=0
     showPilot('lin')
@@ -738,23 +732,18 @@ async function begin(stage, progress, pilot, { retry = false, demoRoom = 0, auto
     const image = keepScene ? game.image : new Image()
     if (!keepScene) image.src = 'art/' + info.art + '.webp'
     $('newRecord').hidden = true
-    if (!retry) $('artifactHold').querySelector('img').src = artifacts[info.artifactId].image
-    if (info.duo) {
-      for (const art of $('comboCutIn').querySelectorAll('img')) {
-        if (!art.hasAttribute('src')) art.src = art.dataset.src
-      }
-    }
+    if (!retry && info.artifactId) $('artifactHold').querySelector('img').src = artifacts[info.artifactId].image
     const scene = keepScene ? null : stage === reactorStage ? loadReactorScene() : loadSoloScene(info)
     const [scenery] = await Promise.all([scene, !keepScene && image.decode(),
       preloadCombatArt(true), info.bossSprite && preloadBossSprite(info), (stage === reactorStage || info.duo) && preloadReactorArt(),
       prepareAtlas('signature'), ...(info.mode==='brawl'?[]:['line','fire','tube'].map(prepareAtlas)),
-      info.secondForm && preloadBossSprite(info.secondForm),
+      info.secondForm && info.secondForm.bossSprite && preloadBossSprite(info.secondForm),
       info.reinforcementBossArt && preloadBossSprite(stagesById.get(info.reinforcementBossArt)),
-      !info.skillLocked && loadSkillPortraits(info.duo?'both':pilot)])
+      info.duo && prepareComboArt(), !info.skillLocked && loadSkillPortraits(info.duo?'both':pilot)])
     const growth=campaignGrowth()
     const firstClear=!stageData(stage).cleared
     game = new Game(stage, checkpoint, bank, image, save, end, pilot, section, growth,
-      { snapshot, demoRoom, retry, hooks: archive.hooks, artifacts: archive.artifacts, firstClear })
+      { snapshot, demoRoom, retry, doubleLearned: Boolean(archive.state.unlocked.double_kill), hooks: archive.hooks, artifacts: archive.artifacts, firstClear })
     acc = 0
     game.practice = practice
     game.sideRoute=challenges.find(c=>c.stage===info.stageId && canVisit(c))
@@ -811,15 +800,16 @@ function choose(index) {
   const paging=document.activeElement.id
   const chapter = chapters[index]
   const first = stages.findIndex((s) => s.chapter === chapter) + 1
-  const finished = cleared()
-  const endingUnlocked=finished===stages.length || Boolean(archive.artifacts.C18)
-  const showMeeting=finished===stages.length && index===chapters.length-1
+  const finished = completedCount()
+  const chaseDone = stageData(stages.length).cleared
+  const endingUnlocked=chaseDone || Boolean(archive.artifacts.C18)
+  const showMeeting=chaseDone && index===chapters.length-1
   const rows = chapter.stages
     .map(({ name, art, duo, mode }, i) => {
       const stage = first + i
       const row = stageData(stage)
       const { best, checkpoint } = row
-      const locked = stage > finished + 1
+      const locked = !canPlay(stage)
       const label = locked
         ? '尚未解锁'
         : row.cleared
@@ -851,7 +841,7 @@ function choose(index) {
       </aside>` : ''}
     </div>
     <div class="replays">
-      <button id="review" ${first > finished + 1 ? 'disabled' : ''}>回看${index === 0 ? '序章' : '本章剧情'}</button>
+      <button id="review" ${!canPlay(first) ? 'disabled' : ''}>回看${index === 0 ? '序章' : '本章剧情'}</button>
       ${showMeeting ? '<button id="meeting">南堤会面</button>' : ''}
       ${endingUnlocked ? '<button id="finale">回看终章</button>' : ''}
       <small>已通关 ${finished} / ${stages.length}</small>
@@ -931,7 +921,7 @@ $('localSaves').onclick = () => {
     const { deaths, ms } = archive.playStats.totals
     $('localDeaths').textContent=deaths+' 次'
     $('localTime').textContent=playDuration(ms)
-    $('campaignCount').textContent=count+' / '+stages.length
+    $('campaignCount').textContent=completedCount()+' / '+stages.length
     $('localScore').textContent=$('best').textContent
     $('localAwards').textContent=Object.keys(archive.state.unlocked).length+' / '+ACHIEVEMENTS.length
   }
@@ -996,19 +986,22 @@ function help() {
   panel(
     'help',
     '操作说明',
-    `<p>失联 01–04 陆骁　·　破冰 05–08 林汐　·　09–14 双人　·　15 追逐</p>
+    `<p>失联 01–04 陆骁　·　破冰 05–08 林汐　·　09–15 双人　·　16 追逐</p>
     <p><strong>01 / 05　体术序幕</strong>　A / D 移动，拉后格挡，W 或空格跳，S 蹲。<br>
     <strong>J</strong> 拳或刃　<strong>K</strong> 腿法　<strong>前 + J / K</strong> 突进 / 飞膝　<strong>后 + J / K</strong> 回身重击 / 转身挑踢<br>
     <strong>W + J / K</strong> 下砸 / 跳踢破蹲防　<strong>S + J / K</strong> 对空 / 扫腿破站防<br>
-    <strong>L</strong> 红光命中前闪避处决　<strong>I</strong> 满气解围，受击时也能用。<br>
-    清卫后用 J 开箱，方向键选枪，J 确认。</p>
+    <strong>L</strong> 红光命中前闪避处决，看到圆环再点 J 追杀附近一人。<br>
+    <strong>I</strong> 满气大招，受击时也能用。陆骁向前冲撞，持刀时旋进，可用 A / D 折返一次。林汐借力连踢，持双刃后穿阵破隐，收刀时同时斩中多人。<br>
+    <strong>前 + W + K</strong> 近身连踢。<strong>后 + K</strong> 挑空后按 W + J / K 追击，继续点 J 或 K，最多三次。<br>
+    挑空后按前 + W + J / K 自动三击 / 六踢，与地面连踢共用 15 秒冷却。<br>
+    击败关底精英，靠近箱子重新按 J 开箱，方向键选枪，J 确认。</p>
     <p><strong>持枪关</strong>　A / D 移动，W / S 瞄准，J 连射，K 或空格二段跳。<br>
     <strong>S + K</strong> 跳下平台　<strong>L</strong> 冲刺　<strong>H</strong> 追踪榴弹　<strong>I</strong> 光盾 / 隐身<br>
     主枪贴脸 J 近战。空槽自动拾枪，<strong>Q</strong> 切换，<strong>J</strong> 使用，<strong>E</strong> 换异种枪。<br>
     命中 10 次充能，冷却 10 秒。S 散射，R 速射，G 补榴弹，+ 回血。</p>
     <p>双人关 <strong>Tab</strong> 切人，各背一枪，第 09 关末学会 <strong>U</strong> 双灯回响。<br>
     <strong>Esc / P</strong> 暂停。档案匣特写按 J / K 跳过。</p>
-    <small>15 关用 Tab 切换驾驶与射击。本机自动存档，从最近的检查点续玩。</small>`
+    <small>16 关用 Tab 切换驾驶与射击。本机自动存档，从最近的检查点续玩。</small>`
   )
 }
 $('guide').onclick = help
@@ -1031,12 +1024,21 @@ function pause() {
        <input type="range" aria-label="背景音乐音量" id="volume" min="0" max="100" value="${musicVolume}">
        <output for="volume" id="percent">${musicVolume}%</output>
      </label>
+     ${game.brawl ? `<label class="volume">连杀播报
+       <select id="streakMode">
+         <option value="all">全部播报</option><option value="five">仅五杀及以上</option><option value="off">关闭</option>
+       </select>
+     </label>` : ''}
      <button class="primary" id="resume">继续游戏</button>
      <div class="pause-links"><button id="tips">操作说明</button><button id="pauseArchive">战地档案</button></div>
      <button id="leave">返回主菜单</button>
      <small>${game.info.mode==='chase' ? game.replay?'仅回看，不改动战役进度':game.checkpoint?'已停靠渡口，续玩从会面开始':'离开后从南堤起步重新追车' : '返回后从本关最近的检查点续玩'}</small>`
   )
   volumeControl()
+  if (game.brawl) {
+    $('streakMode').value = streakMode
+    $('streakMode').onchange = event => setStreakMode(event.target.value)
+  }
   $('resume').onclick = () => show('play')
   $('tips').onclick = help
   $('pauseArchive').onclick = () => openArchive(archive, panel, 'beastTab')
@@ -1060,7 +1062,7 @@ function finalPhoto() {
 
 function end() {
   const { stage, checkpoint, section, bank, score, info, p, snapshot } = game
-  const routeTip = game.brawl ? '拉后挡住普通拳脚，红光临近时按 L，满气按 I 解围。' : game.hasSkill ? '按住射击积攒能量。每命中 10 次，就能攒满一次' + pilots[p.pilot].skill + '。'
+  const routeTip = game.brawl ? '拉后挡住普通拳脚，红光临近时按 L，看到圆环再点 J。满气按 I 放大招。' : game.hasSkill ? '按住射击积攒能量。每命中 10 次，就能攒满一次' + pilots[p.pilot].skill + '。'
     : game.hasGrenades ? '按 H 用榴弹追击。沿途的 G 补给箱可以恢复榴弹库存。'
       : '利用平台、掩体和冲刺避开敌弹。'
   const tip=game.room.kind==='boss' || game.room.kind==='elite' && info.mode==='elite' ? game.bossInfo.tip : routeTip
@@ -1097,7 +1099,7 @@ function push(key) {
 }
 window.addEventListener('keydown', (event) => {
   const { code } = event
-  if (event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.ctrlKey || event.metaKey || event.altKey || (event.target.id === 'streakMode' && code !== 'Tab')) return
   if (code === 'Tab' && !$('overlay').hidden) {
     const controls = [...$('panel').querySelectorAll('button:enabled, input:enabled, select:enabled')]
       .filter((node) => node.tabIndex >= 0 && node.getClientRects().length)
@@ -1142,6 +1144,13 @@ window.addEventListener('keydown', (event) => {
       return
     }
     if (game.result === 'win') {
+      if (game.showingFinale) {
+        if (['Enter','Space','KeyJ','KeyK'].includes(code)) {
+          event.preventDefault()
+          if (!event.repeat) press.add('confirm')
+        }
+        return
+      }
       if (['Enter', 'Space'].includes(code) && !event.target.closest('button') && !event.isComposing) {
         event.preventDefault()
         if (event.repeat) return
@@ -1151,22 +1160,13 @@ window.addEventListener('keydown', (event) => {
       }
       return
     }
-    if ((game.entering || game.brawl && game.brawl.sequence) && code === 'Enter' && !event.target.closest('button') && !event.isComposing) {
+    if ((game.entering || game.brawl && game.brawl.sequence || game.rail && game.rail.board) && code === 'Enter' && !event.target.closest('button') && !event.isComposing) {
       event.preventDefault()
       if (!event.repeat) press.add('confirm')
       return
     }
   }
-  if (mode === 'story') {
-    if (code === 'Escape') {
-      if (!event.repeat) $('skip').click()
-    } else if (['Space', 'Enter', 'KeyJ', 'KeyK'].includes(code)) {
-      if (['Space', 'Enter'].includes(code) && event.target.closest('header button,#skip')) return
-      event.preventDefault()
-      if (!event.repeat) $('forward').click()
-    }
-    return
-  }
+  if (mode === 'story') return theater.keyDown(event)
   if (code === 'Escape' || code === 'KeyP') {
     if (!event.repeat && mode !== 'home') {
       if (mode === 'play') pause()
@@ -1192,6 +1192,7 @@ window.addEventListener('keydown', (event) => {
   }
 })
 window.addEventListener('keyup', (event) => {
+  if (mode === 'story') return theater.keyUp(event)
   if (event.code==='Enter') keys.delete('confirm')
   else if (event.code==='Space' && (duel || game && game.brawl)) keys.delete('w')
   else if (event.code !== 'Space' || !game || !game.brawl) keys.delete(codes[event.code])
@@ -1207,6 +1208,7 @@ for (const button of document.querySelectorAll('[data-key]')) {
   button.oncontextmenu = (event) => event.preventDefault()
 }
 window.addEventListener('blur', () => {
+  if (mode==='story') theater.release()
   if (mode === 'play' || mode==='arena') pause()
 })
 document.addEventListener('visibilitychange', () => {
@@ -1218,7 +1220,6 @@ window.addEventListener('pagehide', () => {
 
 let last = 0,
   acc = 0
-const comboCutIn = $('comboCutIn')
 const skillCutIn = $('skillCutIn')
 const motionPreference = matchMedia('(prefers-reduced-motion: reduce)')
 let viewportDirty = false
@@ -1254,10 +1255,29 @@ function showPersonalSkill(actor,visible,onRoof=false) {
   skillCutIn.hidden=false
   shownSkill=cue
 }
+const homePosters = [...$('homeArt').children]
+let posterIndex = 0, posterTime = 0
+function rotateHomeArt(delta) {
+  const current = homePosters[posterIndex]
+  posterTime += delta
+  if (posterTime < 8 && (!current.complete || current.naturalWidth)) return
+  for (let offset = 1; offset < homePosters.length; offset++) {
+    const index = (posterIndex + offset) % homePosters.length
+    const next = homePosters[index]
+    if (!next.complete || !next.naturalWidth) continue
+    current.classList.remove('current')
+    next.classList.add('current')
+    posterIndex = index
+    posterTime = 0
+    return
+  }
+}
 function loop(now) {
   const delta = Math.min((now - last) / 1000, 0.1)
   last = now
+  if (mode === 'home' && !document.hidden && !motionPreference.matches) rotateHomeArt(delta)
   if (mode==='play' || mode==='arena') stageAmbience()
+  else if (mode==='story') theater.tick(delta,motionPreference.matches)
   if (mode==='arena') arenaFrame(delta)
   else if (mode==='play' && game.info.mode==='chase') chaseFrame(delta)
   else if (mode === 'play') {
@@ -1297,29 +1317,18 @@ function loop(now) {
     $('grenadeKeys').hidden = !game.hasGrenades
     const comboAge = game.time - game.comboStartedAt
     const showCombo = mode === 'play' && comboAge < 1.1
-    if (showCombo && comboCutIn.hidden) {
-      comboCutIn.toggleAttribute('data-rescue',Boolean(game.finale))
-      comboCutIn.style.setProperty('--combo-offset', -comboAge + 's')
-      comboCutIn.hidden = false
-    } else if (!showCombo && !comboCutIn.hidden) {
-      comboCutIn.hidden = true
-    }
     showPersonalSkill(game,mode==='play' && !showCombo)
     game.draw(screen, 0, motionPreference.matches)
+    if(showCombo)drawComboArt(screen,comboAge,game.comboOrigin.onRight,motionPreference.matches,game.comboOrigin.below)
     if (mode === 'play') {
-      if (game.stageId==='prison_escape') {
-        const scene=game.brawl.sequence
-        const hidden=Boolean(scene && scene.kind==='blackout' && scene.dark)
-        if ($('pause').hidden!==hidden) $('pause').hidden=$('touch').hidden=hidden
-      }
       if (game.result === 'win') {
         $('pause').hidden = $('touch').hidden = true
         const label = game.info.finalBattle ? '追上赫岚' : '下一关'
         if ($('reactorNext').textContent !== label) $('reactorNext').textContent = label
       }
       reactorOverlay.draw(game)
-      if (game.brawl && game.brawl.sequence?.phase === 'offer') {
-        showArmory(game, panel, () => show('play'))
+      if (game.brawl && game.brawl.sequence?.kind === 'armory') {
+        updateArmory(game, panel, () => show('play'))
       }
     }
   }

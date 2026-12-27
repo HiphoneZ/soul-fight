@@ -1,11 +1,11 @@
 // Durations are in seconds. Each beat names a camera setup and an action
 // within that setup. Dialogue can advance without advancing the road clock.
 export const intro = [
-  [2.5,'crown','escape','lu','甲里没人！','hammerHit'],
-  [2.5,'crown','pursue','lin','右边，逃生舱！','metalDoor'],
-  [2.7,'launch','pods','lin','落点是南堤。','hatch'],
-  [3.3,'launch','fall','lin','师父，听得见吗？','rush'],
-  [2.7,'tower','light','qin','总闸锁住了。','synchronize'],
+  [2.5,'launch','trail','lu','追得上吗？','wave'],
+  [2.5,'launch','boardPod','lin','你敢坐，我就敢开。','metalDoor'],
+  [2.7,'launch','pods','','','hatch'],
+  [3.3,'launch','fall','lu','师父，回个话！','rush'],
+  [2.7,'tower','light','qin','听见了。总闸锁住了。','synchronize'],
   [3.3,'tower','boat','qin','南堤根儿上见。','wave'],
   [2.6,'wharf','land','lu','师父，您艇能上岸吗？','stomp'],
   [3.4,'wharf','flee','qin','你抬？','engineStart'],
@@ -36,7 +36,7 @@ export const intercept = [
   [1.9,'stop','halt','','','stomp']
 ]
 export const meeting = [
-  [2.6,'handoff','lower','qin','陆骁，帮小汐疏散车里的人。','cable'],
+  [2.6,'handoff','lower','qin','陆骁，帮小汐看着车里的人。','cable'],
   [2.6,'handoff','depart','qin','这几步，我自己走。'],
   [2.6,'pier','arrive','helan','七年了，你还是提着这盏破灯。'],
   [2.2,'pier','lamp','qin','你摔的。还亮着呢。','latch'],
@@ -64,7 +64,7 @@ export const meeting = [
   [2.7,'pier','return','helan','秦望，不杀我，我还会回来。'],
   [3.2,'pier','vow','helan','到那时，我还是要这片海只听我一个人的。'],
   [2.1,'pier','heard','qin','我听清了。'],
-  [2.1,'pier','distress','helan','右舷，礁沟里有人！','ping'],
+  [2.1,'pier','distress','helan','东侧，礁沟里有人！','ping'],
   [2.6,'pier','wrists','helan','你大可以扣下我，自己去。'],
   [2.6,'pier','gate','qin','我知道。今天我放你走。','hatch'],
   [2.4,'pier','castOff','qin','航海日志上，我签全名。','cable'],

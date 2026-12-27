@@ -1,13 +1,15 @@
 # 魂战突围 · SOUL FIGHT
 
-[版本日志 · V1.2.0](版本说明.md)　·　**[进入游戏大厅](https://hiphonez.github.io/game-room/)**　·　[直接开始游戏](https://hiphonez.github.io/soul-fight/)
+[版本日志 · V1.3.0](版本说明.md)　·　**[进入游戏大厅](https://hiphonez.github.io/game-room/)**　·　[直接开始游戏](https://hiphonez.github.io/soul-fight/)
 
 ![魂战突围](poster.jpg)
 
-开局一双拳，刀枪全靠抢。四章十五关，三场隐藏擂台。
+开局一双拳，刀枪全靠抢。四章十六关，三场隐藏擂台。
 
-在大厅看动作预告《给我半秒》和剧情预告《两短一长，等你回应》。打开「出招表」可逐招播放五段隐藏技演示，或切到「普通招式」查按键。
+在[游戏大厅](https://hiphonez.github.io/game-room/)点击「预告片」播放[《到站叫我》](https://hiphonez.github.io/soul-fight/lobby/arrival.mp4)（1 分 33 秒）。
 
-推荐使用电脑浏览器和键盘。按 A、D 移动，J 攻击，K 踢击或跳跃，Esc 暂停。其他按键见游戏首页的「操作说明」。
+点击「出招表」查基础招式，或切到「浮空连段」「隐藏招式」观看实机原速和慢放演示。也可[下载五页打印版出招表](https://hiphonez.github.io/soul-fight/lobby/moves/guide.pdf)。
+
+推荐使用电脑浏览器和键盘。按 A、D 移动，J 攻击。体术关按 K 踢击，持枪后按 K 跳跃，Esc 暂停。其他按键见游戏首页的「操作说明」。
 
 无需登录。进度、个人最高分、死亡次数、游玩时间、图鉴和成就保存在当前浏览器。更换浏览器或清除网站数据前，请在游戏首页「本地存档」导出备份。

@@ -123,6 +123,10 @@
 @keyframes countdown { to { transform: scaleX(0); } }
 @keyframes signal { 8%, 30%, 58%, 83% { opacity: .85; } 0%, 20%, 43%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
+  /* Keep the badge and toast composited as their entrances finish at
+     different times. Hidden awards do not need a retained layer. */
+  #achievementToast:not([hidden]),
+  #achievementToast:not([hidden]) .medal { will-change: transform; }
   .medal-toast { animation-name: medal-in, medal-out; }
   .medal-toast .medal { animation: crest .38s ease-out; }
   #awardInfo .medal:not(.locked) { animation: glint 2.2s ease-in-out infinite alternate; }
@@ -236,7 +240,7 @@
 }
 #fieldInfo .guide-sprite.main-gun { width:min(25cqw,calc(9.4cqw * var(--frame-aspect))) }
 #fieldGrid button[data-id="blackFalcon"] b { font-size:.79em; white-space:normal }
-.guide-sprite:is([data-chase],[data-smg]) { object-fit:contain }
+.guide-sprite:is([data-chase],[data-smg],[data-rail-card]) { object-fit:contain }
 #fieldGrid .guide-sprite[data-chase="falcon"] { width:95% }
 #fieldInfo .guide-sprite[data-chase="falcon"] { width:100% }
 #fieldGrid.tools.vehicle {
@@ -524,10 +528,10 @@ background:linear-gradient(90deg,#142940 5%,#14294000 68%),repeating-linear-grad
   color:#f2f6ff;
   font-weight:500;
 }
-.bestiary #fieldInfo .move:last-child {--mark:#66f2dc;--fill:#13373e}
+.bestiary #fieldInfo .move + .move {--mark:#66f2dc;--fill:#13373e}
 .bestiary #fieldInfo .move b {font-size:1.23cqw;font-weight:bold;color:var(--mark);display:flex;align-items:center;gap:.48cqw}
 .bestiary #fieldInfo .move svg {width:1.4cqw;height:1.4cqw}
-.bestiary #fieldInfo .move:last-child .phrase {color:var(--mark);font-weight:700}
+.bestiary #fieldInfo .move + .move .phrase {color:var(--mark);font-weight:700}
 #collection .guide-filters .unit-order {margin-left:auto;color:#93afc9;display:flex;gap:.7cqw;align-items:center;font-size:1.08cqw}
 .bestiary #fieldGrid [data-id="tesla"] .guide-sprite {clip-path:inset(0 0 0 10%)}
 .bestiary #fieldGrid [data-id="prism"] .guide-sprite {clip-path:inset(0 0 0 5%)}

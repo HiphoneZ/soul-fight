@@ -1,3 +1,4 @@
+import { cartAction,guardAction } from './rail-combat.js'
 import { deckY } from './dune-surface.js'
 import { play } from './audio.js'
 import { updateSoloUnit } from './solo-units.js'
@@ -9,6 +10,8 @@ export const sniperSpeed = 225
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n))
 const grunt = { rank: 'grunt' }
 const enemyRules = {
+  railGuard:{rank:'elite',hp:65,w:23,h:30,armorRule:'environment_only'},
+  railCart:{rank:'miniboss',hp:22,w:37,h:24},
   welder:{hp:4,w:14,h:17},glider:{hp:3,w:16,h:12},spider:{hp:4,w:17,h:14},
   lightblade:{hp:4,w:13,h:17},orbit:{hp:4,w:15,h:14},
   launcher:{rank:'miniboss',hp:18,w:31,h:26},nest:{rank:'miniboss',hp:18,w:31,h:36},
@@ -19,6 +22,7 @@ const enemyRules = {
   maglev:{rank:'elite',hp:65,w:34,h:29,armorRule:'environment_only'},
   smelter:{rank:'elite',hp:65,w:33,h:31,armorRule:'environment_only'},
   archon:{rank:'elite',hp:2,w:33,h:33,armorRule:'environment_only'},
+  captain:{hp:24,rank:'duelist'}, instructor:{hp:22,rank:'duelist'},
   scrapper:{hp:4}, baton:{hp:5}, wardenGuard:grunt, shade:{hp:4},
   arc:grunt, cryo:grunt, acid:grunt, air:{hp:4}, searchlight:grunt, mine:{hp:2},
   sentry:{rank:'miniboss',hp:12,w:28,h:22}, frostVan:{rank:'miniboss',hp:14,w:28,h:22},
@@ -293,12 +297,15 @@ export function updateMinion(e, game, dt, bossPhase) {
     const { start, end, at } = e.knockback
     const progress = Math.min(1, (t - at) / 0.16)
     e.x = end + (start - end) * (1 - progress) ** 2
+    if(e.knockback.down)e.y=e.base=e.knockback.base+(e.knockback.down-e.knockback.base)*progress*progress
     if (progress === 1) {
       e.origin = end
       delete e.knockback
     }
     return false
   }
+  if (e.kind==='railGuard')return guardAction(e,game,dt)
+  if (e.kind==='railCart')return cartAction(e,game,dt)
   if (game.info.duo && updateDuoUnit(e,game,dt)) return !e.noContact
   if (game.gunRoute && updateSoloUnit(e,game,dt)) return !e.noContact
   if (game.gunRoute && game.challenge.alarm && e.cool > 0) e.cool -= dt * 0.85

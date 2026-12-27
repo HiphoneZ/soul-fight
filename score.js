@@ -270,6 +270,7 @@ export const score = {
   },
   king: {
     name: '终焉熔火',
+    recording:{file:'forge',loops:[[4.94,34.94],[34.94,79.94]],coda:79.94},
     root: 55,
     scale: harmonicMinor,
     bpm: 180,
@@ -449,7 +450,8 @@ export const score = {
     hats: 'x.x ..x x.x ..o'
   },
   pincer: {
-    name: '水压警报',
+    name: '深海葬钟',
+    recording:{file:'trench',loops:[[7.94,39.94],[39.94,79.94]],coda:79.94},
     root: 55,
     scale: phrygian,
     bpm: 157,
@@ -569,7 +571,8 @@ export const score = {
     hats: 'x..x ..o. x..x ..x.'
   },
   borer: {
-    name: '震地螺旋',
+    name: '埋骨之海',
+    recording:{file:'borer',loops:[[7.96,39.96],[39.96,55.96],[55.96,83.96]],coda:83.96},
     root: 60,
     scale: harmonicMinor,
     bpm: 151,
@@ -627,6 +630,38 @@ export const score = {
     arp: '.35. 8..5 .8A. 5..3',
     drums: ['k... s..k ..k. s..t', 'k..k s... .k.k s.t.'],
     hats: 'x..x ..x. ..o. .xx.'
+  },
+  rail: {
+    recording:{file:'rail-depart',loops:[[3.29,56.623333]],coda:56.623333},
+    name:'三号轨出发',root:55,scale:dorian,bpm:144,lead:'mutedBrass',chords:'1457146514754351',
+    melody:[
+      '1.3. 56-- 5.8- ..9.', 'A-98 .6.4 68-- 5.4.',
+      '5.78 9--7 5.28 .6..', '7-.. .975 32.. .57.',
+      '8.6. .58. A.98 ..35', '6-44 3-46 8--6 4.3.',
+      'A..9 68-- ..68 5.3.', '2.53 5--2 5..7 .8.9',
+      'A-B. 8-A9 865. 35..', '6.8. A6.8 B-A. .968',
+      '7.95 7B-- ..A. 975.', '9.7. 5-9. 89B- A.98',
+      '6-8. .4.. 6.4. 8..9', 'A.53 8.5. 3--5 632.',
+      '2.5. .7.9 B..9 7.65', '8--5 3.1. 51-- ..13'
+    ],
+    bass:['1.5. ..8. 1.5. ..8.','1.5. 6.8. .15. .3.5'],
+    arp:'1.35 .85. 3..5 .85.',drums:['k..k s... k.k. s..t','k..k s.t. kk.. s.tt'],hats:'x.x. .xxx x.x. .xox'
+  },
+  dragon: {
+    recording:{file:'rail-boss',loops:[[5.94,29.94],[29.94,53.94],[53.94,77.94]],coda:77.94},
+    name:'钢铁咆哮',root:52,scale:harmonicMinor,bpm:160,lead:'brass',chords:'1615453164271451',
+    melody:[
+      '18-- .A98 5.31 .568','A-86 3..6 8.9. A-..',
+      'B.38 B-A9 853. .235','7-.. .579 B.7. 54.2',
+      '4..6 8A-- 6.4. 1.68','9-57 9..B C-97 5...',
+      '38.5 A..B 9A8. 36..','8--- .53. 212. .53.',
+      '6.89 A-.8 6..3 .456','8-64 .6.8 C.A. 658.',
+      '2..5 9..B 975. .789','B-9. 757. B9.5 .3.2',
+      '8--B .A98 35.3 .8A.','D.86 4.68 A--8 64..',
+      '579. BC.B 975. 72..','18-5 3..1 85.. 3.21'
+    ],
+    bass:['1.11 5.11 1.11 8.51','11.5 .185 11.5 3.85'],
+    arp:'1..5 31.8 1..5 38.5',drums:['kk.k s.k. kk.k s..t','kk.k skk. k.kk s.tt'],hats:'x.xx x.xx x.xx o.xx'
   },
   swarm: {
     name: '蜂群过境',
@@ -869,6 +904,7 @@ export const score = {
     hats: 'x.x. x.xx x.o. x.x.'
   },
   eclipse: {
+    recording:{file:'eclipse',loops:[[7.98,39.98],[39.98,71.98],[75.96,107.96]],entries:[0,39.98,73.47],coda:109.4},
     name: '黑日坠海',
     root: 57,
     scale: harmonicMinor,

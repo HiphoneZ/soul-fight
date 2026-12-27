@@ -1,5 +1,5 @@
 import { shapeSand } from './dune-surface.js'
-import { sector, port, unit, supply } from './sectors.js'
+import { sector, port, unit, supply, floor } from './sectors.js'
 
 // Local coordinates. Checkpoint 2 has two sections, so the gate can be
 // resumed without changing the campaign's boss / second-form identifiers.
@@ -42,25 +42,25 @@ function finale(name,art,devices,low=183) {
       port('support','topRail',433,68)],
     shelves:[[105,low,108],[252,130,93],[383,184,90]],
     items:[{...supply(155,'H',low-19),respawnDelay:18},{...supply(80,'R'),respawnDelay:16},
-      {...supply(298,'G',111),respawnDelay:14}],gimmicks:devices})
+      {...supply(art==='keel'?266:298,'G',111),respawnDelay:14}],gimmicks:devices})
 }
 
 export const dunesRooms=[
   route('landfall','搁浅渡口','shoal',{
     shelves:[[184,184,121],[370,140,127],[604,187,149],[808,132,108]],
     enemies:[rappel('dropship',364),unit(447,'tower',126),unit(549,'runner'),unit(661,'guard',173),
-      unit(743,'shield'),unit(876,'guard',118),unit(923,'lobber')],items:[supply(192,'S'),supply(496,'G'),supply(961,'H')]}),
+      unit(743,'shield'),unit(876,'guard',118),unit(923,'lobber')],items:[supply(496,'G'),supply(961,'H')]}),
   route('trench','铁锚沟','ribcage',{
     shelves:[[139,174,121],[314,149,108],[481,190,121],[693,145,116],[863,181,104]],gaps:[[400,179]],
     enemies:[unit(220,'air'),unit(354,'guard',135),unit(514,'escort',104),unit(637,'tower'),
-      unit(757,'sniper',131),unit(832,'shield'),unit(921,'air')],items:[supply(533,'R',171),supply(956,'H')]}),
+      unit(757,'sniper',131),unit(832,'shield'),unit(921,'air')],items:[supply(533,'R',171)]}),
   battery('sandRamp','沙海炮巢','ribcage',unit(451,'launcher',222,'G'),
     [unit(327,'guard',133),unit(528,'repair',125)],[[82,184,115],[255,147,110],[439,160,102]]),
   route('scorched','船肋坡','dryhold',{...lead,
     shelves:[[151,174,125],[375,133,111],[530,183,125],[796,148,122]],gaps:[[550,114]],
     enemies:[unit(242,'flamer'),unit(286,'guard'),unit(411,'tower',119),unit(494,'repair',98),
       unit(636,'runner',169),unit(747,'shield'),unit(850,'guard',134),unit(941,'flamer')],
-    items:[supply(150,'G'),supply(689,'H'),supply(876,'S',129)]}),
+    items:[supply(689,'H'),supply(876,'S',129)]}),
   route('pitchLocker','焦油舱','dryhold',{...lead,
     shelves:[[115,187,110],[248,139,112],[526,185,114],[737,151,157]],
     enemies:[unit(234,'flamer'),unit(311,'guard',125),unit(553,'air'),unit(608,'lobber',171),
@@ -79,7 +79,16 @@ export const dunesRooms=[
   gate('duneGate','发射塔外围','badlands',[
     ['shield','lobber','guard','sniper'],['air','guard','runner','guard','repair'],
     ['flamer','shield','air','tower','escort']]),
-  finale('掘沙者','badlands',[part('oilDrum',182,228)],202)
+  sector('boss','掘沙者',512,{
+    art:'p3-badlands',checkpoint:3,kind:'boss',enterOffset:52,
+    spawnPorts:[service(57),port('extra','sideDoor',466,234,-1),port('wing','topRail',119,64),
+      port('support','topRail',433,68)],
+    platforms:[{x:0,y:floor,w:512,ground:true},{x:100,y:198,w:178,hinge:true},
+      {x:324,y:184,w:116,stern:true}],
+    gimmicks:[part('oilDrum',182,228)],
+    items:[{...supply(155,'H',179),respawnDelay:18},{...supply(80,'R'),respawnDelay:16},
+      {...supply(355,'G',165),respawnDelay:14}]
+  })
 ].map(shapeSand)
 
 export const ivyRooms=[
@@ -243,7 +252,7 @@ export const bridgeRooms=[
     shelves:[[132,183,111],[303,134,131],[540,187,104],[713,135,132],[847,180,121]],gaps:[[321,189]],
     enemies:[unit(213,'acid'),unit(347,'tower',120),unit(426,'escort',102),unit(555,'lightblade'),unit(690,'shield'),
       unit(754,'sniper',121),unit(851,'battery',235,'G'),unit(921,'repair',115)],items:[supply(364,'G',115),supply(739,'R',116),supply(975,'H')]}),
-  finale('黑日核心','darksun',[])
+  finale('赫岚将军','darksun',[])
 ]
 
 export const dawnRooms=[
@@ -282,8 +291,16 @@ export const dawnRooms=[
     items:[supply(170,'G',163),supply(579,'R',159),supply(973,'H')]}),
   elite('doubleLock','光路双卫','fresnel',[unit(342,'insulator',216,'G'),unit(473,'archon',215,'H')],
     [part('boiler',166),part('siegeMirror',250)],{shelves:[[91,185,115],[245,133,100],[384,179,132]]}),
-  gate('crownGate','灯塔前庭','aurora',[
+  gate('crownGate','灯塔前庭','horizon',[
     ['lightblade','shield','welder','tower','orbit'],['commander','arc','air','sniper','glider'],
     ['battery','shield','flamer','guard','repair'],['lightblade','acid','cryo','tower','orbit']]),
-  finale('赫岚将军','aurora',[])
+  sector('boss','黑日核心',512,{
+    art:'p3-horizon',checkpoint:3,kind:'boss',enterOffset:52,
+    spawnPorts:[service(57),port('extra','sideDoor',466,234,-1),port('wing','topRail',119,64),
+      port('support','topRail',433,68)],
+    platforms:[{x:0,y:floor,w:512,ground:true},{x:27,y:189,w:78},
+      {x:132,y:163,w:90,sunDeck:'break'},{x:239,y:187,w:90,sunDeck:'lift'}],
+    items:[{...supply(161,'H',144),respawnDelay:18},{...supply(74,'R'),respawnDelay:16},
+      {...supply(283,'G',168),respawnDelay:14}]
+  })
 ]

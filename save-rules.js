@@ -2,10 +2,10 @@
 import { activeAwards, emptyAchievements, goals, limits, executions, mergeAchievements } from './achievements.js'
 import { artifacts, mergeArtifacts } from './artifacts.js'
 import { byKind, emptyCodex, recordEvent, notes, bookProgress, bookSize, vehicleGear, mergeCodex } from './field-guide.js'
-import { stages, stagesById, mergeStageProgress } from './campaign.js'
+import { stages, stagesById, mergeStageProgress, stageOpen, bossEggStages } from './campaign.js'
 import { chaseId, validChaseProgress } from './chase-course.js'
 import { challenges, challengeOpen } from './challenges.js'
-import { equipment } from './equipment.js'
+import { validSnapshot } from './checkpoint.js'
 const byDuel=new Map(challenges.map(c=>[c.id,c]))
 const schema='soul-fight-web:1'
 export function newProfile() {
@@ -45,7 +45,7 @@ function awardsFor(p,delta={}) {
     unlocked.all_4_executions={at:Date.now(),stage:delta.sets?.executions?.some(key=>key==='lu'||key==='cleaver')?'harbor_breakout':'prison_escape',seen:false}
   if(!unlocked.use_all_6_weapons && sets.tool_hits?.length===6)
     unlocked.use_all_6_weapons={at:Date.now(),stage:'menu',seen:false}
-  if(!unlocked.all_6_boss_eggs && sets.boss_eggs?.length===6)
+  if(!unlocked.all_6_boss_eggs && sets.boss_eggs?.length===bossEggStages.length)
     unlocked.all_6_boss_eggs={at:Date.now(),stage:'menu',seen:false}
   if(!unlocked.all_achievements && [...activeAwards.keys()].every(id=>id==='all_achievements'||unlocked[id]))
     unlocked.all_achievements={at:Date.now(),stage:'menu',seen:false}
@@ -117,32 +117,6 @@ export function updateBook(p,route,delta){
   return bookAwards(p,unlocked)
 }
 
-function validSnapshot(info, checkpoint, snapshot) {
-  if (snapshot === null || typeof snapshot !== 'object' || Array.isArray(snapshot)) return false
-  const keys = Object.keys(snapshot)
-  if (!keys.length) return info.mode !== 'brawl' || checkpoint < 3
-  if (info.mode === 'brawl') {
-    return keys.every((key) => key === 'blade' || key === 'rage') &&
-      snapshot.blade === (checkpoint >= 3 ? info.blade : '') &&
-      Number.isInteger(snapshot.rage) && snapshot.rage >= 0 && snapshot.rage <= 100
-  }
-  if (info.duo) {
-    return keys.length === 2 && ['lu','lin'].every(pilot => validGear(info,checkpoint,snapshot[pilot]))
-  }
-  return validGear(info,checkpoint,snapshot)
-}
-
-function validGear(info,checkpoint,gear) {
-  if (!gear || typeof gear !== 'object' || Array.isArray(gear) ||
-      !Object.keys(gear).every(key => key === 'captured' || key === 'useCaptured')) return false
-  const { captured, useCaptured } = gear
-  if (typeof useCaptured !== 'boolean') return false
-  if (captured === null) return !useCaptured
-  return checkpoint > 0 && typeof captured === 'object' && Object.keys(captured).length === 2 &&
-    info.tools.includes(captured.id) && Number.isFinite(captured.ammo) &&
-    captured.ammo >= 0 && captured.ammo <= equipment[captured.id].maxAmmo &&
-    (captured.id === 'flamer' || Number.isInteger(captured.ammo)) && (!useCaptured || captured.ammo > 0)
-}
 
 // Resolve stable IDs to the current campaign instead of trusting a file's stage numbers.
 function stageRow({stageId,checkpointId,bank,score,cleared:won,snapshot={}}){
@@ -156,13 +130,23 @@ function stageRow({stageId,checkpointId,bank,score,cleared:won,snapshot={}}){
   const {checkpoint,section}=cp
   return {stageId,stage:stages.indexOf(info)+1,checkpointId,checkpoint,section,cleared:won,score,bank,snapshot}
 }
+const byPosition=(a,b)=>a.stage-b.stage
+export function indexStages(p) {
+  for(const row of p.stages)row.stage=stages.indexOf(stagesById.get(row.stageId))+1
+  p.stages.sort(byPosition)
+}
 function keepStage(p,row,importing=false) {
-  const i=row.stage-1,old=p.stages[i]
-  ensure(!i||p.stages[i-1]?.cleared,'前一关尚未完成')
+  const i=p.stages.findIndex(r=>r.stageId===row.stageId),old=p.stages[i]
+  const legacy=importing && row.stageId==='cloud_spire' && cleared(p,'ivy_relay')
+  ensure(stageOpen(row.stageId,old||legacy,prev=>cleared(p,prev)),'前一关尚未完成')
   const prior=old && {...old,score:old.best}
   const merged=importing&&prior?mergeStageProgress(row,prior):mergeStageProgress(prior,row)
   const {score,...next}=merged
-  p.stages[i]={...next,best:score}
+  if(old)p.stages[i]={...next,best:score}
+  else {
+    p.stages.push({...next,best:score})
+    p.stages.sort(byPosition)
+  }
   return old && old.cleared && row.cleared && row.bank>old.best
 }
 export function checkpoint(p,input){
@@ -229,8 +213,8 @@ export function parseSave(text) {
   for(const saved of data.stages){
     ensure(isObject(saved))
     const row=stageRow({...saved,score:saved.best})
-    ensure(row.stage===p.stages.length+1)
-    keepStage(p,row)
+    ensure(!p.stages.length || row.stage>p.stages.at(-1).stage)
+    keepStage(p,row,true)
   }
   if (data.stats !== undefined) {
     ensure(isObject(data.stats) && integer(data.stats.ms) && integer(data.stats.deaths))

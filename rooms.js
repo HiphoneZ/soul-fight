@@ -25,6 +25,7 @@ export function buildRooms(definitions) {
     return {
       index, id, name, width, x0, x1: edge, kind, checkpoint, section, enterOffset, lock,
       checkpointId: saveRoom.id, art: definition.art, waves: definition.waves,
+      cars: definition.cars ? definition.cars.map(world) : [],
       covers: definition.covers ? definition.covers.map(world) : [],
       props: definition.props ? definition.props.map(world) : [],
       artifact: definition.artifact && world(definition.artifact),

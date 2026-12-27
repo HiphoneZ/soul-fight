@@ -1,4 +1,5 @@
 import { surface, line, rect, ramp, glow } from './render.js'
+import { emerge } from './rail-access.js'
 import { floor } from './sectors.js'
 import { entryProgress, spawnExit } from './rooms.js'
 
@@ -211,6 +212,7 @@ export function signalEntry(c,site,port,entry,t) {
 // below the walking surface before transforming the actor, never its hitbox.
 export function enterDeck(c,g,e) {
   const {port,startedAt}=e.entry
+  if(g.rail)return emerge(c,g,e,entryProgress(g.time-startedAt))
   if (port.type==='topRail' || port.type==='dropSlide') return
   const site=g.image.access[g.room.index].ports[port.id]
   // Airborne reinforcements launched from a moving boss have no floor port.

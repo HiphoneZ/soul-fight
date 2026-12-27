@@ -1,5 +1,8 @@
-import { rect, line, glow, ramp } from './render.js'
-import { piece } from './solo-art.js'
+import { rect, line, glow, ramp, surface } from './render.js'
+import { cutWeight } from './hoist-art.js'
+import { wingDisc } from './sky-art.js'
+import { barrelX, barrelReady, oilTarget } from './borer.js'
+import { piece, readArt } from './solo-art.js'
 import { prop, slidingDoors } from './reactor-art.js'
 import { facade } from './entry-art.js'
 import { equipment } from './equipment.js'
@@ -32,6 +35,62 @@ export function deckCannon(c,e,t,reduced) {
     }
   }
   glow(c,'#ff412a',e.x-21,222,8+22*k,9+24*k,.83)
+  c.restore()
+}
+
+
+// Keep both overlays at the battle canvas density. Uploading the two large
+// originals to new compositor layers on the first U could cost several frames.
+let jointPose,jointTitle
+export async function prepareComboArt() {
+  if(jointPose)return
+  const [duo,title]=await Promise.all(['combo-portraits','combo-title'].map(readArt))
+  jointPose=surface(256,108,3,c=>{
+    c.save()
+    c.beginPath()
+    c.moveTo(0,17)
+    c.lineTo(236,8)
+    c.lineTo(256,42)
+    c.lineTo(212,87)
+    c.lineTo(0,100)
+    c.clip()
+    rect(c,ramp(c,0,0,256,75,'#151224eb','#222a46ed','#1e5d6266'),0,0,256,108)
+    for(let i=0;i<11;i++)line(c,'#81fff71d',1,i*30,0,i*30-290,108)
+    line(c,'#ff9d3d',3,0,18,236,9)
+    line(c,'#32d6d9',3,0,99,212,86)
+    c.restore()
+    c.imageSmoothingQuality='high'
+    c.drawImage(duo,2,0,160,107)
+  })
+  jointTitle=surface(184,68,3,c=>{
+    c.imageSmoothingQuality='high'
+    c.shadowColor='#000d'
+    c.shadowBlur=9
+    c.shadowOffsetY=5
+    c.drawImage(title,6,4,171,57)
+  })
+}
+
+export function drawComboArt(c,age,onRight,reduced,below=false) {
+  const phase=reduced ? .5 : age/1.1
+  const slide=clamp(phase/.16),leave=clamp((phase-.77)/.23)
+  const hit=clamp((phase-.05)/.14),fade=clamp((phase-.8)/.2)
+  const zoom=.72+.37*hit-.09*clamp((phase-.19)/.08)
+  c.save()
+  if(below) {
+    // Keep the tunnel mouth, tower and roof landing visible during U.
+    c.translate(onRight?337:4,169)
+    c.scale(.65,.65)
+  } else {
+    c.translate(onRight?287:0,83)
+    if(onRight)c.scale(.88,.88)
+  }
+  c.globalAlpha=slide-leave
+  c.drawImage(jointPose,-163*(1-slide)**2-40*leave,0,256,108)
+  c.globalAlpha=hit-fade
+  c.translate(166+20*(1-hit)-14*fade,84+7*(1-hit))
+  c.scale(zoom,zoom)
+  c.drawImage(jointTitle,-92,-34,184,68)
   c.restore()
 }
 
@@ -145,7 +204,20 @@ export function drawDuoUnit(c,e,t) {
   return true
 }
 
-export function drawDuoShot(c,b,t) {
+export function drawDuoShot(c,b,t,g) {
+  if(b.cannon) {
+    c.save()
+    c.translate(b.x,b.y)
+    c.rotate(Math.atan2(-b.vy,-b.vx))
+    glow(c,'#ff721f',3,0,31,10,.89)
+    line(c,'#5e152b',5.9,23,0,-4,0)
+    line(c,'#ff4c24',4.2,23,0,-4,0)
+    line(c,'#ffcb53',2.5,20,0,-4,0)
+    rect(c,'#fffacc',-4,-2.2,8,4.4)
+    rect(c,'#ff982d',5,-2.6,2,5.2)
+    c.restore()
+    return true
+  }
   if (!b.enemy || b.wait>0) return false
   const {x,y}=b
   if (b.pressure) {
@@ -157,7 +229,52 @@ export function drawDuoShot(c,b,t) {
     rect(c,'#fff6b7',x-2.5,y-1.5,5,3)
     return true
   }
-  if (b.wing || b.missile || b.scrap) {
+  if(b.sand && b.sandWave){
+    const h=b.sandWave
+    c.save()
+    c.translate(x,floor)
+    c.scale(Math.sign(b.vx),1)
+    glow(c,'#ff440c',0,-h*.46,26,h*.73,.69)
+    c.fillStyle=ramp(c,0,-h,0,h,'#fff28f','#ff7c27','#973520','#642132')
+    c.beginPath()
+    c.moveTo(-24,0)
+    c.quadraticCurveTo(-4,-h*.42,4,-h)
+    c.lineTo(14,-h*.71)
+    c.lineTo(9,-h*.66)
+    c.lineTo(18,0)
+    c.fill()
+    line(c,'#fff7b6',1.9,-17,-4,-5,-h*.53,4,-h,12,-h*.72)
+    for(let i=0;i<13;i++) {
+      const a=(t*4+i/13)%1
+      rect(c,i%2?'#ffbc4c':'#fffdd7',6-a*29,-h+h*a*a,2+i%3,1.4)
+    }
+    c.restore()
+    return true
+  }
+  if(b.sand && b.geyser) {
+    glow(c,'#ff7728',x,y,20,19,.75)
+    for(let i=-4;i<=4;i++) {
+      const h=Math.abs(i)*5
+      line(c,i%2?'#ffc55d':'#d47a37',2.4,x+i*2,floor,x+i*2.7,y+Math.min(h,floor-y))
+    }
+    line(c,'#fff0a8',1.5,x-5,y+5,x,y,x+5,y+5)
+    return true
+  }
+  if (b.scrap){
+    const [px,py]=b.bracket
+    glow(c,'#ff5722',px,py-1,17,5,.8)
+    for(const side of [-1,1]){
+      line(c,'#3e1820',4,px+side*9,py-9,px+side*4,py-4,px+side*10,py-4)
+      line(c,'#ffdf71',1.3,px+side*9,py-9,px+side*4,py-4,px+side*10,py-4)
+    }
+    line(c,'#ffac4b',1.35,x,y,x-b.vx*.043,y-b.vy*.043)
+    glow(c,'#ff7018',x,y,14,14,.62)
+  }
+  if (b.wing) {
+    wingDisc(c,b,g.image.extras.vanes,t)
+    return true
+  }
+  if (b.missile || b.scrap) {
     c.save()
     c.translate(x,y)
     c.rotate(b.missile?Math.atan2(-b.vy,-b.vx):t*13)
@@ -167,12 +284,9 @@ export function drawDuoShot(c,b,t) {
       line(c,'#ffba62',2,-8,1,5,-7)
       rect(c,'#392731',-1,0,3,3)
     } else {
-      glow(c,b.wing?'#46dbff':'#ff9c35',0,0,19,13,0.79)
-      if (b.wing) piece(c,'wing',0,0,30,13)
-      else {
-        piece(c,'missile',0,0,22,9)
-        line(c,'#ffcf42',2,11,0,16+Math.sin(t*64)*4,0)
-      }
+      glow(c,'#ff9c35',0,0,19,13,.79)
+      piece(c,'missile',0,0,22,9)
+      line(c,'#ffcf42',2,11,0,16+Math.sin(t*64)*4,0)
     }
     c.restore()
     return true
@@ -288,7 +402,10 @@ export function drawDuoDevice(c,g,d,reduced) {
       for(const [color,w] of [['#46b7ff82',11],['#edffff',3]])
         line(c,color,w,e.x-9,222,x,222,x+24,102,e.x,e.y-8)
     }
-  } else if (id==='quench' || id==='bridgeCable' || id==='counterCable') {
+  } else if (id==='counterCable') {
+    cutWeight(c,g,d,t)
+    if(!g.result && !d.spent && s.devices[0].clean)cue(c,x+29,y-37,'welder',t)
+  } else if (id==='quench' || id==='bridgeCable') {
     if (id==='bridgeCable' && d.spent) {
       const top=181-105*(1-clamp(age*3))
       rect(c,'#1c2f43',x+77,top,176,11)
@@ -308,7 +425,7 @@ export function drawDuoDevice(c,g,d,reduced) {
     }
     if (!d.spent && !drop) {
       rect(c,'#ffd541',x-4,y-38,8,7)
-      if (id!=='counterCable' || s.devices[0].clean) cue(c,x+26,y-37,'welder',t)
+      cue(c,x+26,y-37,'welder',t)
     }
     if(ice && d.spent && !s.broken) cue(c,s.smelter.x,s.smelter.y-64,'cryo',t)
   } else if (id==='boiler') {
@@ -322,17 +439,37 @@ export function drawDuoDevice(c,g,d,reduced) {
       }
     } else cue(c,x,173,'flamer',t)
     if (!d.spent) plaque(c,x,152,d.clean?'受潮 '+Math.floor(s.insulator.moisture)+'%':'冷却锅',d.clean?'#b0ffff':'#ffac65')
-  } else if (id==='quenchValve' && !d.clean) {
-    piece(c,'heatValve',x,y,39,42)
-    if (s.target.hotFloor||s.target.welding) glow(c,'#ff6422',x,y,36,27,0.95)
-    cue(c,x,191,'cryo',t)
+  } else if (id==='quenchValve') {
+    const lit=s.target.combat && s.target.combat.even && !s.target.combat.special &&
+      ['windup','attack'].includes(s.target.combat.phase)
+    const cold=d.clean && !s.triggered
+    line(c,'#100f1b',8,x,y,x,floor-2)
+    line(c,cold?'#94feff':'#af7651',4,x,y,x,floor-3)
+    rect(c,'#2a1924',x-13,floor-5,26,5)
+    piece(c,'heatValve',x,y,35,37)
+    if(lit||cold)glow(c,cold?'#a2ffff':'#ff6422',x,y,26,21,.86)
+    if(!g.result && !d.clean && lit)cue(c,x,194,'cryo',t)
   } else if (id==='oilDrum' && !d.spent) {
-    const pos=d.armed?x+(d.from-x)*(1-clamp(age*7)):x
-    piece(c,'oilDrum',pos,y,27,42)
+    const pos=barrelX(d,t)
+    if(d.armed || d.recoil) {
+      line(c,'#201422',2.6,d.from,floor-4,pos,floor-6)
+      line(c,'#e8a558',1,d.from,floor-5,pos,floor-7)
+      rect(c,'#2c1b22',d.from-6,floor-7,12,7)
+      rect(c,'#ebb45c',d.from-4,floor-6,8,2)
+    }
+    const slide=d.armed && !barrelReady(d,t) || d.recoil
+    if(slide) {
+      const u=clamp((t-(d.armed?d.at:d.recoil.at))/.31)
+      c.save()
+      c.translate(pos,floor-15-5*Math.abs(Math.cos(u*Math.PI)))
+      c.rotate(u*Math.PI*2*(d.armed?1:-1))
+      piece(c,'oilDrum',0,0,27,40)
+      c.restore()
+    }else piece(c,'oilDrum',pos,y,27,42)
     if (d.armed) {
       glow(c,'#ff4318',pos,y,28,33,pulse(t,18))
-      plaque(c,pos,y-35,'J','#ffc862')
-    } else if (s.target.mound) cue(c,x,y-36,'air',t)
+      if(barrelReady(d,t))plaque(c,pos,y-35,'J','#ffc862')
+    } else if (oilTarget(s.target)) cue(c,x,y-36,'air',t)
   }
   if (d.heat && !d.clean) {
     rect(c,'#1b2b37',x-18,y+19,36,3)
@@ -347,27 +484,6 @@ export function drawDuoDistance(c,g,cam,reduced) {
   const dock=id==='moonlit_shipyard',bridge=id==='black_tide_bridge'
   const tint=dunes?'#ffd091':forest?'#aaf297':sky?'#f2d7ff':dock?'#ff9a4a':bridge?'#ff3267':'#ffdf9d'
   if (sky || forest) rect(c,ramp(c,0,60,0,178,'#0d1b2c00','#18223912','#0d1b2c38'),0,60,512,189)
-  if (g.info.finalBattle && g.bossForm===2) {
-    const age=g.time-g.director.introAt
-    const q=clamp(age*2)
-    const x=121
-    glow(c,'#77ffc0',x,154,36,35,0.9)
-    line(c,'#55ffd2',2.4,x,157,x,138)
-    for(const w of [31,12,4,1]) {
-      c.save()
-      c.globalAlpha=(g.entering?1:0.33)*Math.min(0.93,2.5/w)
-      line(c,'#fff9c6',w,x,146,x+39*q,146-166*q)
-      c.restore()
-    }
-    if (g.entering) {
-      plaque(c,264,54,'白礁主塔合闸　·　满载 10 HP / 8 秒','#a2ffe6',12)
-      for(const p of g.party) {
-        const hx=p.x-cam
-        line(c,'#fffced',1.2,x,145,hx,p.y-16)
-        glow(c,'#fff8b2',hx,p.y-16,39,43,pulse(t,14))
-      }
-    }
-  }
   if (reduced) return
   for(let n=0;n<32;n++) {
     const speed=sky?105:dunes?44:forest?8:dock?-9:13
@@ -408,24 +524,12 @@ export function drawDuoOverlay(c,g,cam,reduced) {
   const e=s.target
   if (g.room.kind!=='boss' || g.result || g.entering || g.finale) return
   if (e.combat && e.combat.phase==='recovery' && e.combat.interrupted)
-    plaque(c,e.x,e.y-68,'反击  '+Math.max(0,4.5-t+e.combat.at).toFixed(1)+'s','#ffed86')
+    plaque(c,e.x,e.hoist?105:e.y-68,'反击  '+Math.max(0,4.5-t+e.combat.at).toFixed(1)+'s','#ffed86')
   if(e.combat && e.combat.phase==='attack' && e.combat.special) {
-    if (e.info.model==='hive') {
-      const radius=(t-e.combat.at)*95
-      ring(c,e.x,e.y+18,radius,radius*0.64,'#d9ff9855',1.1)
-    }
-    if (e.info.model==='eclipse' && g.bossForm===2 && e.combat.pattern===2)
-      for(let i=0;i<3;i++) glow(c,e.flash?'#ffff61':'#ff144d',e.x-17+i*24,e.y-13,15,19,pulse(t+i,22))
-    if(e.info.model==='welder') {
-      const u=clamp((t-e.combat.at)*2.45)
-      c.save()
-      c.translate(e.combat.marks[0],75+u*153)
-      c.rotate((1-u)*0.37)
-      c.globalAlpha=clamp(1.5-u*1.8)
-      rect(c,'#171626',-49,-14,98,29)
-      rect(c,'#8b7d72',-49,-14,98,5)
-      for(let i=-41;i<=41;i+=13) line(c,'#ffc169',4,i,8,i+8,-4)
-      c.restore()
+    if(e.hive && e.combat.source) {
+      const {x,y,at}=e.combat.source
+      const radius=(t-at)*139
+      if(radius<150)ring(c,x,y,radius,radius,'#d9ff9855',1.1)
     }
   }
 }
@@ -476,7 +580,7 @@ function growthMeter(c,hero,prev,i,age,reduced) {
 export function drawGrowth(c,g,reduced) {
   const cue=g.director.growthCue
   const age=g.time-cue.at
-  if (age>=2.8) return
+  if (age<0 || age>=2.8) return
   const flying=clamp(age/0.45)
   const flash=clamp((age-0.45)/0.4)
   c.save()
@@ -487,7 +591,7 @@ export function drawGrowth(c,g,reduced) {
     const x=hero.x-g.camera+hero.face*7, y=hero.y-20
     const tint=hero.pilot==='lu'?'#ffd579':'#8cfff7'
     if (flying<1) {
-      const startX=cue.overload?121:g.p.x-g.camera<256?146:371
+      const startX=cue.overload?76:g.p.x-g.camera<256?146:371
       for (let k=0;k<5;k++) {
         const u=clamp((flying-k*0.05)/0.8)
         const a=startX+(x-startX)*u+Math.cos(1.3*k)*12*(1-u)
@@ -507,10 +611,8 @@ export function drawGrowth(c,g,reduced) {
   c.restore()
 }
 
-export function drawDuoFinish(c,g,cam,reduced) {
+export function drawDuoFinish(c,g) {
   const age=g.time-g.director.clearAt
-  const id=g.stageId
-  const pos=cam+(g.p.x-cam<256?146:371)
   const edge=g.info.edge
   if (g.firstGrowth) for (const hero of g.party) if(hero.hp && age<2.8) {
     const x=hero.x+hero.face*7,y=hero.y-20
@@ -520,41 +622,41 @@ export function drawDuoFinish(c,g,cam,reduced) {
       ring(c,x,y+11-u*31,9+u*12,3+u*3,'#a6ffe8bb')
     }
   }
-  if (id==='ivy_relay') {
-    line(c,'#ff132b70',8,pos,173,pos+92,0)
-    line(c,'#ffd3ce',1.6,pos,173,pos+92,0)
-    glow(c,'#ff2947',pos,172,28,31,0.95)
-  } else if (id==='cloud_spire' || id==='moonlit_shipyard') {
-    const open=clamp(age*0.83)
-    const dock=id==='moonlit_shipyard'
-    const w=dock?62:88, h=dock?58:61
-    const top=floor-2-h
-    facade(c,dock?'foundry':'hangar',pos,floor-1,232,94)
-    c.save()
-    c.beginPath()
-    c.rect(pos-w/2,top,w,h)
-    c.clip()
-    slidingDoors(c,pos,top,w,h,open)
-    c.restore()
-    glow(c,'#ffd091',pos,top-5,16,9,pulse(g.time)*.52)
-    glow(c,dock?'#ff4934':'#4ae5ff',pos,244,w*0.6,21,open*0.7)
-    if(dock) {
-      for(const [ink,size] of [['#30091b',4.5],['#ff3843',2],['#ffba7d',0.55]])
-        line(c,ink,size,pos,top+h-7,pos+16,244,pos+109,244,pos+118,246)
+}
+
+export function airlock(c,g,r){
+  const dock=g.stageId==='moonlit_shipyard'
+  const pos=r.x0+(dock?304:158)
+  const age=g.result==='win'?g.time-g.director.clearAt:0
+  const open=clamp((age-(dock?.64:.32))*1.63)
+  const w=dock?52:65,h=dock?56:42
+  const top=floor-2-h
+  facade(c,dock?'foundry':'hangar',pos,floor-1,dock?201:156,dock?83:63)
+  c.save()
+  c.beginPath()
+  c.rect(pos-w/2,top,w,h)
+  c.clip()
+  if(dock && open){
+    rect(c,'#140e1d',pos-w/2,top,w,h)
+    for(let i=0;i<4;i++){
+      const size=22-i*3.7
+      const shade=i%2?'#501c23':'#2d2330'
+      rect(c,shade,pos-size,top+4+i*4,2,42-i*5)
+      rect(c,shade,pos+size-2,top+4+i*4,2,42-i*5)
+      rect(c,shade,pos-size,top+4+i*4,2*size,2)
+      rect(c,'#ed4f23',pos-4,top+6+i*4,8,1)
+      rect(c,shade,pos-size,floor-5-i*3,2*size,1.5)
     }
-  } else if (id==='black_tide_bridge') {
-    piece(c,'console',pos,214,68,65)
-    piece(c,'core',pos,167+Math.sin(age*4)*2,16,29)
-    glow(c,'#8bfceb',pos,163,22,26,0.85)
-  } else if (g.info.finalBattle) {
-    for(let i=0;i<12;i++) {
-      const x=cam+36+i*42
-      const y=173+Math.sin(i*3.8)*21
-      const k=(age-i*0.16+4)%3.4
-      if (reduced || k<0.27 || k>0.43&&k<0.7 || k>0.97&&k<1.95) {
-        glow(c,'#ffed9a',x,y,9,8,0.94)
-        rect(c,'#fffae9',x-1.5,y-1.3,3,2.2)
-      }
+    line(c,'#f34223',1.9,pos+5,232,pos,240,pos,246)
+  }
+  slidingDoors(c,pos,top,w,h,open)
+  c.restore()
+  glow(c,'#ffd091',pos,top-5,16,9,pulse(g.time)*.52)
+  glow(c,dock?'#ff4934':'#4ae5ff',pos,244,w*.6,21,open*.7)
+  if(dock && open>0) {
+    for(const [ink,size] of [['#30091b',4.5],['#ff3843',2],['#ffba7d',.55]]){
+      const end=pos+118*open
+      line(c,ink,size,pos,top+h-7,Math.min(pos+16,end),244,end,244+2*open)
     }
   }
 }

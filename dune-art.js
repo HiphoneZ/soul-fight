@@ -19,7 +19,7 @@ const ruins = {
   chimePit:[['rib',88,159],['rib',476,186,-1]],
   spine:[['anchor',226,72],['flag',574,177],['rib',890,168,-1]],
   duneGate:[['hull',291,163],['flag',717,171]],
-  boss:[['wreck',340,315]]
+  boss:[]
 }
 
 export function dunePlate(c,r,art) {
@@ -48,20 +48,20 @@ export function dunePlate(c,r,art) {
   // A light haze over the wrecks deepens towards the firing line. Platforms
   // and their landing edges are drawn afterwards, at full contrast.
   rect(c,ramp(c,0,0,0,251,'#34284900','#46375007','#48455b16','#2e2a432d'),0,0,r.width,288)
-  for(const pit of r.pits) {
-    const x=pit.x-r.x0
-    rect(c,ramp(c,0,205,0,75,'#1b182600','#181425ba','#0a0b1c'),x,205,pit.w,85)
+  for(const pit of r.pits){
+    crevasse(c,r,pit,art)
+    derrick(c,r,pit)
   }
   let n=r.index*3
   for (const s of r.platforms) {
-    if(s.ground) continue
+    if(s.ground || s.hinge || s.stern) continue
     const x=s.x-r.x0, w=s.w, y=s.y
     const suspended=r.pits.some(p=>s.x+w-12>p.x && s.x+12<p.x+p.w)
     const design=(n++ + Math.floor(x/153))%5
     if(suspended) {
       for (const px of [x+10,x+w-10]) {
-        line(c,'#120e17',2.9,px,0,px,y+1)
-        for (let k=0;k<y-6;k+=6) line(c,'#b78d62',.85,px-.6,k,px-.6,k+3)
+        line(c,'#120e17',2.9,px,53,px,y+1)
+        for (let k=54;k<y-6;k+=6) line(c,'#b78d62',.85,px-.6,k,px-.6,k+3)
         rect(c,'#281e26',px-2,y-7,5,9)
       }
       c.drawImage(salvage,14,274,2143,188,x-2,y-7,w+4,29)
@@ -82,6 +82,91 @@ export function dunePlate(c,r,art) {
     for(const px of [x+3,x+w-9]) rect(c,'#ffe89c',px,y-1.1,6,1.7)
   }
   for (const deck of r.platforms) if (deck.ground) bank(c,deck,r.x0,salvage)
+}
+
+function derrick(c,r,pit){
+  const planks=r.platforms.filter(s=>!s.ground && s.x+s.w-12>pit.x && s.x+12<pit.x+pit.w)
+  const a=Math.min(pit.x,...planks.map(s=>s.x))-r.x0-17
+  const b=Math.max(pit.x+pit.w,...planks.map(s=>s.x+s.w))-r.x0+17
+  for(const side of [-1,1]) {
+    const x=side<0?a:b,foot=x+side*24
+    const y=groundY(r,foot+r.x0)
+    for(const [ink,w]of [['#170e1e',11],['#553036',8],['#935132',3]]){
+      line(c,ink,w,foot,y,x,44)
+      line(c,ink,w,x+side*6,96,x-side*42,48)
+    }
+    line(c,'#cc8653',1,x-side*4,44,foot-side*4,y)
+    for(const v of [46,84,128,174,207]){
+      const u=x+(foot-x)*(v-44)/(y-44)
+      rect(c,'#291222',u-6,v,12,6)
+      rect(c,'#8d452f',u-6,v+1,12,3)
+      rect(c,'#df9758',u-2,v+1,2,2)
+    }
+  }
+  rect(c,'#201221',a-8,41,b-a+16,13)
+  rect(c,ramp(c,0,42,0,10,'#b87342','#753835','#3a2630'),a-8,42,b-a+16,10)
+  for(let x=a;x<b-10;x+=18) {
+    rect(c,'#311825',x+2,44,14,6)
+    line(c,'#955131',1.6,x+3,49,x+14,44)
+  }
+  for(const s of planks)for(const x of [s.x-r.x0+10,s.x-r.x0+s.w-10]){
+    rect(c,'#1f1722',x-6,41,12,15)
+    rect(c,'#9c613c',x-5,44,10,11)
+    rect(c,'#462235',x-3,46,6,8)
+    rect(c,'#efaa62',x-1,47,2,4)
+  }
+}
+
+// The far face is well below the walking line. The lip ends at the
+// authored x, with exposed layers and severed fasteners visible below.
+function crevasse(c,r,p,art){
+  const x=p.x-r.x0,w=p.w
+  const left=groundY(r,p.x-1),right=groundY(r,p.x+w+1)
+  const far=Math.max(left,right)+17
+  c.save()
+  c.beginPath()
+  c.rect(x-2,202,w+4,88)
+  c.clip()
+  rect(c,ramp(c,0,205,0,83,'#21142000','#421b2344','#441924c6','#13112b'),x-2,205,w+4,85)
+  c.save()
+  c.globalAlpha=.43
+  c.drawImage(art.salvage,170+r.index*89,80,571,138,x-20,far-7,w+42,49)
+  c.restore()
+  rect(c,ramp(c,0,far-10,0,44,'#36193200','#2b1227b5','#080d23'),x,far-10,w,51)
+  for(const side of [-1,1]){
+    const y=side<0?right:left
+    c.save()
+    c.translate(side>0?x:x+w,y)
+    c.scale(side,1)
+    c.beginPath()
+    c.moveTo(-2,0)
+    c.lineTo(0,0)
+    for(const [u,v] of [[8,4],[6,8],[15,10],[13,15],[4,18],[5,26],[14,29],[15,36],[26,44],[24,58],[0,81]])c.lineTo(u,v)
+    c.closePath()
+    c.save()
+    c.clip()
+    c.drawImage(art.salvage,side>0?181:798,72,94,148,-3,-1,33,70)
+    rect(c,ramp(c,0,0,0,49,'#56253946','#220e2388','#100c20cf'),-2,-1,36,70)
+    c.restore()
+    line(c,'#fcc371',1.35,0,0,7,4,4,7)
+    line(c,'#b96742',1.25,5,8,14,10,12,12)
+    line(c,'#693746',1.5,2,17,8,16,10,15)
+    // A broken salvage beam slants down into shadow, with no false ledge.
+    line(c,'#191325',5,3,11,16,15,23,21)
+    line(c,'#a95b37',2,2,10,16,14,23,20)
+    line(c,'#ffad69',.8,3,9,16,13)
+    for(let i=0;i<3+(r.index+(side+1)/2)%4;i++){
+      const v=21+i*4,u=23+Math.sin(.72*i+r.index)
+      rect(c,'#180f22',u-1,v,3,6)
+      rect(c,i%2?'#8f5744':'#69303a',u,v,1,4)
+    }
+    c.restore()
+  }
+  for(let i=0;i<19;i++){
+    const px=x+13+((i*39+7*r.index)%(w-26)),py=far+5+8*Math.sin(i*19)
+    rect(c,i%2?'#f58e5f63':'#ffb46e42',px,py,1+(i%3),.9)
+  }
+  c.restore()
 }
 
 function bank(c,s,base,salvage) {
@@ -133,9 +218,12 @@ export function duneRescue(c,g,reduced) {
   const cleared=g.result==='win'
   const age=cleared?2:g.time-g.finale.startedAt
   const u=Math.min(age/.86,1)
-  const x=163-222*(1-u)**1.65
+  // Stop on the salt trail, short of the torn bow. The forward wheel
+  // must stay left of the deck hinge even after the drill has lifted it.
+  const x=64-123*(1-u)**1.65
   const rear=ridgeY(x-30),front=ridgeY(x+30)
   const y=(rear+front)/2
+  const slope=Math.atan2(front-rear,60)
   const arriving=age<.59
   const raised=age>=beaconFlashes[0][0] && !cleared
   const pose=arriving?0:age<.82?1:raised?3:2
@@ -156,7 +244,7 @@ export function duneRescue(c,g,reduced) {
   }
   c.save()
   c.translate(x,y)
-  c.rotate(Math.atan2(front-rear,60))
+  c.rotate(slope)
   glow(c,'#351a10',0,0,53,4,.88)
   for(const dx of [-30,30])glow(c,'#230e08',dx,-.5,15,2.4,.95)
   // A brief compression on the brakes, keeping both wheels on the sand.
@@ -179,7 +267,7 @@ export function duneRescue(c,g,reduced) {
   glow(c,'#ffdfa1',142,arriving?-284:-270,82,46,.64)
   c.restore()
   if (raised) {
-    const lx=x+11,ly=y-62
+    const lx=x+11*Math.cos(slope)+62*Math.sin(slope),ly=y+11*Math.sin(slope)-62*Math.cos(slope)
     const pulse=beaconFlashes.some(([at,length])=>age>=at && age<at+length)
     const power=reduced ? .64:pulse?1:.24
     glow(c,'#ffea98',lx,ly,16,16,power)
@@ -191,7 +279,9 @@ export function duneRescue(c,g,reduced) {
         glow(c,'#4affdc',dx,dy,13,13,.67)
       }
     }
-  } else if (pose===2) glow(c,'#ffc454',x-10,y-43,11,11,.57)
+  } else if (pose===2) {
+    glow(c,'#ffc454',x-10*Math.cos(slope)+43*Math.sin(slope),y-43*Math.cos(slope)-10*Math.sin(slope),11,11,.57)
+  }
   c.restore()
 }
 

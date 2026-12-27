@@ -142,10 +142,9 @@ export function horizon(c,a,m,t) {
 }
 
 export function pavement(c,a,d,t,bridge=false) {
-  const offset=wrap(d,512)
-  c.drawImage(a.pavement,-offset,140,512.3,148)
-  c.drawImage(a.pavement,512-offset,140,512.3,148)
-  for (let x=-wrap(d,64);x<=544;x+=64) {
+  const offset=wrap(d+75,512)
+  for(let x=-75-offset;x<583;x+=512)c.drawImage(a.pavement,x,140,512.3,148)
+  for (let x=-128-wrap(d,64);x<=590;x+=64) {
     rect(c,'#111d32',x,133,3,14)
     rect(c,'#f8b363',x,133,1,11)
     rect(c,'#ede0ba',x-1,133,5,1)
@@ -154,10 +153,10 @@ export function pavement(c,a,d,t,bridge=false) {
       glow(c,'#ffc144',x,136,9,7,.53+Math.sin(t*6+x)*.1)
     }
   }
-  line(c,'#08173a',1.8,0,135,512,135)
-  line(c,'#ffcd83',.8,0,134,512,134)
-  line(c,'#101c31',1.2,0,141,512,141)
-  for (let x=-wrap(d,175);x<512;x+=175) {
+  line(c,'#08173a',1.8,-74,135,588,135)
+  line(c,'#ffcd83',.8,-74,134,588,134)
+  line(c,'#101c31',1.2,-74,141,588,141)
+  for (let x=-175-wrap(d,175);x<590;x+=175) {
     for (let i=0;i<9;i++) {
       const w=14+Math.sin(t*4+i*10)*8
       rect(c,'#ffd68229',x+4*Math.sin(i*65),155+i*11,w,.7)
@@ -219,12 +218,13 @@ function launchRamp(c,a,r,x,y,d,lane) {
   c.restore()
 }
 
-function roadItems(c,a,r) {
+function roadItems(c,a,r,lane) {
   const road=r.route
   for (let i=Math.max(0,r.nextRoad-4);i<road.length;i++) {
     const item=road[i]
     const distance=item.m-r.m
     if (distance>roadSight) break
+    if(item.lane!==lane)continue
     const followsRamp=i>0 && road[i-1].kind==='ramp' && road[i-1].lane===item.lane
     const x=wheelX+roadOffset(distance,item.kind==='ramp' || followsRamp)
     if (x< -40 || i<r.nextRoad && supplies.has(item.kind)) continue
@@ -315,7 +315,7 @@ function boarder(c,a,r,e) {
     c.beginPath()
     c.rect(e.x-15,foot-24,20+10*out,24)
     c.clip()
-    c.globalAlpha=.4+.6*out
+    c.globalAlpha=.8+.2*out
   }
   sprite(c,a,pose,e.x,foot,h,pose==='stepOut'?-1:1)
   if (e.flash) glow(c,'#ffdf92',e.x,e.y,10,9,.65)
@@ -352,12 +352,41 @@ function winch(c,r,e) {
 export function occupiedCarrier(c,a,lane,x,y,spin,seats) {
   transport(c,a,lane,x,y,carrierWidth,spin)
   c.save()
-  c.globalAlpha=.56
+  c.globalAlpha=.49
   for (let j=0;j<seats;j++) for(let row=0;row<2;row++) {
-    const px=x+5-j*17,py=y-guardFloor(row)-2
-    sprite(c,a,'brace',px,py,14)
+    const px=x+6-j*17,py=y-guardFloor(row)-2
+    sprite(c,a,'brace',px,py-1,12.5)
     rect(c,'#ffc856',px-3,py-12,2.4,.7)
   }
+  c.globalAlpha=1
+  for(let row=0;row<2;row++){
+    const py=y-guardFloor(row)
+    rect(c,'#181926',x-35,py-3,45,3)
+    line(c,'#8e7252',.6,x-35,py-3,x+10,py-3)
+  }
+  c.restore()
+}
+
+function motorWell(c,a,e) {
+  const f=e.exposure,x=e.x,y=e.y
+  // Two sliding guards expose the shaft before the reticle becomes solid.
+  c.save()
+  c.translate(x,y)
+  line(c,'#19151c',8,12,4,25,4)
+  line(c,'#d49948',2,12,3,24,3)
+  rect(c,'#13151f',-12,-12,25,24)
+  sprite(c,a,'motor',0,11,22)
+  for(const side of [-1,1]){
+    const sx=side*f*10+(side>0?0:-11)
+    rect(c,'#33291e',sx,-12,11,24)
+    rect(c,'#846e42',sx+.5,-11.4,9,21.5)
+    rect(c,'#27242a',sx+1,-10,8.5,18)
+    for(let i=0;i<3;i++)line(c,'#c1964b',1.2,sx+1,i*5-5,sx+9,i*5-8)
+    const px=side*(13+(1-f)*6)
+    const tone=e.inRange?'#ffe994':'#a89477'
+    line(c,tone,1,px-side*3,-11,px,-11,px,11,px-side*3,11)
+  }
+  if(e.inRange)glow(c,e.flash?'#fff9ce':'#ffa538',0,0,15,12,e.flash?.99:.47)
   c.restore()
 }
 
@@ -367,40 +396,37 @@ function convoy(c,a,r) {
   shade(c,r.rivalX,r.rivalY,w*.52)
   enemyCar(c,a,r.rivalX,r.rivalY,w,spin/7)
   for (const v of r.convoy) {
+    roadItems(c,a,r,v.lane)
     if (v.gone) continue
     const {x,y,lane,skid,remaining,unit:e}=v
     shade(c,x,y,carrierWidth*.49)
     if (skid) {
-      const length=Math.min(170,skid*2.3)
-      for (const k of [-2,1]) line(c,'#11111cba',1.5,x-31,y+k,x-31+length,y+k-6)
+      const shoulder=smooth(Math.min(1,skid/(47+16*lane)))
+      const length=Math.min(141,skid*1.65)
+      const width=carrierWidth*(1-shoulder*.12)
+      for (const k of [-2,1]) line(c,'#11111cba',1.5,x-31,y+k,x-31+length,y+k+3*shoulder)
       for (let i=0;i<17;i++) {
         const u=wrap(r.time*1.9+i/17,1)
         if (u>skid/40) continue
-        oval(c,'rgba(44,39,47,'+(.78*(1-u))+')',x-27-u*58,y-24-29*u+4*Math.sin(i*5),
+        oval(c,'rgba(44,39,47,'+(.78*(1-u))+')',x-60-u*55,y-56-28*u+8*shoulder+4*Math.sin(i*5),
           4+11*u,4+7*u)
       }
-      transport(c,a,lane,x,y,carrierWidth,spin/8,skid)
-      glow(c,'#ff681a',x-26,y-15,32,14,.59+.16*Math.sin(r.time*32))
-      for (let i=0;i<9;i++) {
+      transport(c,a,lane,x,y,width,spin/10.5,skid)
+      glow(c,'#ff681a',x-65,y-63+8*shoulder,24,19,.69+.18*Math.sin(r.time*32))
+      for (let i=0;i<11;i++) {
         const u=wrap(skid*.06+.256*i,1)
-        line(c,'#ffb845',.84,x-30-u*18,y-2-u*(i%4),x-35-u*17,y-3-u*4)
+        line(c,'#ffb845',.84,x-34-u*22,y-2-u*(i%4),x-40-u*16,y-3-u*4)
       }
       continue
     }
     // Only remove a pair from the seats when they actually deploy.
-    occupiedCarrier(c,a,lane,x,y,spin/7.6,Math.min(3,(v.crew.length-v.released)/2))
+    occupiedCarrier(c,a,lane,x,y,spin/10.5,Math.min(3,(v.crew.length-v.released)/2))
     for(const guard of v.decks) if(guard) {
       boarder(c,a,r,guard)
       if (guard.support) winch(c,r,guard)
     }
     if (e) {
-      const size=17*e.exposure
-      glow(c,e.flash?'#fff9ce':'#ff8a27',e.x,e.y,17,14,.78+.15*Math.sin(r.time*14))
-      sprite(c,a,'engine',e.x,e.y+size*.52,size)
-      for (const k of [-1,1]) {
-        const px=e.x+12*k
-        line(c,'#ffdf7a',1,px-k*3,e.y-9,px,e.y-9,px,e.y+9,px-k*3,e.y+9)
-      }
+      motorWell(c,a,e)
       if (e.support) winch(c,r,e)
     }
     // The counter moves with its carrier and leaves the stripes visible.
@@ -424,32 +450,8 @@ function airborne(c,a,r) {
   for (const e of r.enemies) {
     const {x,y}=e
     if (e.kind==='blackFalcon') {
-      const falling=e.fall/103
-      c.save()
-      c.translate(x,y)
-      if (e.angle===1) c.scale(-1,1)
-      rotorcraft(c,a,0,0,r.time*(1-.08*falling),e.hp,1-.73*falling,
-        Math.sin(r.time*5)*.045+(e.hp<e.maxHp/2?-.075:0)-falling*.5,e.flash)
-      c.restore()
-      if (e.hp>0) {
-        c.save()
-        c.translate(x+(e.angle===1?33:-33),y+10)
-        c.rotate(e.cannon)
-        line(c,'#0e1021',3.7,0,0,19,0)
-        line(c,'#937554',1.65,4,-.45,19,-.45)
-        oval(c,'#1f202b',0,0,4,3)
-        if (r.frame-e.fired<6) {
-          glow(c,'#ff6529',19,0,11,8,.9)
-          polygon(c,'#fff4a5',19,-1.8,28,0,19,1.8)
-        }
-        c.restore()
-        const bar=256,by=39
-        rect(c,'#101525ed',bar-54,by-7,108,15)
-        label(c,'黑隼'+(gunships.indexOf(e.m)+1),bar-50,by+.7,7.5,'#ffe0ba')
-        rect(c,'#703546',bar-30,by-2,58,5)
-        rect(c,'#fc5d49',bar-30,by-2,58*e.hp/e.maxHp,5)
-        rect(c,'#ffc28e',bar-30,by-2,58*e.hp/e.maxHp,1)
-        label(c,e.hp,bar+48,by+.7,8.4,'#ffe0ba','right')
+      if(e.hp>0) {
+        rotorcraft(c,a,e,r.time,r.frame)
       }
     } else if (e.kind==='escort') {
       c.save()
@@ -475,7 +477,7 @@ function airborne(c,a,r) {
   }
 }
 
-function particles(c,a,r) {
+function tracers(c,r) {
   for (const s of r.shots) {
     const dx=s.vx/(s.mg?640:575),dy=s.vy/(s.mg?640:575)
     const tint=s.mg?'#ffb348':'#70f3ff'
@@ -483,8 +485,14 @@ function particles(c,a,r) {
     line(c,'#fff8da',.86,s.x-dx*4,s.y-dy*4,s.x,s.y)
     glow(c,tint,s.x,s.y,6,4,.65)
   }
+  incoming(c,r,false)
+}
+
+function incoming(c,r,far){
   for (const b of r.hostile) {
     if (r.frame<b.start) continue
+    const behind=b.sweep && b.depth<r.ground-20
+    if (far!==Boolean(behind))continue
     if (b.sweep) line(c,'#ff8339',1.9,b.x-b.dx*5,b.y-b.dy*5,b.x,b.y)
     // Start on the visible muzzle, converging to the projected path by the roof.
     const mix=b.offsetX || b.offsetY ? Math.max(0,(b.x-plateX-3)/(b.origin-plateX-3)) : 0
@@ -493,7 +501,26 @@ function particles(c,a,r) {
     oval(c,'#f6382e',x,y,b.white?3.6:2.7,b.white?3.6:2.7)
     oval(c,b.white?'#fff':'#ffe772',x,y,1.8,1.8)
   }
+}
+function roadFire(c,r) {
+  // The short contact shadow follows a shell already in flight. There is
+  // no aim line, ground target or additional pre-fire warning.
+  for(const b of r.hostile)if(b.sweep){
+    oval(c,'#090e1fcc',b.x,b.depth,4.3,1.35)
+    oval(c,'#ffc06399',b.x,b.depth-.45,2,1)
+  }
+  for(const e of r.effects)if(e.kind==='grit'){
+    const u=e.age/e.life
+    const x=e.x-u*29
+    glow(c,'#ff9628',x,e.y,15,5,.88*(1-u))
+    for(let i=0;i<5;i++){
+      line(c,'#ffcd77',.85,x,e.y,x+(i-2)*u*5,e.y-27*u*(1-u)*(i%2+1))
+    }
+  }
+}
+function particles(c,a,r,offshore=false) {
   for (const e of r.effects) {
+    if(e.kind==='grit' || (e.kind==='splash')!==offshore)continue
     const u=e.age/e.life
     c.save()
     c.globalAlpha=bounded((1-u)*3,0,1)
@@ -583,7 +610,21 @@ function trackDetails(c,r,lowMotion) {
   }
 }
 
-function deckStatus(c,r) {
+function falconStatus(c,r,e) {
+  const leaving=r.m>=e.m+800
+  const facing=e.inRange?['J','A+W+J','W+J'][e.angle]:leaving?'撤离':e.m+120>r.m?'切入':'转向'
+  const x=362,y=39
+  rect(c,'#071526f5',x,y-7,143,15)
+  label(c,'黑隼'+(gunships.indexOf(e.m)+1),x+4,y+.5,7.5,'#ffe0ba')
+  rect(c,'#703546',x+29,y-2,54,5)
+  rect(c,'#fa604d',x+29,y-2,54*e.hp/e.maxHp,5)
+  rect(c,'#ffdb8b',x+29,y-2,54*e.hp/e.maxHp,1)
+  label(c,e.hp,x+98,y+.5,8,'#fff8d6','right')
+  const tint=e.inRange?'#ffd566':'#9bbad8'
+  rect(c,tint,x+103,y-5,37,11)
+  label(c,r.driver && e.inRange?'Tab':facing,x+121.5,y+.3,7.5,'#141729','center')
+}
+function deckStatus(c,r,view) {
   const active=r.shield>0
   const tint=active?'#ffcc56':r.shieldWait?'#b8c3dc':'#fff09d'
   drawHealth(c,r.hp,luHearts,229,3.5,70)
@@ -601,7 +642,7 @@ function deckStatus(c,r) {
     const air=r.danger==='air'
     const safe=r.sheltered && !air
     const signal=air?(r.shieldWait?'避空袭':'I 开盾'):safe?'防正面':r.plateRepair?'快躲开':!r.behindPlate?'退回去':'S 蹲下'
-    const x=r.luX,y=Math.max(54,r.base-101-r.luJump)
+    const x=view.x(r.luX),y=Math.max(54,view.y(r.base-101-r.luJump))
     const hue=safe?'#7fffd4':'#ff836f'
     rect(c,'#081324ed',x-18,y-6,36,12)
     rect(c,hue,x-18,y+5,36,.85)
@@ -609,7 +650,7 @@ function deckStatus(c,r) {
   }
 }
 
-function hud(c,a,r) {
+function hud(c,a,r,view) {
   const {m,driver,totals,frame}=r
   rect(c,'#061424f5',0,0,512,28)
   rect(c,'#0c2238',0,27,512,1)
@@ -627,7 +668,8 @@ function hud(c,a,r) {
   label(c,Math.floor(m)+' / '+chaseLength+' m',140,19,7.2,'#add4ee')
   label(c,Math.round(r.speed),222,10,10.8,r.rush?'#ffe370':r.braking?'#ff8963':'#fff','right',900)
   label(c,r.rush?'加速':'km/h',222,20,6.5,r.rush?'#ffca57':'#b4cde5','right')
-  deckStatus(c,r)
+  deckStatus(c,r,view)
+  if(r.falcon && r.falcon.hp)falconStatus(c,r,r.falcon)
   label(c,'机枪',353,8.6,7.5,'#cfd4de','center')
   label(c,r.ammo,353,19,9,r.ammo?'#ffcf6c':'#ff795c','center')
   for (const [i,p] of ['lin','lu'].entries()) {
@@ -640,15 +682,19 @@ function hud(c,a,r) {
   rect(c,'#ffca64',0,27,512*m/chaseLength,1.1)
   if (r.line) {
     const {pilot,text}=r.line
-    const tx=pilot==='qin'?65:pilot==='lu'?r.luX:175
-    const y=Math.max(43,r.base-115)
+    const tx=view.x(pilot==='qin'?65:pilot==='lu'?r.luX:175)
+    const y=Math.max(43,view.y(r.base-115))
     const danger=r.enemies.some(e=>e.angle && e.hp) || !driver && (r.ducking || r.danger)
-    bubble(c,pilot,text,danger?300:tx,danger?63:y,tx,r.base-53)
+    const pass=r.falcon
+    if(pass && pass.hp) {
+      const right=pass.x>169
+      bubble(c,pilot,text,right?98:267,46,tx,view.y(r.base-53))
+    } else bubble(c,pilot,text,danger?300:tx,danger?63:y,tx,view.y(r.base-53))
   } else if (m-start<92) {
     rect(c,'#071829ca',190,40,132,18)
     label(c,name,256,49,10,'#ffe4a4','center')
   }
-  let hint='W / S 换道   ·   沿坡起跳'
+  let hint=r.falcon && r.falcon.inRange && r.falcon.hp?'W / S 换道避扫射   ·   Tab 切陆骁还击':'W / S 换道   ·   沿坡起跳'
   if (!driver) {
     if (r.danger==='air' && !r.shield) hint='留意空袭！前挡板挡不住头顶和背后'
     else if (r.sheltered) hint='板挡低弹，蹲下躲高弹    ·    松开 S 还击'
@@ -658,8 +704,8 @@ function hud(c,a,r) {
     else if (!r.ammo) hint=r.ammoReady?'A 到后平台补弹    ·    J 冲锋枪':'J 冲锋枪    ·    等待后方弹箱'
     else hint='A/D 走台   K 跳   J 射击   S 蹲防   I 光盾   E 架枪'
     if (r.atMount && !r.mounted && !r.ducking && !r.danger && r.frame-r.lastHit>54 && !r.shield) {
-      const mountX=128+(gunBaseX-128)*Math.cos(r.pitch)+66*Math.sin(r.pitch)
-      const x=mountX+38,y=r.base+(gunBaseX-128)*Math.sin(r.pitch)-96
+      const mountX=view.x(128+(gunBaseX-128)*Math.cos(r.pitch)+66*Math.sin(r.pitch))
+      const x=mountX+38,y=view.y(r.base+(gunBaseX-128)*Math.sin(r.pitch)-96)
       const tint=r.ammo?'#ffdb83':'#fcb5a1'
       rect(c,'#0a1627ed',x-26,y-7,51,14)
       rect(c,tint,x-24,y-5,10,10)
@@ -689,17 +735,26 @@ export function paintChase(c,r,a,lowMotion) {
   c.translate(Math.sin(t*127)*1.2*bump,Math.cos(t*98)*1.4*bump)
   horizon(c,a,r.m/2,t)
   const ride=lowMotion?0:Math.max(0,r.lift-24)*.27
-  c.translate(0,ride)
+  const open=lowMotion?.15:.15*smooth(r.airView)
+  const dx=296*open,dy=259*open+ride
+  const scale=1-open
+  c.translate(dx,dy)
+  c.scale(scale,scale)
+  const plane=r.falcon
+  if(plane && plane.fall)rotorcraft(c,a,plane,t,r.frame)
+  particles(c,a,r,true)
   roadside(c,a,r)
   trackDetails(c,r,lowMotion)
   convoy(c,a,r)
   airborne(c,a,r)
-  roadItems(c,a,r)
+  roadFire(c,r)
+  incoming(c,r,true)
   const y=r.base
   shade(c,128,r.ground,78-.82*r.lift)
   sprays(c,r)
   truck(c,a,r,128,y,t,{tilt:r.pitch,spin:r.m*roadScale/12.9})
+  tracers(c,r)
   particles(c,a,r)
   c.restore()
-  hud(c,a,r)
+  hud(c,a,r,{x:p=>p*scale+dx,y:p=>p*scale+dy})
 }

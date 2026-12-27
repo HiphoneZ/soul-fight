@@ -1,4 +1,4 @@
-import { sector, port, unit, spawn, supply } from './sectors.js'
+import { sector, port, unit, spawn, supply, floor } from './sectors.js'
 
 const arena = (width, left = 0) => ({
   trigger:left + 45, right:width - 8, cameraLimit:width - 512, enemyLeft:left + 12, waves:[]
@@ -137,7 +137,14 @@ export const tidalRooms = [
       unit(796,'guard'),unit(873,'acid')],items:[supply(349,'G',123),supply(938,'H')]}),
   core('ballast','压舱绞盘','p2-ballast','diver',[[84,179,112],[245,146,110],[428,181,97]]),
   cordon('pumpGate','泵房闸门','p2-ballast',[['acid','mine','guard','lobber'],['shield','guard','acid','guard','drone']]),
-  boss('sluice','紧急泄洪室','p2-sluice','sluice',[313])
+  sector('sluice','紧急泄洪室',512,{
+    art:'p2-sluice',checkpoint:3,kind:'boss',enterOffset:52,
+    spawnPorts:[port('supply','sideDoor',58,234),port('wing','topRail',109,64)],
+    platforms:[{x:0,y:floor,w:512,ground:true},{x:50,y:185,w:107},{x:178,y:137,w:154,hinge:true}],
+    gimmicks:[{id:'sluice',x:313,y:223}],
+    items:[{...supply(116,'H',166),respawnDelay:18},{...supply(84,'R'),respawnDelay:16},
+      {...supply(263,'G',118),respawnDelay:14}]
+  })
 ]
 
 export const stormRooms = [

@@ -28,16 +28,11 @@ export function launchLift(frame,initial,scale) {
   return (1-u)*(initial+(4*launchHeight*scale-2*initial)*u)
 }
 
-// Aim once on takeoff. The fist strikes below the hips, while a jump kick
-// extends level with them. Fit a short ballistic jump through that contact.
-export function pursuitArc(lift,gap,scale,start,plunge,blade=false) {
+// Aim once at takeoff. A rising blade starts lower than a descending fist.
+export function pursuitArc(lift,scale,start,offset) {
   const at=Math.min(launchFrames,lift.frame+start)
-  const height=launchLift(at,lift.initial,scale)+scale*(plunge?(blade?16:12):5)
-  const gravity=2*height/(start*(22-start))
-  const advance=gap-(blade && plunge?33:24)*scale
-  const speed=Math.min(3.6*scale,Math.max(0,advance/start+launchTravel*scale/launchFrames))
-  // Gravity is applied before position in each half-frame simulation step.
-  return {speed,vertical:gravity*(22+.5)/2,gravity}
+  const height=Math.max(3*scale,launchLift(at,lift.initial,scale)+scale*offset)
+  return 2*height/(start*(22-start))
 }
 
 // Both modes use the same directional inputs. A neutral button keeps its

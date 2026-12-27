@@ -108,6 +108,15 @@ export function prepareGunPoses(atlas) {
       ctx.clearRect(0,waist,216,192-waist)
     }
   }
+  // Lin's active suit needs a single cyan rim, independent of the
+  // number of articulated arm, gun and muzzle pieces drawn that frame.
+  for (const pose of [frames[4],frames[6],frames[6].upright,frames[7],frames[25],frames[25].upright]) {
+    pose.cloak=surface(216,192,1,c=>{
+      c.shadowColor='#5ffff3'
+      c.shadowBlur=4
+      c.drawImage(pose.body,0,0)
+    })
+  }
   for (const pilot of ['lu','lin']) frames[pilot]=[segment(pilot==='lin',false),segment(pilot==='lin',true),shoulder(pilot==='lin')]
   return frames
 }

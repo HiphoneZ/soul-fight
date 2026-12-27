@@ -1,4 +1,4 @@
-import { surface, glow, rect, line, ramp } from './render.js'
+import { flashSprite, surface, glow, rect, line, ramp } from './render.js'
 import { floor } from './sectors.js'
 import { loadAccessArt, planAccess, paintAccess } from './entry-art.js'
 
@@ -20,7 +20,7 @@ const props = {}
 
 export async function loadReactorScene(sharedOnly = false, fire = false) {
   const names = props.blast8 ? [] : ['props', 'hardware', 'arms', 'blast']
-  if (!sharedOnly) names.push('rim','press','turbines','gate','heart')
+  if (!sharedOnly) names.push('rim','press','turbines','gate','heart','titan','ram','mandible')
   if ((!sharedOnly || fire) && !props.jet3) names.push('jet')
   const images = names.map(async (name) => {
     const image = new Image()
@@ -221,7 +221,7 @@ function buildRoom(c, room, layout) {
       }
     }
   }
-  for (const s of platforms) if (!s.ground) supports(c, s, room)
+  for (const s of platforms) if (!s.ground && !s.crushable) supports(c, s, room)
   for (const { x, w } of pits) {
     rect(c, ramp(c, 0, 205, 0, 82, '#ff642100', '#ff521628', '#d32f16be', '#ffbb27'), x, 205, w, 83)
     for (const edge of [x, x + w]) {
@@ -231,7 +231,7 @@ function buildRoom(c, room, layout) {
       glow(c, '#ff5217', edge, 276, 43, 40, 0.64)
     }
   }
-  for (const s of platforms) deck(c, s, cold)
+  for (const s of platforms) if(!s.crushable)deck(c, s, cold)
   paintAccess(c,layout)
 }
 
@@ -276,6 +276,25 @@ export function prepareProps(scenery) {
   if (scenery.jet) unpack(scenery.jet,jets,108)
 }
 
+function prepareFurnace(hull,parts,cast){
+  const crop=(image,w,h,box)=>surface(w,h,3,c=>{
+    c.imageSmoothingQuality='high'
+    c.drawImage(image,...box,0,0,w,h)
+  })
+  const shell=crop(hull,356,162,[0,0,hull.width,hull.height])
+  const boot=crop(cast,92,66,[13,650,626,512])
+  const jaw=crop(cast,116,44,[43,96,1183,446])
+  const arm=crop(parts,142,36,[782,98,953,244])
+  const cannon=crop(cast,69,46,[655,697,587,399])
+  const valve=crop(parts,58,42,[958,389,653,475])
+  const dark=image=>surface(image.width,image.height,1,c=>{
+    c.filter='brightness(.53) saturate(.38)'
+    c.drawImage(image,0,0)
+  })
+  return {shell,jaw,coldJaw:dark(jaw),boot,arm,cannon,valve,spent:dark(shell),rear:dark(boot),
+    valveHit:flashSprite(valve),bootHit:flashSprite(boot)}
+}
+
 export function prepareReactorBackdrop(foundry, scenery, rooms) {
   const { rim, press, turbines, gate: shutter, heart } = scenery
   prepareProps(scenery)
@@ -284,6 +303,7 @@ export function prepareReactorBackdrop(foundry, scenery, rooms) {
     .map(([a, b, image]) => ({ start: rooms[a].x0, end: rooms[b].x1, image }))
   return {
     plates,
+    forge:prepareFurnace(scenery.titan,scenery.ram,scenery.mandible),
     alarm: vignette('#7e171fd4'),
     clear: vignette('#180917c2'),
     rig: surface(320, 80, 2, rigging),

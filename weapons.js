@@ -1,4 +1,7 @@
 import { play } from './audio.js'
+import { hivePort } from './hive.js'
+import { bulkhead } from './rail-hold.js'
+import { drivenOff } from './rail-traffic.js'
 import { applyEnemyHit } from './combat.js'
 import { enemyEntering } from './rooms.js'
 
@@ -74,6 +77,24 @@ export function fireCaptured(game, hero, angle, dt, keys, press) {
   spec.fire(game, hero, angle, dt, keys, press, spec)
 }
 
+// A cutting ray can reach the nearer moving door before the small
+// central hitbox. Keep one damage event even if both doors are in line.
+function cutHatch(cone,e,active=false){
+  const b=e.combat
+  if(!b || b.phase!=='attack' && b.phase!=='windup')return 0
+  const near=cone.x<=e.x?-1:1
+  for(const side of [near,-near]) {
+    if(active && b.phase==='attack'){
+      if(b.special && b.fired)continue
+      if(!b.special && !b.even && b.fired>=(side===-1?1:2))continue
+      if(!b.special && b.even && (b.fired>=3 || b.fired===2 && side>0 && e.hp>2*e.info.hp))continue
+    }
+    const [x,y]=hivePort(e,side)
+    if(flameTouches(cone,x,y,17,14))return side
+  }
+  return 0
+}
+
 function directHit(game,e,weapon,damage,element) {
   return applyEnemyHit(game,e,{kind:'tool',owner:game.p,weapon,element,
     x:e.x,y:e.y,sourceX:game.p.x,damage})
@@ -115,6 +136,7 @@ function blow(game,cone,targets) {
     if (e.hp>0 && e.rank==='grunt') {
       const x=e.x
       const dest=Math.min(game.room.x1-16,Math.max(game.camera+12,x+cone.dx*116))
+      if(game.rail && drivenOff(game,e,x,dest))continue
       const pit=game.room.pits.find(h=>e.y>207 && Math.max(x,dest)>h.x+6 && Math.min(x,dest)<h.x+h.w-6)
       if (pit) {
         e.x=pit.x+pit.w/2
@@ -147,8 +169,9 @@ function fireTool(game,hero,angle,dt,keys,press,spec) {
   if (!hero.captured.ammo) hero.useCaptured=false
   game.emit('toolFired',{hero,weapon:id})
   const targets = game.enemies.filter(e=>e.hp>0 && e.origin<game.room.x1 && !enemyEntering(e,game.time) &&
+    (!game.rail || !bulkhead(game,hero.x,hero.y-17,e.x,e.y)) &&
     (id!=='welder' || e.x>=game.camera-e.w && e.x<=game.camera+512+e.w) &&
-    flameTouches(cone,e.x,e.y,e.w,e.h)).sort((a,b)=>Math.hypot(a.x-hero.x,a.y-hero.y)-Math.hypot(b.x-hero.x,b.y-hero.y))
+    (flameTouches(cone,e.x,e.y,e.w,e.h) || id==='welder' && e.hive && cutHatch(cone,e))).sort((a,b)=>Math.hypot(a.x-hero.x,a.y-hero.y)-Math.hypot(b.x-hero.x,b.y-hero.y))
   if (id==='acid') {
     game.shots.push({acid:true,owner:hero,enemy:false,x:cone.x,y:cone.y,vx:cone.dx*264,
       vy:cone.dy*264-91,gravity:352,sourceX:hero.x})
@@ -161,7 +184,16 @@ function fireTool(game,hero,angle,dt,keys,press,spec) {
     let pierced=game.challenge.devices.some(d=>(d.id==='steelLock'||d.id==='core') &&
       flameTouches(cone,d.x,d.y,16,25))
     for (const enemy of targets) {
+      const side=enemy.hive && !enemy.hive.lock && cutHatch(cone,enemy,true)
       if (!directHit(game,enemy,id,3,spec.element)) continue
+      if(side && enemy.hp>0) {
+        const [x,y]=hivePort(enemy,side)
+        enemy.hive.lock=side
+        enemy.hive.flash=.36
+        game.burst(x,y,16,'#ffdf8c',31)
+        game.message((side<0?'左舱':'右舱')+'熔封  ·  本轮停机',.94)
+        play('metalDoor')
+      }
       count++
       if (enemy.kind==='shield') pierced=true
       if (game.result || game.entering) break
@@ -239,6 +271,7 @@ export function closeStrike(game, hero) {
     if (enemy.rank !== 'grunt' || enemy.hp <= 0 || enemy.buried || enemy.origin >= game.room.x1 ||
       enemyEntering(enemy, game.time)) continue
     if (enemy.armorRule === 'frontal_shield' && (hero.x - enemy.x) * enemy.face > 0 && y >= enemy.y - 8) continue
+    if(game.rail && bulkhead(game,hero.x,y,enemy.x,enemy.y))continue
     const next = Math.hypot(hero.x - enemy.x, y - enemy.y)
     if (next > distance) continue
     distance = next

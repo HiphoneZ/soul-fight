@@ -1,3 +1,5 @@
+import { loadRecording, playSection, fadeSection } from './battle-score.js'
+import { createAnnouncer } from './streak.js'
 import { soundscape } from './soundscape.js'
 import { score } from './score.js'
 
@@ -6,7 +8,7 @@ let field, blackout=false
 let preparedContext
 // One filtered bed plus the shared sub-bass. Higher cutoffs need less gain.
 const roomTone = {
-  breakwater_chase:[590,0.23], pier:[1130,0.09],
+  cargo_railway:[218,.24],breakwater_chase:[590,0.23], pier:[1130,0.09],
   duel1:[100,0.23],duel2:[480,0.16],duel3:[913,0.11],
   harbor_breakout: [280,0.21], prison_escape: [155,0.24], jungle_outpost: [1050,0.11],
   neon_harbor: [415,0.17], polar_prison: [575,0.16],
@@ -32,11 +34,31 @@ function option(key,value){
 let enabled = option('sound')!=='off'
 export let musicVolume = Number(option('musicVolume')??55)
 const maxMusicGain = 0.24
+let announcer
+export let streakMode = option('streakMode') || 'all'
+export function setStreakMode(value) {
+  streakMode = value
+  option('streakMode', value)
+  if (announcer) announcer.stop()
+}
+
+function prepareStreak() {
+  if (announcer && enabled && streakMode !== 'off' &&
+      (activeStage === 'harbor_breakout' || activeStage === 'prison_escape')) announcer.prepare()
+}
+
+export function announceStreak(level) {
+  if (!announcer || !enabled || paused || silence || blackout || document.hidden ||
+      streakMode === 'off' || (streakMode === 'five' && level < 5)) return
+  announcer.call(level)
+}
 let song = score.menu
 let upcoming
 let paused = false
 let active
 let offset = 0
+let section = 0
+let coda
 const loops = new Map()
 
 export function soundOn() {
@@ -58,13 +80,15 @@ export function unlock() {
     master = audio.createGain()
     master.connect(audio.destination)
     musicGain = audio.createGain()
-    musicGain.gain.value = (musicVolume / 100) * maxMusicGain
+    musicGain.gain.value = (musicVolume / 100) * maxMusicGain * emphasis
     musicGain.connect(master)
     ambienceGain = audio.createGain()
     ambienceGain.gain.value = 0
     ambienceGain.connect(master)
     sfxGain = audio.createGain()
     sfxGain.connect(master)
+    announcer = createAnnouncer(audio, sfxGain)
+    prepareStreak()
     const rumble = audio.createOscillator()
     const depth = audio.createGain()
     rumble.frequency.value = 47
@@ -91,7 +115,7 @@ export function unlock() {
       const buffer = audio.createBuffer(2, left.length, rate)
       buffer.copyToChannel(left, 0)
       buffer.copyToChannel(right, 1)
-      loops.set(name, buffer)
+      loops.set(name, {buffer})
       if (name === song?.name) syncMusic()
     }
   }
@@ -103,16 +127,28 @@ export function unlock() {
 export function toggle() {
   enabled = !enabled
   option('sound', enabled ? 'on' : 'off')
-  if (enabled) unlock()
-  else stopMusic(0.025)
+  if (enabled) { unlock(); prepareStreak() }
+  else {
+    if (announcer) announcer.stop()
+    stopCoda()
+    stopMusic(0.025)
+  }
   if (audio) master.gain.setTargetAtTime(enabled ? 1 : 0, audio.currentTime, 0.005)
   play('bonus')
+}
+
+// Temporary musical space for a heavy impact. Keep the player's slider
+// independent so a mid-attack volume change is never overwritten.
+let emphasis=1
+export function battleMix(level) {
+  emphasis=level
+  if(audio)musicGain.gain.setTargetAtTime(musicVolume/100*maxMusicGain*level,audio.currentTime,level===1?.073:.036)
 }
 
 export function setMusicVolume(value) {
   musicVolume = value
   option('musicVolume', value)
-  if (audio) musicGain.gain.setTargetAtTime((value / 100) * maxMusicGain, audio.currentTime, 0.012)
+  if (audio) musicGain.gain.setTargetAtTime((value / 100) * maxMusicGain * emphasis, audio.currentTime, 0.012)
   syncMusic()
 }
 
@@ -120,45 +156,71 @@ export function setMusicVolume(value) {
 function prepare(track) {
   if (loops.has(track.name)) return
   loops.set(track.name, null)
-  renderer.postMessage(track)
+  if(!track.recording) return renderer.postMessage(track)
+  // An offline browser or a partial deployment can lose just the MP3.
+  // The original synthesized score remains available for that session.
+  loadRecording(audio,track.recording).then(data=>{
+    if(!loops.has(track.name))return
+    loops.set(track.name,data)
+    if(song===track)syncMusic()
+  },error=>{
+    if(!loops.has(track.name))return
+    console.warn('战曲载入失败，改用内置曲目',error)
+    renderer.postMessage(track)
+  })
 }
 
 function stopMusic(fade) {
   if (!active) return
-  const now = audio.currentTime
-  const { source, gain, started } = active
-  offset = (now - started) % source.buffer.duration
-  gain.gain.setTargetAtTime(0, now, fade / 5)
-  source.stop(now + fade)
+  offset=fadeSection(audio,active,fade)
   active = null
 }
 
 function syncMusic() {
-  if (!audio || !enabled || !song || paused || document.hidden || !musicVolume) {
+  if (!audio || !enabled || paused || document.hidden || !musicVolume) {
     stopMusic(0.035)
+    stopCoda()
     return
   }
-  if (active) return
+  if (upcoming) prepare(upcoming)
+  if (!song || active) return
   if (activeStage === 'reactor_core') for (const track of [score.core, score.king, score.paperTiger, score.paperTigerRush]) prepare(track)
   prepare(song)
-  if (upcoming) prepare(upcoming)
-  const buffer = loops.get(song.name)
-  if (!buffer) return
-  const source = audio.createBufferSource()
-  const gain = audio.createGain()
-  const now = audio.currentTime
-  source.buffer = buffer
-  source.loop = true
-  gain.gain.setValueAtTime(0, now)
-  gain.gain.setTargetAtTime(1, now, 0.012)
-  source.connect(gain).connect(musicGain)
-  source.start(now, offset)
-  active = { source, gain, started: now - offset }
+  const track=loops.get(song.name)
+  if(track)active=playSection(audio,musicGain,track,track.recording?section:0,offset)
 }
 
-export function setMusic(next, bossMusic, { reactor = false, immediate = false } = {}) {
+function stopCoda() {
+  if(!coda)return
+  fadeSection(audio,coda,.035)
+  coda=null
+}
+
+export function battleSection(track,index) {
+  if(song!==track || section===index)return
+  section=index
+  const data=loops.get(track.name)
+  if(!data || !data.recording)return
+  stopMusic(.13)
+  offset=0
+  syncMusic()
+}
+
+export function finishMusic() {
+  const track=song && loops.get(song.name)
+  if(!active || !track.recording)return play('clearHorn')
+  stopMusic(.11)
+  coda=playSection(audio,musicGain,track,section,0,true)
+  const tail=coda
+  tail.source.onended=()=>{if(coda===tail)coda=null}
+}
+
+export function setMusic(next, bossMusic, { reactor = false, immediate = false, opening = 0 } = {}) {
   if (song !== next) {
+    if(emphasis!==1)battleMix(1)
     stopMusic(immediate ? 0.003 : reactor ? 0.055 : 0.16)
+    if(next)stopCoda()
+    section=opening
     offset = 0
     song = next
   }
@@ -170,9 +232,6 @@ export function setMusic(next, bossMusic, { reactor = false, immediate = false }
         !(reactor && retained.some((track) => track.name === name))) loops.delete(name)
     }
   }
-  if (reactor && audio) {
-    for (const track of [score.core, score.king, score.paperTiger, score.paperTigerRush]) prepare(track)
-  }
   upcoming = bossMusic
   paused = false
   syncMusic()
@@ -181,6 +240,8 @@ export function setMusic(next, bossMusic, { reactor = false, immediate = false }
 
 export function pauseMusic() {
   paused = true
+  stopCoda()
+  if (announcer) announcer.stop()
   stopMusic(0.045)
   setTorch(false)
   syncAmbience()
@@ -200,7 +261,9 @@ export function setStageAudio(stageId = '', room = 0, quiet = false, dark = fals
   blackout = dark
   if (field) field.reset(stageId)
   if (stageId!=='breakwater_chase') chaseMotor(0)
+  if (announcer && activeStage !== stageId) announcer.stop()
   activeStage = stageId
+  prepareStreak()
   const core = stageId === 'reactor_core'
   const [cutoff, level] = core ? [95 + room * 12, 0.36 + room * 0.045] : roomTone[stageId] || [126, 0]
   frequency = cutoff
@@ -214,8 +277,8 @@ export function stageAmbience() {
   if (enabled && field && !silence && !blackout && !paused && !document.hidden) field.update()
 }
 
-export function cellSound(event,pan=0) {
-  if (enabled && field && !silence && !document.hidden) field.cell(event,pan)
+export function mechanicalSound(event,pan=0) {
+  if (enabled && field && !silence && !document.hidden) field.mechanical(event,pan)
 }
 
 // Share the ambience bus so pausing or hiding the page also mutes the
@@ -289,6 +352,7 @@ export function setTorch(active) {
 }
 
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden && announcer) announcer.stop()
   syncMusic()
   syncAmbience()
 })
@@ -409,6 +473,8 @@ const textures = {
 }
 export function play(cue, delay = 0) {
   if (!enabled || !audio || silence || document.hidden) return
+  // The recorded opening accent doubles as the boss entrance cue.
+  if(cue==='arrival' && active && active.recorded && musicVolume>=25)return
   field.fight(cue)
   const [a, b, duration, type, volume] = cues[cue]
   const osc = audio.createOscillator()

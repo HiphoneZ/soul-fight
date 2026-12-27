@@ -541,7 +541,7 @@ export function paintTerrain(c,r,stage,art,[edge,,,light],sites) {
   if (wild) landmarks(c,r,frames)
   abyss(c,r,stage,light)
   const harbor=stage==='harbor_breakout'
-  const ledges=r.platforms.filter(s=>!s.ground)
+  const ledges=r.platforms.filter(s=>!s.ground && !s.hinge && !s.sunDeck)
   if (harbor && ledges.length) dockCrane(c,r,frames,ledges)
   for (const [index,s] of ledges.entries()) {
     if (harbor) {

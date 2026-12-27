@@ -1,6 +1,6 @@
 // Side views for the requisition paper and the archive, outside the battle loop.
-export function drawSurplus(canvas, model) {
-  const c = canvas.getContext('2d')
+export function drawSurplus(canvas, model, halo) {
+  const c = canvas.getContext('2d', {willReadFrequently: Boolean(halo)})
   c.setTransform(canvas.width / 300,0,0,canvas.height / 100,0,0)
   c.clearRect(0,0,300,100)
   c.lineCap = c.lineJoin = 'round'
@@ -398,5 +398,18 @@ export function drawSurplus(canvas, model) {
     pin(100,43);pin(131,47)
     line(rim,1.3,'M109 45H121')
     line('#ff5f33',2,'M108 48h5')
+  }
+  if (halo) {
+    // Read this small raster twice to bake the contact shadow and rarity glow.
+    c.resetTransform()
+    c.globalCompositeOperation = 'destination-over'
+    c.shadowOffsetY = 12
+    c.shadowBlur = 10
+    c.shadowColor = '#060c15'
+    c.drawImage(canvas,0,0)
+    c.shadowOffsetY = 0
+    c.shadowBlur = 48
+    c.shadowColor = halo
+    c.drawImage(canvas,0,0)
   }
 }

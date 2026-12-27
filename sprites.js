@@ -206,13 +206,16 @@ function drawBoss(c, e, time) {
 function field(c, hidden, time, low) {
   const y = low ? -12 : -17
   if (hidden) {
-    c.shadowColor = '#07fff4'
-    c.shadowBlur = 3
+    glow(c,'#07fff4',0,y,26,27,.32)
     for (let i = 0; i < 7; i++) {
       const offset = Math.floor((i * 7 + time * 41) % 39)
       const left = -18 - Math.round(Math.sin(time * 9 + i) * 5)
-      block(c, i % 2 ? '#acffff' : '#28e6ff', left, offset + y - 20, 4 + (i % 4) * 3, 1)
-      block(c, '#35fbef', 10, offset + y - 20, 3 + (i % 4), 1)
+      const len=4 + (i % 4)*3
+      const scan=offset+y-20
+      glow(c,'#07fff4',left+len*.5,scan+.5,len,2.2,.72)
+      glow(c,'#07fff4',10+len*.5,scan+.5,len,2.2,.72)
+      block(c, i % 2 ? '#acffff' : '#28e6ff',left,scan,len,1)
+      block(c, '#35fbef',10,scan,len-1,1)
     }
     block(c, '#77ffff', -10, 1, 21, 1)
     return
@@ -263,8 +266,10 @@ export function drawHero(c, p, time, hires = false, controlled = true) {
   c.save()
   if (p.hidden) {
     c.globalAlpha = 0.53
-    c.shadowColor = '#5ffff3'
-    c.shadowBlur = 4
+    if (!hires) {
+      c.shadowColor = '#5ffff3'
+      c.shadowBlur = 4
+    }
   } else if (!p.protected && p.safe > 0 && Math.floor(p.safe * 16) % 2 === 0 && p.dash <= 0) c.globalAlpha = hires ? 0.82 : 0.46
   const dx=p.dash>0?3:0
   const dy=hires && run && !low ? runLegs(c,p.pilot,p.stride,gunScale) : 0

@@ -59,6 +59,23 @@ export const opponentMoves = {
   columns:move('columns',[26,54,28],0,15,{level:'special',tell:'green',push:18})
 }
 
+// Read the silhouette at the start of a move, never a key or a buffered
+// command. Follow-up blows of the same string are not new openers.
+export function readPattern(foe,opening){
+  if(foe.patternTime>0 && !--foe.patternTime)foe.patternCount=0
+  if(!opening)return
+  const kind=opening==='signature'?'signature':
+    opening==='jab'||opening==='drive'?'fist':
+    opening==='kick'||opening==='knee'?'leg':''
+  if(kind==='') {
+    if(!['hook','smash','heel'].includes(opening))foe.patternCount=0
+    return
+  }
+  foe.patternCount=foe.pattern===kind?foe.patternCount+1:1
+  foe.pattern=kind
+  foe.patternTime=kind==='signature'?384:181
+}
+
 // The AI samples a delayed view of the duel. Attacks are committed before
 // collision detection, so a dash or jump can make an entire string miss.
 export function chooseAction(foe, seen, urgent, random) {
@@ -72,9 +89,33 @@ export function chooseAction(foe, seen, urgent, random) {
     if (gap>range+12) return plan('walk',10)
     return plan('block',12)
   }
+  // One prediction buys one normal move, with its ordinary startup and
+  // recovery. A low strike, a throw or a change of rhythm can call the bluff.
+  const repeat=foe.patternCount>=(foe.pattern==='signature'?2:3)
+  if(repeat && foe.reply && foe.pattern==='signature' && gap<146) {
+    if(skin==='pilot')return {attack:'shoulder'}
+    if(skin==='mist')return {attack:'mist'}
+    if(skin==='staff')return {attack:'prism'}
+    if(gap>58)return {attack:'slide'}
+  }
+  if(repeat && gap<146 && !foe.reply && !seen.air) {
+    if(foe.pattern==='signature')return plan('advance',22)
+    if(foe.charge===100 && !foe.cd && gap<88)return {attack:'step'}
+    if(skin==='pilot' && foe.safe && gap<74)return {attack:'old'}
+    if(foe.braced>=2 && gap<89){
+      if(skin==='pilot')return {attack:'shoulder'}
+      if(skin==='mist')return {attack:'mist'}
+      if(skin==='staff')return {attack:'prism'}
+    }
+    if(skin==='mist' && gap>74)return {attack:'mist'}
+    if(skin==='staff' && gap>71 && gap<98)return {attack:'dot'}
+    if(skin==='anchor' && gap>100)return {attack:'slide'}
+    return plan('advance',18)
+  }
   // Once a string has been blocked, its owner is still recovering.
   // Throw a quick reply rather than holding the same guard forever.
   if (foe.reply && gap<range+12) {
+    if(repeat && skin==='staff' && gap<=88)return {attack:'staff'}
     if (foe.charge===100 && !foe.cd && gap>range) return {attack:'step'}
     return {attack:({anchor:'steel',pilot:'old',mist:'edge',staff:'dot'})[skin]}
   }

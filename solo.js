@@ -1,14 +1,14 @@
 import { play } from './audio.js'
 import { floor } from './sectors.js'
+import { deckY } from './dune-surface.js'
+import { moorCrab } from './pincer.js'
 import { applyEnemyHit } from './combat.js'
 import { flameTouches } from './weapons.js'
 import { triggerBossDevice } from './solo-boss.js'
 export { soloBoss } from './solo-boss.js'
 
 const eliteLines = {
-  guardian:['运输艇早离岛了，撞得穿我这面盾吗？','飞得再快，也甩不掉她的信号。'],
   magnet:['十吨纯磁钢防弹壳，全港最硬！擦掉一块漆算我输！','？！把我的壳还给我！'],
-  warden:['备电满载、热甲全开！零七号，回光圈里去！','阿嚏……谁把我的甲冻碎了？！'],
   diver:['两千米海底都压不扁的顶盖。来，给我挠挠痒！','咕噜……怎么变矮了……'],
   prism:['全向镜盾！还有这门炮……威力大得我自己都怕！','等等，那是我自己打的？！']
 }
@@ -30,6 +30,7 @@ export function enterSoloEncounter(g) {
     door:r.gimmicks.find(device=>device.door), devices:r.gimmicks
   }
   if (state.door) state.door.door+=r.x0
+  if (r.id==='sluice')moorCrab(g,state)
   if (target && r.kind!=='boss') {
     target.waiting=true
     target.cycle=target.fired=0
@@ -61,11 +62,17 @@ function breakArmor(g,e) {
   if (state.broken) return
   state.broken=true
   e.armorRule='stripped'
+  if(e.kind==='warden'){
+    state.strippedAt=g.time
+    if(state.replyAt)state.replyAt=Math.max(state.replyAt,g.time+2.3)
+  }
   e.tell=e.beams=null
   g.shake=4
   g.burst(e.x,e.y,26,'#9dffff',38)
-  g.say('foe',eliteLines[e.kind][1],e,2.2)
-  g.message('永久破甲  ·  伤害 ×2.5',1.4)
+  if(e.kind==='warden'){
+    state.crackReplyAt=Math.max(g.time,state.repliedUntil||g.time)
+  }else g.say('foe',eliteLines[e.kind][1],e,2.2)
+  if(e.kind!=='warden')g.message('永久破甲  ·  伤害 ×2.5',1.4)
   g.emit('eliteBroken',{enemy:e})
   g.stageMusic()
   play('shortCircuit')
@@ -110,7 +117,7 @@ function useDevice(g,d,element) {
       g.platforms.push(deck)
       r.platforms.push(deck)
       r.artifact={x:r.x0+815,y:227,id:'C03'}
-      g.items.push({x:r.x0+879,y:227,kind:'H'})
+      g.items.push({x:r.x0+740,y:227,kind:'H'})
       play('ice')
     }
     if (d.id==='pipe' && t>=s.readyAt && !s.broken) {
@@ -175,7 +182,8 @@ export function hitScenery(g,shot) {
 }
 
 export function puddle(g,b,enemy) {
-  const y=g.room.platforms.filter(s=>b.x>=s.x && b.x<=s.x+s.w && s.y>=b.y-8).reduce((min,s)=>Math.min(min,s.y),floor)
+  const y=g.room.platforms.filter(s=>b.x>=s.x && b.x<=s.x+s.w && deckY(s,b.x)>=b.y-8)
+    .reduce((min,s)=>Math.min(min,deckY(s,b.x)),floor)
   g.challenge.pools.push({x:b.x,y,enemy,owner:b.owner,until:g.time+(enemy?1.6:4),at:g.time})
   g.burst(b.x,b.y,11,enemy?'#ff9d47':'#c6ff40')
   play('bubble')
@@ -213,7 +221,7 @@ export function shotEffect(g,b,fragments) {
     puddle(g,b,false)
     return true
   }
-  if (b.y>=floor-3 || b.vy>0 && g.room.platforms.some(s=>b.x>s.x && b.x<s.x+s.w && b.y>=s.y-2 && b.y<s.y+4)) {
+  if (b.y>=floor-3 || b.vy>0 && g.room.platforms.some(s=>b.x>s.x && b.x<s.x+s.w && b.y>=deckY(s,b.x)-2 && b.y<deckY(s,b.x)+4)) {
     puddle(g,b,false)
     return true
   }
@@ -291,13 +299,25 @@ export function stepSoloEncounter(g,dt) {
     s.at=t
     if (r.kind==='elite') {
       s.prepared=Boolean(loaded(g))
-      g.say('foe',eliteLines[e.kind][0],e,2.28)
-      if (e.kind==='guardian') g.say('lu',eliteLines.guardian[1],p,2.1)
-      if (e.kind==='warden') g.say('lin','我叫林汐。还有，你镜头该擦擦了。',p,2.1)
+      if(g.info.mode==='elite') {
+        if(e.kind==='warden')g.until=t
+        const duration=e.kind==='guardian'?3.4:2.7
+        g.say('foe',g.info.lines[0],e,duration)
+        s.replyAt=t+duration
+      } else g.say('foe',eliteLines[e.kind][0],e,2.28)
       g.stageMusic()
     } else g.message(miniNames[e.kind],1.15)
   }
+  if (s.replyAt && t>=s.replyAt) {
+    s.replyAt=0
+    s.repliedUntil=t+2.5
+    g.say(p.pilot,g.info.lines[1],p,2.5)
+  }
   if (r.kind==='elite') updateMachinery(g)
+  if(s.crackReplyAt && t>=s.crackReplyAt && e.hp>0){
+    s.crackReplyAt=0
+    g.say('foe','阿嚏……谁把我的甲冻碎了？！',e,2.2)
+  }
   updatePools(g)
   if (!g.result && r.spawnPorts.length) supply(g)
 }

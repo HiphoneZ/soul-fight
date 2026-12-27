@@ -23,6 +23,7 @@ export function reactorEncounter(game) {
     started: false,
     calls: 0
   }
+  if(room.id==='coreChamber')state.bridge=room.platforms.find(s=>s.crushable)
   return state
 }
 

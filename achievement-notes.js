@@ -16,7 +16,7 @@ export const remarks = {
   poke_hornets_nest: '林汐　航道终于安静了，听得见船队回话了。',
   leave_it_to_me: '秦望　别回头，那几艘船跑不过我。',
   open_the_door: '陆骁　门是开了，铰链也没了。',
-  shoot_the_sun: '林汐　密钥还热着。收好，别掉进海里。',
+  shoot_the_sun: '林汐　瞧，真太阳还在后面呢。',
   believe_in_light: '秦望　我这盏老灯，还能陪你们跑一趟。',
   clouds_part_dawn: '林汐　四十八小时。现在来得及吃碗热面。',
   duo_switch_3: '秦望　手上换人，眼里别丢了同伴。',
@@ -59,7 +59,7 @@ export const remarks = {
   duo_chain_no_resupply: '林汐　我这里接好了。交给你！',
   first_boss_egg: '秦望　机器再大，也得留个检修口。',
   boss_egg_finisher: '陆骁　最后那一下，连枪都没来得及抬。',
-  all_6_boss_eggs: '林汐　六个弱点，够给黑潮写份检修报告。',
+  all_6_boss_eggs: '林汐　七个弱点，够给黑潮写份检修报告。',
   duel_shenjiao: '陆骁　他说起那艘旧船时，声音轻了好多。',
   duel_lingshuang: '林汐　航线画得那么细，这双手救过很多人。',
   duel_qinwang: '秦望　你们两个，今晚的碗一起洗。',
@@ -96,5 +96,9 @@ export const remarks = {
   chase_reload_kill: '秦望　我就说你小子，刚才笑什么呢。',
   chase_both_roles: '林汐　一个人领两份功劳。师父，您评评理。',
   chain_punch: '林汐　我刚数到三，你怎么就收拳了？',
+  rail_grapples: '陆骁　只花三件零件，买了两张头等舱。',
+  rail_ladder: '林汐　手抓稳了，下一站还得靠你。',
+  air_ko: '林汐　落地再说？没那个机会了。',
+  double_kill: '陆骁　来都来了，一起躺下吧。',
   swallow_drop: '林汐　地砖都裂了，你管这叫奖励？'
 }

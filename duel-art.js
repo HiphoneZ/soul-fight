@@ -1,4 +1,5 @@
 import { runFighter, prepareRunners } from './footwork.js'
+import { ringFrames, opponentPose, contactArt, paintClinch, brokenVisor } from './ring-craft.js'
 import { duelScale } from './stride.js'
 import { flurryCooldown } from './flurry.js'
 import { atEntrance } from './challenges.js'
@@ -6,7 +7,7 @@ import { routeBuilding } from './entry-art.js'
 import { fighterFrame, prepareAtlas, readArt } from './solo-art.js'
 import { glow, line, rect, ramp, surface } from './render.js'
 import { artifacts } from './artifacts.js'
-import { drawSignature, fallen, flyingKicks, drawThrow, techniqueFrame, techniquePose, drivePose, isTechnique, kneeLift } from './martial-art.js'
+import { drawSignature, fallen, chestKicks, drawPursuit, drawThrow, techniqueFrame, techniquePose, drivePose, isTechnique, kneeLift } from './martial-art.js'
 
 const ground=248
 const clamp=(v,l,r)=>Math.max(l,Math.min(r,v))
@@ -19,9 +20,11 @@ const textFont=' "Microsoft YaHei", sans-serif'
 
 export async function prepareDuel(info) {
   const sheets=['p4-act','p4-form','p4-'+info.skin,info.hero,
-    'tech-'+info.hero,'flurry-'+info.hero,'toss-'+info.hero,'toss-rivals','chain-'+info.hero,'chain-rivals']
+    'tech-'+info.hero,'chest-kicks','aerial-strikes','flurry-'+info.hero,'toss-'+info.hero,'toss-rivals','chain-'+info.hero,'chain-rivals']
   if (info.hero==='lu') sheets.push('jab-lu','backfist-lu','combos-lu','wheel-lu','torrent-kick','torrent-lu','torrent-cross','torrent-rivals')
-  if (info.skin==='anchor') sheets.push('p4-shen')
+  if (info.skin==='anchor') sheets.push('p4-shen','anchor-press','anchor-open','breakfall')
+  if (info.skin==='mist') sheets.push('mist-current')
+  if (info.ending) sheets.push('skipper-palm','skipper-signal','breakfall')
   if (info.hero==='lin' || info.ending)
     sheets.push('spin-lin','spin-rivals','swallow-vault','swallow-strike','swallow-rivals','lin-counters','combos-lin','wheel-lin')
   if (info.ending) sheets.push('lin','chain-lin','tech-lin','flurry-lin','toss-lin','p4-staff','p4-lesson')
@@ -31,7 +34,13 @@ export async function prepareDuel(info) {
     c.imageSmoothingQuality='high'
     c.drawImage(prize,0,0,96,96)
   })
-  return {scene,prize:card,coat}
+  // The honeycomb and its rim share one silhouette. Rasterise it with
+  // the arena instead of tessellating 153 cells on the finishing hit.
+  const shield=info.hero==='lu' ? surface(340,196,3,c=>{
+    c.translate(170,104)
+    bakeShield(c)
+  }) : null
+  return {scene,prize:card,coat,shield}
 }
 
 function words(c,text,x,y,size,color,align='center',slant=false) {
@@ -100,6 +109,7 @@ function arena(c,d,scene,reduced) {
 
 // Atlas pose, screen height and hip anchor in a facing-right sprite.
 const frames={
+  ...ringFrames,
   lesson:[[98,.28],[119,.49],[129,.68],[97,.51],[92,.37],[98,.49]],
   lu:[[91,.55],[88,.39],[87,.43],[102,.47],[92,.36],[65,.41],[64,.41],[86,.46]],
   lin:[[89,.59],[87,.43],[87,.5],[96,.53],[91,.45],[65,.44],[64,.46],[86,.55]],
@@ -132,9 +142,8 @@ function chainHero(c,skin,i,x,y,face) {
   c.restore()
 }
 
-function drawFinisher(c,d) {
-  const {p,e,finisher:s}=d
-  const {reaction,pose}=s.keys[s.index]
+function drawFinisher(c,d,{reaction,pose}) {
+  const {p,e}=d
   const rival=e.skin==='anchor' && e.half?'shen':e.skin
   groundShadow(c,p.x,p.y)
   groundShadow(c,e.x,e.y)
@@ -161,7 +170,7 @@ function pose(c,skin,index,x,y,dir,flash=false,turn=0,stride=null) {
     return
   }
   const [height,anchor]=frames[skin==='shen'?'anchor':skin][index]
-  const key=skin==='lu' || skin==='lin'?skin:'p4-'+skin
+  const key=skin==='lu' || skin==='lin' || Object.hasOwn(ringFrames,skin)?skin:'p4-'+skin
   c.save()
   c.translate(x,y)
   c.scale(dir,1)
@@ -203,7 +212,9 @@ function selectPose(f,d) {
   }
   if (m) {
     if (m.name==='step') return [skin,1]
-    if (m.name==='columns') return [skin,m.age<17 || m.age>82?9:8]
+    const pose=opponentPose(skin,m)
+    if(pose)return pose
+    if (m.name==='columns') return [skin,9]
     if (m.age<m.start*0.82) return [skin,m.aerial?7:m.level==='low'?4:
       skin==='staff'?3:m.name==='pierce'?8:m.name==='grab'||m.name==='toss'?5:8]
     if (m.age>m.end+6) return [skin,m.aerial?4:1]
@@ -241,13 +252,18 @@ function actor(c,f,d,reduced) {
     fallen(c,kind,2,x,y-36,f.launch.dx,(f.launch.frame-14)*.018,2.1,f.hit>3)
     return
   }
+  if(f.thrown && f.down>3){
+    groundShadow(c,x)
+    pose(c,'breakfall',3,x,ground,f.face,f.hit>3)
+    return
+  }
   const [skin,index]=selectPose(f,d)
   const telegraph=m && (tellColor[m.level] || tellColor[m.tell])
   const flashing=telegraph && m.age<m.start
   const blink=m && m.age<m.blink
   const recoil=f.stun && f.jabRecoil ? -.14*ease((16-f.stun)/5)*ease(f.stun/10) : 0
-  const turn=f.thrown && f.down?tau*(1-f.down/30):recoil
-  groundShadow(c,x,f.y)
+  const turn=recoil
+  if(!blink)groundShadow(c,x,f.y)
   const stride=!m && !f.down && !f.stun && !f.y && f.hp && !f.low && f.walk?f.stride:null
   const sway=(stride==null && !m && !f.down && f.hp && !f.stun && !f.y)?0.9*(1+Math.sin(t*5+x*0.05)):0
   if (flashing) {
@@ -255,16 +271,7 @@ function actor(c,f,d,reduced) {
     glow(c,telegraph,x,y-47,79,72,pulse)
     ellipse(c,x,247,49,7,telegraph,1.3)
   }
-  if (blink) {
-    const k=m.age/m.blink
-    if (f.half && f.skin==='mist' && k<0.56) {
-      c.save()
-      c.globalAlpha=.17*(1-k)
-      pose(c,skin,3,m.from+f.face*54*k,ground,f.face)
-      c.restore()
-    }
-    glow(c,f.color,m.from+(m.to-m.from)*k,246,14,7,.36)
-  }
+  if(!f.hero)contactArt(c,f,reduced)
 
   const bright=m && m.name==='super'
   if (bright || f.safe) glow(c,f.color,x,y-49,68,65,bright ? .16 : .2)
@@ -316,8 +323,16 @@ function paired(c,d,reduced) {
   const rival=e.skin==='anchor' && e.half?'shen':e.skin
   groundShadow(c,p.x,p.y)
   groundShadow(c,e.x,e.y)
+  if (d.pursuit) {
+    const a=d.pursuit
+    const low=a.release && a.enemyLift<9
+    fallen(c,rival,low?3:a.release?2:1,e.x,ground-e.y-(low?17:39),a.dx,a.release?0:-.16,2.1,e.hit>2)
+    drawPursuit(c,a,p.skin,p.color,p.x,ground-p.y,2.1,reduced)
+    return
+  }
   if (signatureMove) {
     drawSignature(c,signatureMove,rival,ground,()=>{
+      if(signatureMove.reply && e.move)return actor(c,e,d,reduced)
       pose(c,rival,signatureMove.blocked?5:0,e.x,ground,e.face)
       if (signatureMove.blocked) {
         c.save()
@@ -333,9 +348,9 @@ function paired(c,d,reduced) {
     drawThrow(c,toss,rival,ground,p.color,e.hit>4,reduced)
     return
   }
-  const turn=s.release?-0.59*Math.sin(Math.PI*s.age/17)
-    :s.guarded?0.07:s.count?-0.15*(1-ease(s.age/6)):0
-  pose(c,rival,s.guarded?5:s.count?10:0,e.x,ground-e.y,e.face,e.hit>1,turn)
+  const recoil=s.count && (s.release || s.age<4.5)
+  pose(c,rival,s.guarded?5:recoil?10:0,e.x,ground,e.face,e.hit>1,0,
+    !recoil && !s.guarded ? (s.count%2+s.age/8)*.5 : null)
   if (s.guarded) {
     c.save()
     c.translate(e.x,ground-e.y-50)
@@ -343,15 +358,28 @@ function paired(c,d,reduced) {
     arc(c,-1,0,41,-1.06,1.06,s.age<2?'#fff':'#7ecaff',s.age<2?1.85:1.1)
     c.restore()
   }
-  flyingKicks(c,s,p.skin,p.color,p.x,ground-p.y,2.08,reduced)
+  chestKicks(c,s,p.skin,p.color,p.x,ground-p.y,2.08,reduced)
 }
 
-function columns(c,d) {
+function columns(c,d,reduced) {
   for (const r of d.rings) {
     const k=d.e.move.age-r.when
     if (k< -26 || k>9) continue
     const x=r.x
+    const beat=d.rings.indexOf(r)
+    if(!reduced && k>=-12 && k<7){
+      // Cast along the floor from the end of the staff. The painted ring
+      // still covers only the actual 26-pixel half-width.
+      const tip=d.e.x+d.e.face*24
+      const advance=ease((k+12)/12)
+      const end=tip+(x-tip)*advance
+      line(c,'#56ffba80',2,tip,247,end,247)
+      glow(c,'#abffdc',end,245,10,7,.7)
+    }
     if (k<0) {
+      const size=beat===2?16:6
+      rect(c,'#06253b',x-size/2-2,218,size+4,6)
+      rect(c,green,x-size/2,220,size,2)
       glow(c,green,x,246,34,13,0.45)
       ellipse(c,x,247,26,5,green,1.2)
       ellipse(c,x,247,1-k,1-k*0.21,'#fffdd6',1)
@@ -367,15 +395,65 @@ function columns(c,d) {
   }
 }
 
-function effects(c,d,reduced) {
-  if (d.hitCue==='anchor' && d.halfLine>136 && !d.paired && !reduced) {
-    const k=(168-d.halfLine)/32
-    for (let i=0;i<11;i++) {
-      const angle=tau*i/11
-      const x=d.e.x+Math.cos(angle)*k*72,y=166+k*48*Math.sin(angle)+k*k*71
-      line(c,i%3?'#ff7447':'#ffe9a6',2.3,x,y,x+5*Math.sin(12*k+i),y+3*Math.cos(i+10*k))
+// Keep the shield on the impact point as the fighters separate, even on K.O.
+function slamShield(c,image,x,age,reduced) {
+  const spread=reduced ? .72 : ease(.25+age/12)
+  const r=59+58*spread
+  const h=53+46*spread
+  c.save()
+  c.translate(x,ground)
+  c.globalAlpha=(reduced ? .62 : 1)*(1-ease((age-5)/18))
+  c.scale(r/117,h/99)
+  c.drawImage(image,-170,-104,340,196)
+  c.restore()
+}
+
+function bakeShield(c) {
+  const r=117,h=99
+  c.save()
+  glow(c,'#ffad23',0,-5,r*1.4,h*.9,.85)
+  ellipse(c,0,0,r+11,10,'#ff9e3299',3)
+  ellipse(c,0,0,r+11,10,'#fff4af',1)
+  c.beginPath()
+  c.moveTo(-r,0)
+  for(let i=1;i<=8;i++) {
+    const a=i*Math.PI/8
+    c.lineTo(-r*Math.cos(a),-h*Math.sin(a))
+  }
+  c.fillStyle=ramp(c,0,-h,0,h,'#ffd86270','#ffac1917','#ffdd633b')
+  c.fill()
+  c.lineJoin='round'
+  for (const [width,color] of [[7,'#ff941a36'],[3,'#ffad29'],[1.2,'#ffffca']]) {
+    c.strokeStyle=color
+    c.lineWidth=width
+    c.stroke()
+  }
+  for(let i=0;i<=8;i+=2) {
+    const a=i*Math.PI/8
+    glow(c,'#ffdd65',r*Math.cos(a),-h*Math.sin(a),13,10,.88)
+  }
+  c.clip()
+  // Draw three shared edges per cell to keep the honeycomb evenly lit.
+  c.beginPath()
+  const half=9*Math.sqrt(3)/2
+  for(let row=0;row<9;row++) {
+    const y=-13.5*row
+    for(let col=-8;col<=8;col++) {
+      const cx=(col+(row%2)*.5)*2*half
+      c.moveTo(cx-half,y+4.5)
+      c.lineTo(cx-half,y-4.5)
+      c.lineTo(cx,y-9)
+      c.lineTo(cx+half,y-4.5)
     }
   }
+  c.strokeStyle=ramp(c,0,-h,0,h,'#fff9b4bc','#ffd1524d','#fff395a8')
+  c.lineWidth=.78
+  c.stroke()
+  c.restore()
+}
+
+function effects(c,d,reduced) {
+  brokenVisor(c,d,reduced)
   for (const {x,y,color,power,age} of d.effects) {
     const k=age/23
     c.save()
@@ -448,6 +526,11 @@ function lampRack(c,d,sheet,reduced) {
   c.save()
   c.translate(432-15*grab,240-14*grab)
   c.rotate(.10+.16*grab)
+  signalCane(c)
+  c.restore()
+}
+
+function signalCane(c) {
   line(c,'#18101c',4.2,0,0,0,-78)
   line(c,'#b77027',2.6,0,0,0,-78)
   line(c,'#ffe083',.75,-.7,0,-.7,-78)
@@ -456,16 +539,22 @@ function lampRack(c,d,sheet,reduced) {
   rect(c,'#e6ffcf',-2,-90,4,10)
   for(const y of [-94,-78,-73,-7]) rect(c,'#dc9d47',-5,y,10,2)
   glow(c,'#5dfda8',0,-85,19,21,.58)
-  c.restore()
 }
 
 function changeMaster(c,d,sheet) {
-  const i=d.lineIndex,t=d.lineAge/60,x=372
+  const i=d.lineIndex,t=d.lineAge/60
+  const start=d.finishPosition?d.finishPosition.ex:d.e.x
+  const u=i?1:ease((t-1.05)/1.87)
+  const lift=Math.sin(u*Math.PI)*15
+  const x=start+(372-start)*u
+  c.save()
+  c.translate(0,-lift)
   groundShadow(c,x)
   if(i===0) {
-    const clap=t<1.52
-    if(clap) changePose(c,sheet,0,x,248,97+1.4*Math.sin(12*t),0,-1)
-    else changePose(c,sheet,t<2.16?1:2,x,248,97)
+    if(t<.23)pose(c,'skipper-palm',7,x,248,d.e.face)
+    else if(t<1.05)changePose(c,sheet,0,x,248,96+1.4*Math.sin(12*t),0,d.e.face)
+    else if(u<1)pose(c,'pilot',0,x,248,Math.sign(372-start)||1,false,0,Math.abs(x-start)/54)
+    else changePose(c,sheet,t<3.06?1:2,x,248,97)
   } else if(i===1 && t<2.61) {
     const poseId=t<.41?2:t<.88?3:t<1.95?4:5
     changePose(c,sheet,poseId,x,248,poseId===5?88:97)
@@ -476,37 +565,66 @@ function changeMaster(c,d,sheet) {
   } else {
     pose(c,'staff',i===1?8:i===2?9:t<.62?8:0,x,248,-1)
   }
+  c.restore()
+  return x
+}
+
+// The master stumbles on the side he was struck from. Use the very same
+// marks during the conversation, leaving room for Lu to come back on foot.
+function reunion(p,e){
+  const dir=p.face
+  const margin=x=>dir>0?x:512-x
+  const lin=margin(clamp(margin(p.x)-32,162,244))
+  const qin=margin(clamp(margin(e.x)+68,295,410))
+  return {lin,qin,lu:lin-dir*102}
 }
 
 function theatre(c,d,coat) {
   const {info,p,e,phase,age,lineIndex:i,lineAge}=d
   const skin=e.skin==='anchor'?'shen':e.skin
   const beat=lineAge/60
+  if(phase==='ko' && d.finishPosition){
+    const g=d.finishPosition
+    const k=ease((age-g.at)/Math.max(1,64-g.at))
+    const u=k*k*(3-2*k)
+    const x=g.p+(g.px-g.p)*u
+    const z=g.e+(g.ex-g.e)*ease(k*3)
+    groundShadow(c,x)
+    groundShadow(c,z)
+    pose(c,skin,11,z,248,-g.dir)
+    pose(c,p.skin,0,x,248,g.dir,false,0,k===1?null:-Math.abs(g.p-x)/58)
+    return [x,z]
+  }
   if (phase==='intro' || phase==='outro' || phase==='prize' || phase==='result') {
     const after=phase!=='intro'
     const leader=after && info.ending
-    const x=leader?194:133, y=leader?361:382
+    const back=after && !leader && d.finishPosition
+    const dir=back?back.dir:leader?p.face:1
+    const group=leader && reunion(p,e)
+    const x=back?back.px:leader?group.lin:133, y=back?back.ex:leader?group.qin:382
     const hum=0.85*(Math.sin(d.time*4)+1)
     groundShadow(c,x)
     groundShadow(c,y)
-    const tx=81-97*(phase==='outro' && i===5?1-ease(beat*2):0)
+    const arrival=phase==='outro' && i===5?ease(beat/.86):1
+    const tx=leader?group.lu-(1-arrival)*dir*235:81
     if (leader && (i>=5 || phase!=='outro')) {
       groundShadow(c,tx)
-      pose(c,'act',3,tx,248,1)
+      if(arrival<1)pose(c,'lu',0,tx,248,dir,false,0,arrival*235/58)
+      else pose(c,'act',3,tx,248,dir)
     }
-    if (leader && i===2) pose(c,'act',7,x,248,1)
+    if (leader && i===2) pose(c,'act',7,x,248,dir)
     else if (info.ending && !after && i===2) pose(c,'act',3,x,248,1)
     else if (!after && i===d.script.intro.length-1 && !info.ending)
       pose(c,'form',p.skin==='lu'?8:6,x,248,1)
-    else pose(c,p.skin,0,x,248-hum,1)
+    else pose(c,p.skin,0,x,248-hum,dir)
     const down=after && (leader?i<6:i===0)
     const point=info.ending && !after && i===1
     const enemy=after?skin:e.skin
-    if (leader) pose(c,'lesson',i<2?4:5,y,248-hum,-1)
-    else pose(c,enemy,down?11:point?9:0,y,248-hum,-1)
+    if (leader) pose(c,'lesson',i<2?4:5,y,248-hum,-dir)
+    else pose(c,enemy,down?11:point?9:0,y,248-hum,-dir)
     if (after && info.id==='duel1') {
       const u=d.time%2
-      if (u<0.14 || u>0.3 && u<0.44 || u>0.7 && u<1.25) glow(c,gold,x+17,200,19,19,0.91)
+      if (u<0.14 || u>0.3 && u<0.44 || u>0.7 && u<1.25) glow(c,gold,x+17*dir,200,19,19,0.91)
     }
     if (info.ending && phase==='intro' && i===3) glow(c,green,y,192,63,63,0.42)
     return [leader && d.line && d.line[0]==='陆骁'?tx:x,y]
@@ -515,16 +633,25 @@ function theatre(c,d,coat) {
     const intro=i<2
     const k=i===2?ease(beat/.58):i===3?1:0
     const u=i===2?ease((beat-.84)/.66):i===3?1:0
-    const a=154-87*u, b=34+63*k+63*u
-    groundShadow(c,a)
-    if (intro) pose(c,'act',3,a,248,1)
+    const from=d.finishPosition?d.finishPosition.px:p.x
+    const retreat=i?1:ease((beat-.33)/1.74)
+    const a=from+(154-from)*retreat-87*u,b=34+63*k+63*u
+    const masterX=changeMaster(c,d,coat)
+    if(!u || u===1)groundShadow(c,a)
+    if(!retreat)pose(c,'lu',0,a,248,p.face)
+    else if(retreat<1)pose(c,'lu',0,a,248,Math.sign(154-from)||1,false,0,Math.abs(a-from)/58)
+    else if (intro) pose(c,'act',3,a,248,1)
     else {
       groundShadow(c,b)
       if (u===1) {
         pose(c,'act',3,a,248,1)
         pose(c,'lin',0,b,248,1)
       } else if (u>0) {
+        c.save()
+        c.translate(0,-14*Math.sin(u*Math.PI))
+        groundShadow(c,a)
         pose(c,'lu',0,a,248,-1,false,0,1.32*u)
+        c.restore()
         pose(c,'lin',0,b,248,1,false,0,1.1*u)
       } else {
         pose(c,'act',10,a,248,-1)
@@ -533,26 +660,39 @@ function theatre(c,d,coat) {
         if (k>.94) glow(c,gold,120,162,15,15,.88*ease((.84-beat)*5))
       }
     }
-    changeMaster(c,d,coat)
-    return [i>=2?b:a,380]
+    return [i>=2?b:a,masterX]
   }
   if (phase==='ko' && e.skin==='staff' && !e.hp) {
     const k=ease((age-3)/21)
-    const x=clamp(e.x+e.face*29*k,44,468)
+    const group=reunion(p,e)
+    const x=e.x+(group.qin-e.x)*(1-(1-k)*(1-k))
+    const retreat=ease((age-31)/35)
+    const tx=p.x+(group.lin-p.x)*retreat
     const y=248-p.y*(1-k*k)
-    groundShadow(c,p.x,p.y*(1-k))
+    groundShadow(c,tx,p.y*(1-k))
     groundShadow(c,x)
     if (k<0.61) pose(c,'staff',10,x,248,e.face,e.hit>4)
     else pose(c,'lesson',4,x,248,-e.face)
     if (k<0.35) pose(c,'lin',6,p.x,y,p.face)
     else if (age<31) pose(c,'act',6,p.x,y,p.face)
-    else pose(c,'lin',0,p.x,248,p.face)
-    return [p.x,x]
+    else pose(c,'lin',0,tx,248,p.face,false,0,retreat===1?null:(tx-p.x)*p.face/58)
+    return [tx,x]
   }
   if (phase==='catch' || phase==='trick') {
     groundShadow(c,p.x,p.y);groundShadow(c,e.x)
+    if(phase==='catch' || age<31){
+      // Plant the staff while Qin has both hands free for the throw.
+      // The lamp stays at his rear foot until he retrieves it.
+      c.save()
+      const pull=phase==='trick'?ease((age-24)/7):0
+      c.translate(e.x-e.face*28*(1-pull),202-7*Math.sin(Math.PI*pull))
+      c.rotate(e.face*(Math.PI*pull-(1-pull)*.12))
+      c.translate(0,46)
+      signalCane(c)
+      c.restore()
+    }
     if (phase==='catch') {
-      pose(c,'lin',1,p.x,248,p.face)
+      pose(c,'lin',age<8?4:1,p.x,248,p.face)
       pose(c,'staff',5,e.x,248,e.face)
       glow(c,green,e.x,185,55,53,0.75)
     } else {
@@ -561,8 +701,14 @@ function theatre(c,d,coat) {
         pose(c,'lesson',frame,e.x,248,e.face)
         return [p.x,e.x]
       }
-      const spin=tau*ease((age-10)/32)
-      if (age<42) pose(c,'act',5,p.x,248-p.y,p.face,false,spin)
+      if (age<40) {
+        // Continue from the composite over-shoulder pose, whose hands are
+        // only twenty pixels above the floor when the two sprites separate.
+        const t=ease((age-31)/9)
+        const dir=d.catchStart.dir
+        pose(c,'breakfall',6,p.x,220+7*t+15*t*t,dir,false,-.73*t)
+      }
+      else if (age<53) pose(c,'breakfall',7,p.x,248,d.catchStart.dir)
       else if (age<66) pose(c,'act',6,p.x,248,p.face)
       else if (age<161) pose(c,'act',9,p.x,248,p.face)
       else {
@@ -581,7 +727,7 @@ function theatre(c,d,coat) {
 
 function dialogue(c,d,coords) {
   const cue=d.line
-  if (!cue) return
+  if (!cue || d.radioCall) return
   const [name,text]=cue
   const player=['陆骁','林汐'].includes(name)
   const tone=player?name==='陆骁'?gold:ice:d.info.color
@@ -656,7 +802,7 @@ function hud(c,d,reduced) {
     if (e.comboTime && e.combo>=2) words(c,e.combo+' HITS!',483,hitY,15.5,'#ffb891','right',true)
     if (d.flurryWait && (!d.halfLine || d.toss || d.signatureMove)) {
       rect(c,'#091326de',16,45,105,14)
-      words(c,'凌空连环踢   '+Math.ceil(d.flurryWait/60)+' 秒',68,55,8.6,p.color)
+      words(c,'连踢 / 空追   '+Math.ceil(d.flurryWait/60)+' 秒',68,55,8.6,p.color)
       rect(c,p.color,17,59,103*(1-d.flurryWait/(flurryCooldown*60)),1)
     }
   }
@@ -699,8 +845,12 @@ export function paintDuel(c,d,assets,reduced) {
   if (assets.coat) lampRack(c,d,assets.coat,reduced)
   const coords=theatre(c,d,assets.coat)
   if (!coords) {
-    columns(c,d)
-    if (d.finisher) drawFinisher(c,d)
+    columns(c,d,reduced)
+    const slam=d.effects.find(fx=>fx.slamFrame)
+    if (slam) slamShield(c,assets.shield,slam.x,slam.age,reduced)
+    if (d.finisher) drawFinisher(c,d,d.finisher.keys[d.finisher.index])
+    else if (slam && d.phase==='ko' && d.age<18) drawFinisher(c,d,slam.slamFrame)
+    else if (d.clinch) paintClinch(c,d,pose,groundShadow)
     else if (d.paired) paired(c,d,reduced)
     else if (d.p.move || !d.e.move) {actor(c,d.e,d,reduced);actor(c,d.p,d,reduced)}
     else {actor(c,d.p,d,reduced);actor(c,d.e,d,reduced)}

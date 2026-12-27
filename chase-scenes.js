@@ -119,60 +119,63 @@ function boat(c,a,x,y,w,rider,t,reach=false) {
 }
 
 function introScene(c,a,g,set,action,t,u,low) {
-  const floor=225
   const r=g.run
-  if (set==='crown') {
-    const escaping=action==='escape'
-    cover(c,a.crown,.43+t*.018)
-    deck(c,floor)
-    const slide=escaping?ease(u*1.65):1
-    const x=248+slide*110+(escaping?0:u*214)
-    rect(c,'#111b34',438,84,74,136)
-    rect(c,'#293348',444,95,68,125)
-    rect(c,'#08111c',451,100,61,119)
-    for (let j=0;j<6;j++) rect(c,'#ff9a42',446+j*12,88,6,4)
-    glow(c,'#ff3731',475,90,42,28,.7)
-    if (escaping && slide===1) actor(c,a,'helan',x,floor,86,-1)
-    else sprint(c,'coat',x,floor,84,x-248)
-    c.save()
-    c.translate(225,floor)
-    c.rotate(.42*slide)
-    c.drawImage(a.shell,-75,-143+slide*38,166,149)
-    c.restore()
-    plume(c,232,147,t,32,83)
-    glow(c,'#ff5b28',260,189,70,61,.66)
-    streaks(c,t)
-    const rush=escaping?0:ease(u)
-    if (escaping) {
-      actor(c,a,'lu',130,floor,70)
-      actor(c,a,'lin',62,floor+4,68)
-    } else {
-      sprint(c,'lu',130+rush*305,floor,70,rush*305)
-      sprint(c,'lin',62+rush*315,floor+4,68,rush*315)
-    }
-    return [escaping?130:62+rush*315,145]
-  }
   if (set==='launch') {
-    if (action==='pods') {
-      cover(c,a.hangar,.5+.1*u)
-      deck(c,228)
-      for (const x of [39,256,472]) glow(c,'#ff3923',x,42,46,22,.5+.3*Math.sin(t*12))
-      const x=385+u*84
-      sprite(c,a,'redPod',x,184-155*u,93)
-      glow(c,'#ff9324',x,180-155*u,44,47,.86)
-      sprite(c,a,'pod',269,231,126)
-      sprint(c,'lu',76+138*ease(u),228,64,138*ease(u))
-      sprint(c,'lin',152+126*ease(u),228,67,126*ease(u))
-      return [150+126*ease(u),156]
+    if (action==='fall') {
+      cover(c,a.sky,.55+.42*u)
+      const x=296+u*166,y=44+u*169
+      for(const [xx,yy,h,who] of [[x,y,31,'redPod'],[x-115,y-46,44,'sealed']]){
+        line(c,'#ffcc8d77',4,xx,yy-h*.65,xx-112,yy-h-129)
+        line(c,'#fffcccaa',1.5,xx,yy-h*.85,xx-64,yy-h-78)
+        glow(c,'#ffb43e',xx-3,yy-h,27,23,.86)
+        sprite(c,a,who,xx,yy,h)
+      }
+      return [x-115,Math.max(82,y-96)]
     }
-    cover(c,a.sky,.55+.42*u)
-    for (let j=0;j<2;j++) {
-      const x=270+u*158-j*106,y=44+u*178-j*60
-      glow(c,'#ffb43e',x,y-32,30,20,.82)
-      line(c,'#ffcc8d88',1.5,x,y-8,x-108,y-162)
-      sprite(c,a,j?'pod':'redPod',x,y,j?38:28)
+    const scan=action==='trail',enter=action==='boardPod'
+    const boarding=scan?0:enter?u:1
+    const go=scan||enter?0:ease((u-.22)*1.3)
+    cover(c,a.sunrise,.5)
+    const rail=196
+    for(let j=0;j<13;j++){
+      rect(c,'#212033',j*43,rail,4,37)
+      rect(c,'#b56456',j*43,rail,2,37)
     }
-    return [179+u*158,Math.max(105,u*178-18)]
+    line(c,'#1d2031',5,-4,rail,516,rail)
+    line(c,'#ffc691',1,-4,rail-2,516,rail-2)
+    deck(c,228)
+    if(scan) {
+      const x=287-204*u,y=43+94*u
+      line(c,'#ffd38f9e',3,x,y,x+105,y-48)
+      glow(c,'#ffc385',x+9,y-3,17,10,.85)
+      sprite(c,a,'redPod',x,y,18-8*u)
+    }
+    const x=385+go*72,y=229-276*go
+    for(const foot of [319,416]){
+      rect(c,'#0b182d',foot-6,182,15,58)
+      for(let k=0;k<5;k++)rect(c,'#ffc542',foot-5,190+k*10,12,4)
+    }
+    if(go>0){
+      glow(c,'#f98233',x,y+11,53,62,.94)
+      line(c,'#fff6aa',9,x,y-12,x,y+63)
+      plume(c,382,233,t,71,118)
+    }
+    if(boarding>=.97){
+      sprite(c,a,'sealed',x+6,y,126,-1,129)
+      if(!low)streaks(c,t)
+      return [x,y-114]
+    }
+    sprite(c,a,'pod',x,y,126,-1)
+    if(scan){
+      actor(c,a,'lu',95,228,71)
+      actor(c,a,'lin',164,228,69)
+      if(u>.26)glow(c,'#51fbff',181,194,19,18,.86)
+      return [95,154]
+    }
+    const l=ease(u/.75),a2=ease((u-.12)/.82)
+    if(l<1)sprint(c,'lin',164+169*l,228-12*Math.sin(l*Math.PI),70,169*l)
+    if(a2<1)sprint(c,'lu',95+240*a2,228-10*Math.sin(a2*Math.PI),71,240*a2)
+    return [164+169*l,147]
   }
   if (set==='tower') {
     if (action==='light') {
@@ -201,7 +204,7 @@ function introScene(c,a,g,set,action,t,u,low) {
     boat(c,a,boatX,178,84,'',t)
     deck(c,217)
     sprite(c,a,'redPod',223,212,71)
-    sprite(c,a,'pod',64,216-(landed?94*(1-ease(u*2.1)):0),67)
+    sprite(c,a,landed && u<.52?'sealed':'pod',64,216-(landed?94*(1-ease(u*2.1)):0),67)
     if (landed) plume(c,60,212,t,12,40)
     const leaderX=409+p*216
     enemyCar(c,a,leaderX,222,133,p*20,!landed || u>=.84)
@@ -274,7 +277,7 @@ function introScene(c,a,g,set,action,t,u,low) {
     c.save()
     c.globalAlpha=ease((1-u)/.16)
     rect(c,ramp(c,0,52,512,52,'#03132500','#061326ed','#061326ec','#06132600'),0,47,512,54)
-    label(c,'15   /   逐 浪 长 堤',256,66,18,'#ffe3a0','center',900)
+    label(c,g.stage+'   /   '+[...g.info.name].join(' '),256,66,18,'#ffe3a0','center',900)
     label(c,'南堤抢修道　 · 　白礁港',256,89,8.6,'#effdff','center')
     c.restore()
   }
@@ -578,14 +581,16 @@ export function paintScene(c,g,low) {
       harborScene(c,g.art,g,action,t,u,low)
   if (set==='title') c.globalAlpha=ease((1-u)/.16)
   if (set!=='gorge') rect(c,ramp(c,0,0,0,288,'#060e26a8','#10112800','#10152900','#00091da9'),0,0,512,288)
-  rect(c,'#050a13',0,0,512,10)
-  rect(c,'#050a13',0,265,512,23)
-  if (text) {
+  if (text && !g.radioCall) {
     const top=bounded(y-21,32,131)
     if (reverseShots[action] && g.phase==='meeting') bubble(c,pilot,text,x,top,pilot==='qin'?x-147:x+147,y+15,true)
     else bubble(c,pilot,text,x,top,x,y-3,true)
   }
-  label(c,set==='gorge' && g.phase==='approach'?'白礁山口　 · 　飞越山谷':g.phase==='meeting'?'南堤会面　 · 　准许离队':g.phase==='intro'?'白礁南堤　 · 　破晓前':'雾口渡台　 · 　最后一枪',
+  if(set==='launch') {
+    if(g.hold)rect(c,'#ffcc6a',376,283,123*g.hold/120,1.4)
+    return
+  }
+  label(c,set==='gorge' && g.phase==='approach'?'白礁山口　 · 　飞越山谷':g.phase==='meeting'?'南堤会面　 · 　准许离队':g.phase==='intro'?'白礁南堤　 · 　破晓':'雾口渡台　 · 　最后一枪',
     12,276,8.2,'#f4cf88')
   label(c,'Enter  继续    ·    长按跳过本段',499,276,7.8,'#b7c4d3','right')
   if (g.hold) rect(c,'#ffcc6a',376,283,123*g.hold/120,1.4)

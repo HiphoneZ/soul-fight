@@ -27,7 +27,8 @@ export function chooseCompanionMove(hero, leader, platforms, shots, enemies, lef
       target = e
       break
     }
-    if (!assault && Math.abs(e.x - hero.x) >= 320) continue
+    const reach=e.kind==='boss' && (e.sun || e.info.model==='dragon')?455:320
+    if (!assault && Math.abs(e.x - hero.x) >= reach) continue
     const distance = Math.hypot(e.x - hero.x, e.y - hero.y + 17)
     if (distance < nearest) {
       target = e
