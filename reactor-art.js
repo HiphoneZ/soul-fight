@@ -303,6 +303,7 @@ export function prepareReactorBackdrop(foundry, scenery, rooms) {
     .map(([a, b, image]) => ({ start: rooms[a].x0, end: rooms[b].x1, image }))
   return {
     plates,
+    cooling:plates.find(p=>p.image===turbines),
     forge:prepareFurnace(scenery.titan,scenery.ram,scenery.mandible),
     alarm: vignette('#7e171fd4'),
     clear: vignette('#180917c2'),

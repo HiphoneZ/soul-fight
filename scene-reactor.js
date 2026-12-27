@@ -16,14 +16,15 @@ export function drawReactorDistance(c, game, cam, time) {
     const width = Math.min(end - cam, W) - left
     const ratio = image.height / 288
     const range = image.width / ratio - W
-    const travel = end - start - W
-    // Keep the middle of each composition centered on its arena. Wide routes
-    // consume the panorama once. A fixed boss arena never moves the furnace.
-    const parallax = travel ? Math.min(0.15, range / travel) : 0
-    const offset = range / 2 + (Math.max(0, Math.min(travel, cam - start)) - travel / 2) * parallax
+    // Follow the whole visible span, including the approach to each steel
+    // doorframe. The core chamber is still centred on the stationary boss.
+    const first=Math.max(0,start-W),last=Math.min(end,game.end)
+    const parallax=Math.min(.15,range/(last-first))
+    const center=start===game.end?last:(first+last)/2
+    const offset=range/2+(cam-center)*parallax
     c.drawImage(image, (left + offset) * ratio, 0, width * ratio, image.height, left, 0, width, 288)
   }
-  const cold = game.room.id === 'steamValveHall' || game.room.id === 'boilerArena'
+  const cooling=game.image.cooling
   if (game.room.id === 'coreChamber') {
     if (game.result === 'win') rect(c, '#0b18328f', 0, 0, W, 288)
     else glow(c, '#ff5316', 256, 107, 154, 129, 0.18 + Math.sin(time * 3) * 0.09)
@@ -35,6 +36,7 @@ export function drawReactorDistance(c, game, cam, time) {
   for (let i = 0; i < 39; i++) {
     const x = (4096 + i * 97 + time * (3 + i % 4) - cam * 0.25) % 536 - 12
     const t = (time * (0.08 + i % 6 * 0.016) + i * 0.31) % 1
+    const cold=cam+x>=cooling.start && cam+x<cooling.end
     const y = cold ? 42 + t * t * 215 : 271 - t * (i % 3 ? 128 : 207)
     if (i % 4 === 0) glow(c, cold ? '#88fff8' : '#ff621c', x, y, 5, 5, 0.58)
     rect(c, cold ? '#affff594' : i % 4 ? '#ffa95d9a' : '#ffdf8f', x, y, 0.7 + i % 2, 0.8 + i % 3)

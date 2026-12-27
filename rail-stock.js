@@ -2,10 +2,10 @@ import { drawHero } from './sprites.js'
 import { drawRelay, relaySpan } from './barrage.js'
 import { line, rect, glow } from './render.js'
 import { deckTop, roofSpan, steelFace } from './rail-gear.js'
-import { freightUnit, rollingWheels, shapeOf, knuckle, roofNear } from './rail-freight.js'
+import { freightUnit, rollingWheels, shapeOf, knuckle, roofNear, halfDepth, engineOffset } from './rail-freight.js'
 import { lockSignal, roofHatches, serviceHatches } from './rail-access.js'
 import { guardDeck } from './rail-sentry.js'
-import { roof, railLine, wagonShift, guardBase, tankWalk, armorFloor, expressLine, runningGauge } from './rail-route.js'
+import { roof, railLine, pitch, wagonShift, inspectionSill, guardBase, tankWalk, armorFloor, expressLine, runningGauge } from './rail-route.js'
 
 // The near lip and drawbar occlude a rider falling in the middle plane.
 export function drawRailFall(c,p,t,controlled) {
@@ -27,10 +27,10 @@ export function drawRailFall(c,p,t,controlled) {
   c.restore()
 }
 
-// Running numbers stay with their wagons. The same bodies pass the
-// platform, carry the team across the sea and pull into the terminal.
+// Station timing measures the path from the tail to the last pitch mark.
+// Changing a car's bodywork must not move the boarding ladder or the jump.
 export function trainLength(g) {
-  return g.end+g.bossRoom.cars[0].w-wagonShift-g.rooms[5].x0
+  return g.end+pitch-wagonShift-g.rooms[5].x0
 }
 
 function pad(c,x,y,w,open=false,end=false){
@@ -92,9 +92,7 @@ function passages(c,r){
     guardDeck(c,guardBase,false)
   }
   if(r.kind==='boss') {
-    pad(c,19,248,288)
-    line(c,'#11101f',6,298,251,356,251)
-    line(c,'#8a6758',2,300,250,355,250)
+    pad(c,19,248,inspectionSill-19)
     ladder(c,52,roofNear,248-roofNear)
   }
 }
@@ -139,7 +137,7 @@ export function railCar(c,r,art,dir=-1,left=-Infinity,right=Infinity,travel=0) {
   const cars=r.cars.map(car=>shapeOf(car,r.x0)).filter(car=>car.x+car.w>left-85 && car.x<right+85)
   for(const car of cars) {
     const end=car.x+car.w
-    knuckle(c,end,car.no===1?end+44:end+47)
+    knuckle(c,end,car.load==='inspection'?engineOffset+halfDepth:end+47)
   }
   for(const car of dir>0?cars:cars.reverse())freightUnit(c,art,car,dir,travel)
   if(dir===-1)passages(c,r)

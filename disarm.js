@@ -11,8 +11,7 @@ function smooth(n) {
 }
 const arc = u => 4*u*(1-u)
 
-// Only play a cue once the choreography reaches it. Skipping must never
-// schedule the remaining impacts over the first playable wave.
+// Tie each impact to its action. The next wave starts after the final pose.
 const dock = [
   [.28,'rush'],[.55,'swing'],[.85,'armorPing',2.5],[1.04,'crawl'],
   [1.31,'crawl'],[1.55,'metalDoor',1.2],[2.24,'intake'],[3.06,'swing'],
@@ -27,8 +26,8 @@ export function beginDisarm(g) {
   return {kind:'blade', at:g.time, start:g.camera, cue:0, duration:g.brawl.lin?4.8:5}
 }
 
-export function disarmStep(g, scene, age, skip) {
-  const done=skip || age+1e-8>=scene.duration
+export function disarmStep(g, scene, age) {
+  const done=age+1e-8>=scene.duration
   g.camera=scene.start+(g.room.x0-scene.start)*(done?1:smooth(age/.5))
   if (done) {
     g.shake=0
@@ -256,14 +255,5 @@ export function disarmInsert(c,g,reduced) {
     c.restore()
     line(c,edge,1.5,x+12,44,x+w+12,44)
     line(c,edge,1.5,x-12,118,x+w-12,118)
-  }
-  if(t>=.35){
-    c.save()
-    c.textAlign='right'
-    c.font='bold 9px "Microsoft YaHei",sans-serif'
-    rect(c,'#081425d9',395,265,106,16)
-    c.fillStyle='#f5fafb'
-    c.fillText('J / K / 回车　跳过',494,276)
-    c.restore()
   }
 }

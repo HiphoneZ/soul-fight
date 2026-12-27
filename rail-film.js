@@ -9,7 +9,7 @@ import { glow,line,rect,ramp } from './render.js'
 import { drawHero, drawRobot } from './sprites.js'
 import { railRoom } from './rail-art.js'
 import { rollingSection } from './rail-stock.js'
-import { components, expressLine, roof, railLine, platformRail, perch } from './rail-route.js'
+import { components, expressLine, roof, railLine, platformRail } from './rail-route.js'
 
 const film={
   grip:[[76,16,318,353],[465,16,350,372],[888,12,356,379],[34,478,354,282],[472,459,313,305],
@@ -477,28 +477,7 @@ function brakeView(t,reduced) {
   }
 }
 
-function stanchion(c,x,y,w,up) {
-  c.save()
-  c.translate(0,y*(1-up))
-  c.scale(1,up)
-  for(const post of [x,x+w]) {
-    rect(c,'#161321',post-2,y-50,5,51)
-    rect(c,'#9a5244',post-1,y-49,3,48)
-    rect(c,'#eeb565',post-1,y-49,1,46)
-    rect(c,'#17182a',post-4,y-4,9,4)
-    rect(c,'#d68246',post-3,y-4,7,1)
-  }
-  line(c,'#211624',5,x-1,y-49,x+w+1,y-49)
-  line(c,'#ea993e',2.7,x,y-49,x+w,y-49)
-  line(c,'#ffd88b',.95,x,y-50,x+w,y-50)
-  c.restore()
-}
-function support(p,a) {
-  if(p.stopY===perch.y)return {x:p.pilot==='lu'?365:393,y:perch.y}
-  if(p.stopY===201)return {x:56,y:201}
-  const roofEdge=a.torn && p.stopY===roof && p.x>=a.rip.x+a.rip.w
-  return {x:roofEdge?298:(p.pilot==='lu'?122:164),y:p.stopY}
-}
+
 function brakeCoach(c,g,t,reduced,view) {
   const {image:{extras:art},rail:a}=g
   const {x,rail,z}=view,b=a.arrival
@@ -510,40 +489,28 @@ function brakeCoach(c,g,t,reduced,view) {
   rollingSection(c,g,escort,escort.x0,279,reduced?0:a.distance)
   railRoom(c,g,g.room,g.end,reduced)
   c.translate(g.end,0)
-  const lu=g.party.find(p=>p.pilot==='lu'),lin=g.party.find(p=>p.pilot==='lin')
-  const left=support(lu,a),right=support(lin,a)
-  const pair=b.paired && left.y===right.y && right.x-left.x===42
-  const brace=blend(t,.94,1.84)
-  for(const p of g.party)if(p.hp) {
-    const point=support(p,a)
-    if(!pair || p===lu)stanchion(c,point.x-23,point.y,pair?106:47,blend(t,.95,1.51))
-    if(t>=5.42)continue
+  // Both palms and boots stay on the existing grating or running board.
+  // The two braking jolts travel through the knees before the final stop.
+  if(t<5.42)for(const p of g.party)if(p.hp) {
+    const anchor=b[p.pilot],point=anchor.foot
+    const brace=blend(t,.94,1.44)
     const from=p.x-g.end
-    const px=lerp(from,point.x,brace)
-    const py=p.y
-    const anchor=b[p.pilot]
+    const px=lerp(from,point.x,brace),py=p.y
     anchor.x=g.camera+x+z*px
     anchor.y=rail+z*(py-279)
-    anchor.lift=51*z
-    if(brace<1) {
-      c.save()
-      c.translate(px,py)
-      if(from>point.x)c.scale(-1,1)
-      if(Math.abs(from-point.x)>12) {
-        // The two runners pass in depth if they finish in reverse order.
-        if(pair && lu.x>lin.x && p===lin) {
-          c.translate(0,-8*arch(brace))
-          c.scale(1-.16*arch(brace),1-.16*arch(brace))
-        }
-        run(c,art,p.pilot,0,0,t,38+12*brace)
-      }
-      else stand(c,g,p.pilot,0,0,1-brace*.47)
-      c.restore()
-    } else if(pair) {
-      if(p===lin)frame(c,art,'rescue',5,point.x-23,point.y,54)
+    anchor.lift=43*z
+    if(brace<.53) {
+      if(Math.abs(from-point.x)>14) {
+        c.save()
+        c.translate(px,py)
+        if(from>point.x)c.scale(-1,1)
+        run(c,art,p.pilot,0,0,t,42)
+        c.restore()
+      } else stand(c,g,p.pilot,px,py,1)
     } else {
-      const id=p.pilot==='lu'?3:11
-      frame(c,art,'leap',id,point.x,point.y,51)
+      const jolt=reduced?0:arch(range(t,2.32,2.72))+arch(range(t,3.24,3.66))+arch(range(t,5.05,5.42))
+      const h=37+6*(1-brace)-3*jolt+4*blend(t,5.24,5.42)
+      frame(c,art,'leap',p.pilot==='lu'?7:15,px,py,h)
     }
   }
   c.restore()
@@ -566,13 +533,13 @@ function disembark(c,g,t,view) {
   for(const p of g.party)if(p.hp) {
     const lu=p.pilot==='lu'
     const x=lu?116:173
-    const point=support(p,a)
+    const point=b[p.pilot].foot
     const u=range(t,lu?5.58:5.42,lu?6.19:5.98)
     const turn=b.paired && !lu && t>6.49 && t<8.86
     const fx=lerp(view.x+point.x*view.z,x,u)
     const startY=view.rail+(point.y-279)*view.z
     const fy=lerp(startY,base,u*u)-17*arch(u)
-    if(!u)frame(c,art,'leap',lu?7:15,fx,fy,41)
+    if(!u)frame(c,art,'leap',lu?7:15,fx,fy,41*view.z)
     else if(u<1)frame(c,art,'latch',lu?3:7,fx,fy,46+11*u)
     else if(t<(lu?6.42:6.17))frame(c,art,'leap',lu?7:15,fx,fy,44)
     else {

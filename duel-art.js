@@ -816,7 +816,7 @@ function hud(c,d,reduced) {
     rect(c,ramp(c,256-w,0,w*2,0,'#0a152400','#0c1029c9','#0c1029c9','#0a152400'),256-w,y-25,w*2,33)
     words(c,title,256,y,ko?32:ready?25:16,tone,'center',true)
   }
-  if (d.phase==='intro'||d.phase==='switch'||d.phase==='outro')
+  if (d.canAdvanceLine)
     words(c,'J / K  下一句       Enter  跳过对白',256,141,8.6,'#fffae9')
 }
 

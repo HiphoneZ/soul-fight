@@ -4,7 +4,7 @@ import { score } from './score.js'
 import { chaseTotals, regroupAt } from './chase-course.js'
 import { Chase, stepRate, luHearts, deckX } from './chase.js'
 import { Crossing, paintCrossing } from './chase-gorge.js'
-import { intro, approach, intercept, meeting } from './chase-story.js'
+import { intro, approach, intercept, meeting, pierDialogue } from './chase-story.js'
 import { paintChase } from './chase-art.js'
 import { paintScene } from './chase-scenes.js'
 
@@ -54,6 +54,9 @@ export class ChaseStage {
   get scene() { return this.phase!=='drive' && this.phase!=='crossing' }
   get beat() { return sequences[this.phase][this.index] }
   get fraction() { return this.age/(this.beat[0]*stepRate) }
+  get canAdvanceLine() {
+    return !this.result && this.phase==='meeting' && pierDialogue.has(this.beat[2])
+  }
   get radioCall() {
     // Once the hatch shuts, Lu is out of view. Switch back to the nearby
     // character as soon as the shot cuts to Qin at the tower.
@@ -112,7 +115,7 @@ export class ChaseStage {
 
   advance() {
     if (this.phase==='intro') {
-      // Both watching and skipping the boarding sequence take the spare SMG.
+      // Lu takes the spare SMG in the boarding shot.
       this.run.record('picked','guardSmg')
       this.change('drive')
       this.p.pilot=this.run.pilot
@@ -158,17 +161,20 @@ export class ChaseStage {
     }
     if (this.age===0 && this.beat[5]) play(this.beat[5])
     if (this.phase==='meeting' && this.poseTime%424===0) play('wave')
-    if (!keys.has('confirm')) {
-      this.skipLatch=false
+    const dialogue=this.canAdvanceLine
+    if (!dialogue || !keys.has('confirm')) {
+      this.skipLatch=keys.has('confirm')
       this.hold=0
     }
-    if (!this.skipLatch && keys.has('confirm') && ++this.hold>=stepRate) {
-      this.advance()
-      return
-    }
-    if (++this.age>=Math.round(this.beat[0]*stepRate) || !this.skipLatch && press.has('confirm')) {
+    const advance=dialogue && !this.skipLatch
+    const skipLines=advance && keys.has('confirm') && ++this.hold>=stepRate
+    if (++this.age>=Math.round(this.beat[0]*stepRate) || advance && press.has('confirm') || skipLines) {
       this.age=0
-      if (++this.index===sequences[this.phase].length) this.advance()
+      const end=sequences[this.phase].length
+      do {
+        if (++this.index===end) return this.advance()
+      } while(skipLines && this.canAdvanceLine)
+      if(!this.canAdvanceLine)this.hold=0
     }
   }
 

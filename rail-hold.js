@@ -1,5 +1,6 @@
 import { play } from './audio.js'
-import { armorFloor, locks, roof, perch } from './rail-route.js'
+import { gunPose } from './rail-boss.js'
+import { armorFloor, locks, roof, perch, inspectionSill } from './rail-route.js'
 
 // Only the two armoured vans have a passage. The latch and its state live
 // on the run's wagon, never on the camera, active pilot or room definition.
@@ -90,21 +91,20 @@ export function walkTrain(g,p,from,to) {
     if(p.y>perch.y) {
       // A short jump glances off the sloping rear armour. Slide back
       // onto the sill instead of snapping sideways to the lower deck.
-      const sill=g.end+302
+      const sill=g.end+inspectionSill-5
       if(from>sill){
         p.vy=Math.min(p.vy,98)
         return Math.max(sill,from-2.9)
       }
       // The muzzle occupies the low run-up, not the air-dash corridor.
       if(a.barrel && p.y>184) {
-        const t=g.time-a.barrel.at
-        const slide=Math.min(1,(t-.42)/.57,(3.82-t)/.78)
+        const {x,angle,reach,slide}=gunPose(a.barrel,g.time)
         if(slide>0) {
-          const limit=g.end+302-81*slide*slide*(3-2*slide)
-          return Math.min(Math.max(limit,from),to)
+          const limit=g.end+x-Math.cos(angle)*reach-14
+          return Math.min(sill,Math.max(limit,from),to)
         }
       }
-      return Math.min(g.end+302,to)
+      return Math.min(sill,to)
     }
     return to
   }

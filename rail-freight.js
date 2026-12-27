@@ -1,12 +1,15 @@
 import {line,rect,ramp,glow} from './render.js'
 import {railSprite} from './rail-atlas.js'
 import {steelFace as face, truck} from './rail-gear.js'
-import {engineLength, shellDepth, recede} from './rail-engine.js'
+import {engineLength, shellDepth, recede, core} from './rail-engine.js'
 
-import { railLine as rail, roof, engineWidth, wagonShift, recess } from './rail-route.js'
+import { railLine as rail, roof, engineWidth, coreX, wagonShift, recess, runningGauge } from './rail-route.js'
 
 const frame=250
 export const halfDepth=shellDepth*(engineWidth/engineLength)/2
+// The bounding box starts on the near corner in the station view, on
+// the far one in combat. The drawbar stays on the centreline in both.
+export const engineOffset=coreX-(core+shellDepth)*engineWidth/engineLength
 const side=halfDepth
 export const roofNear=roof+side/recede, roofFar=roof-side/recede
 const crest=roof
@@ -189,8 +192,8 @@ function flatCar(c,art,item,dir,turn){
   const right=x+w-(left-x)
   const axles=[left,right]
   for(const pos of axles){
-    truck(c,art,pos+delta,rail-18,turn)
-    rect(c,'#0d0f23aa',pos+delta-32,rail-42,64,25)
+    truck(c,art,pos+delta,rail-runningGauge,turn)
+    rect(c,'#0d0f23aa',pos+delta-32,rail-runningGauge-24,64,25)
   }
   const place=(left+right)/2
   rect(c,'#110f1c',left-delta,frame-3,right-left,10)

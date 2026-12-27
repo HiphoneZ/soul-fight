@@ -194,7 +194,7 @@ export class Game {
     this.emit('readSnapshot', this.snapshot)
     this.emit('roomChanged', { room: this.room, previous: null })
     // Chapter playback has no Game instance. Only the handoff into the
-    // playable corridor (including a skipped intro) can grant this event.
+    // playable corridor (after the entrance animation) can grant this event.
     if (this.stageId==='prison_escape' && this.room.index===0 && !retry) this.emit('breakout', {})
     if (this.entering) this.emit('bossEntrance', { phase: 'intro', form: this.bossForm })
   }
@@ -285,6 +285,16 @@ export class Game {
   get section() {
     if (this.checkpoint === 3 && this.bossForm === 2) return secondFormSection
     return this.checkpoint === this.room.checkpoint ? this.room.section : 0
+  }
+
+  // Clearing a gate releases the simulation immediately. Pan across the
+  // space the player already covered instead of jumping a screen in one tick.
+  get displayCamera() {
+    const pan=this.gatePan
+    if(!pan || this.time>=pan.at+pan.duration)return this.camera
+    const t=(this.time-pan.at)/pan.duration
+    const offset=pan.distance*(1+2*t)*(1-t)*(1-t)
+    return Math.max(this.p.x-W+20,this.camera-offset)
   }
 
   get teammate() {
@@ -872,7 +882,13 @@ export class Game {
         // distance gradually as the cab comes in from the left.
         limit=Math.min(this.room.x1-W,Math.max(this.camera+172*dt,p.x-440))
       }
-      this.camera = Math.min(limit, Math.max(this.camera, p.x - 160))
+      const follow=Math.min(limit,Math.max(this.camera,p.x-160))
+      // Even a dash travels at most 490 logical pixels per second.
+      if(!this.rail && follow-this.camera>490*dt+1) {
+        const distance=follow-this.displayCamera
+        this.gatePan={at:this.time,distance,duration:.19+distance/465}
+      }
+      this.camera=follow
     }
 
     if (p === this.p && p.captured && press.has('q')) {
@@ -1595,16 +1611,8 @@ export class Game {
       return
     }
     if(this.rail && this.rail.board) {
-      boarding(this,keys,press)
+      boarding(this)
       return
-    }
-    if(this.rail && this.rail.ignore) {
-      const key=this.rail.ignore
-      if(!keys.has(key))this.rail.ignore=null
-      else {
-        keys=new Set(keys)
-        keys.delete(key)
-      }
     }
     if (this.rail && this.rail.brake) {
       reverseBrake(this)
@@ -1702,7 +1710,7 @@ export class Game {
     }
     if(this.rail && this.rail.board)return drawBoard(c,this,reducedMotion)
     if(this.rail && this.rail.arrival && stationFilm(c,this,reducedMotion))return
-    const cam = Math.round(this.camera)
+    const cam = Math.round(this.displayCamera)
     const t = this.time
     c.save()
     if (this.shake > 0 && !this.artifactHold && !reducedMotion)

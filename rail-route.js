@@ -11,6 +11,10 @@ export const pitch=336, wagonShift=32
 export const guardBase=160, antennaX=584
 export const engineWidth=398, coreX=445
 export const perch={x:353,y:213,w:55}
+// The service van ends before the locomotive's receding rear wall.
+// The lower sill follows its near edge, the roof lane its centre.
+export const inspectionEnd=238, inspectionSill=inspectionEnd+31
+const inspectionGrate=193, tearStart=inspectionGrate-64
 export const armorFloor=244, tankWalk=218
 export const locks={rear:99,front:230}
 
@@ -44,7 +48,7 @@ const service=x=>port('supply','sideDoor',x)
 // Preserve the chassis and bogie pitch. Set the box back to leave open
 // sky between two slanted end faces at each coupling.
 export const recess=26
-const freight=(no,i,load)=>({no,x:i*pitch,w:pitch,load})
+const freight=(no,i,load)=>({no,x:i*pitch,w:load==='inspection'?inspectionEnd+wagonShift+24:pitch,load})
 const grate=(x,w)=>({x,y:roof,w,grate:true})
 const rack=(x,w)=>({x,w,y:roof,steel:true})
 const deck=(x,w,y=roof)=>({x,w,ground:true,y})
@@ -140,9 +144,10 @@ export const railRooms=[
   }),
   train('powerDeck','铁龙动力车头',512,{
     checkpoint:3,kind:'boss',enterOffset:50,
-    platforms:[deck(19,288,floor),rack(19,17),grate(36,61),rack(97,96),grate(193,34),
-      {...rack(227,64),tear:true},grate(291,18),{x:33,y:201,w:47,rung:true},{...perch,perch:true}],
-    cars:[freight(1,0,'inspection')],spawnPorts:[service(49),port('extra','sideDoor',307,234,-1)],
+    platforms:[deck(19,inspectionSill-19,floor),rack(19,17),grate(36,61),rack(97,tearStart-97),
+      {...rack(tearStart,64),tear:true},grate(inspectionGrate,inspectionEnd-inspectionGrate),
+      {x:33,y:201,w:47,rung:true},{...perch,perch:true}],
+    cars:[freight(1,0,'inspection')],spawnPorts:[service(49),port('extra','sideDoor',inspectionSill-4,234,-1)],
     items:[{...topItem(80,'H'),respawnDelay:18},{...supply(62,'R'),respawnDelay:16},
       {...topItem(202,'G'),respawnDelay:14}]
   })

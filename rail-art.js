@@ -3,6 +3,7 @@ import { trackView,deckTasks,longBridge,crossingTrain,expressWorks } from './rai
 import { guardDeck, drawSentry } from './rail-sentry.js'
 import { drawDragon, loadingAhead } from './dragon-art.js'
 import { prepareLocomotive } from './rail-engine.js'
+import { prepareRotor } from './rail-gun.js'
 import { prepareClouds, convoyView, coastalSky, trafficSky, stationAngle } from './rail-coast.js'
 import { deckTop, makeRailBed, roofSpan, steelFace } from './rail-gear.js'
 import { roofHatches, serviceHatches, lockSignal, stationAccess, approachLights } from './rail-access.js'
@@ -111,6 +112,7 @@ function stationFloor(c,r,art) {
 
 export function buildRailArt(g,backgrounds,art) {
   art.loco=prepareLocomotive(art)
+  art.rotor=prepareRotor()
   art.roadbed=makeRailBed()
   const walls=g.rooms.map(r=>{
     if(r.cars.length)return surface(r.width+wallPad*2,288,2,c=>{

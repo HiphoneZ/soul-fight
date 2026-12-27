@@ -154,11 +154,10 @@ export function takeGun(g) {
 }
 
 
-function cinematic(g, press) {
+function cinematic(g) {
   const { brawl:b, time:t, p } = g
   const scene = b.sequence
   const age = t-scene.at
-  const skip = age+1e-8 >= 0.35 && (press.has('confirm') || press.has('j') || press.has('k'))
   if (scene.kind === 'armory') {
     if (scene.phase==='opening') {
       const u=clamp(age/.26,0,1)
@@ -173,7 +172,7 @@ function cinematic(g, press) {
     g.finish(true)
     return
   } else {
-    if (!disarmStep(g,scene,age,skip)) return
+    if (!disarmStep(g,scene,age)) return
     b.blade = g.info.blade
     b.hintUntil = t+5
     g.say(p.pilot,b.lin?'一手一把，刚好。暗哨，来比比眼力。':'挺沉，趁手。接下来一刀一个。',p,2.5)
@@ -1064,7 +1063,7 @@ function enemyStep(g,e,dt,tokens) {
 
 export function stepBrawl(g,dt,keys,press) {
   const {brawl:b,room:r,p,time:t} = g
-  if (b.sequence) {cinematic(g,press);return}
+  if (b.sequence) {cinematic(g);return}
   // The red segment lingers briefly, then drains to the new value.
   if (t-b.injuredAt>0.22) b.redHp=Math.max(p.hp,b.redHp-60*dt)
   b.stun-=dt

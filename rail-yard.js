@@ -3,7 +3,7 @@ import { railSprite,railLabel } from './rail-atlas.js'
 import { floor } from './sectors.js'
 import { stationAngle, runningRail } from './rail-coast.js'
 import { express, wheelSet, locomotive, deckTop, endWall, trackBed, steelFace } from './rail-gear.js'
-import { footboard } from './rail-freight.js'
+import { footboard, engineOffset } from './rail-freight.js'
 import { engineLength } from './rail-engine.js'
 import { components, expressLine, railLine, engineWidth, platformRail } from './rail-route.js'
 import { rollingSection, trainLength } from './rail-stock.js'
@@ -37,8 +37,8 @@ function car(c,art,x,y,w,h,i,travel,dir=1) {
 function arrival(c,g,reduced,edge) {
   const art=g.image.extras
   const {engineX}=g.rail
-  const x=edge+engineX
-  const offset=x-trainLength(g)-g.rooms[5].x0
+  const offset=edge+engineX-trainLength(g)-g.rooms[5].x0
+  const x=offset+g.end+engineOffset
   const dir=stationAngle(g)
   const roll=reduced?0:engineX
   for(const r of g.rooms) {
@@ -54,7 +54,7 @@ function arrival(c,g,reduced,edge) {
     footboard(c,true)
     c.restore()
   }
-  const shade=glide((x+398)/235)*(1-.64*glide((x-trainLength(g))/390))
+  const shade=glide((x+398)/235)*(1-.64*glide((offset+g.rooms[5].x0)/390))
   rect(c,ramp(c,0,42,0,226,'#1a163500','#29152c'+Math.round(114*shade).toString(16).padStart(2,'0')),0,42,512,201)
 }
 

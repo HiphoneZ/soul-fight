@@ -354,7 +354,7 @@ function wire(c,x,y) {
 export function drawDuoDevice(c,g,d,reduced) {
   const {x,y,id}=d,t=g.time,s=g.challenge
   const age=t-d.at
-  if(x<g.camera-150 || x>g.camera+653) return
+  if(x<g.displayCamera-150 || x>g.displayCamera+653) return
   if (id==='fogBell'||id==='cacheBell'||id==='soundLock') {
     copperBell(c,g,d)
     if (!d.open && !d.spent && !s.beaten) cue(c,x,y-39,id==='cacheBell'&&!d.clean?'flamer':'air',t)
@@ -588,10 +588,10 @@ export function drawGrowth(c,g,reduced) {
   for (const [i,hero] of [g.p,g.teammate].entries()) {
     growthMeter(c,hero,cue.before[hero.pilot],i,age,reduced)
     if (reduced || !hero.hp) continue
-    const x=hero.x-g.camera+hero.face*7, y=hero.y-20
+    const x=hero.x-g.displayCamera+hero.face*7, y=hero.y-20
     const tint=hero.pilot==='lu'?'#ffd579':'#8cfff7'
     if (flying<1) {
-      const startX=cue.overload?76:g.p.x-g.camera<256?146:371
+      const startX=cue.overload?76:g.p.x-g.displayCamera<256?146:371
       for (let k=0;k<5;k++) {
         const u=clamp((flying-k*0.05)/0.8)
         const a=startX+(x-startX)*u+Math.cos(1.3*k)*12*(1-u)

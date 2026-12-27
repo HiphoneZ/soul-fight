@@ -1,5 +1,5 @@
 import { floor } from './sectors.js'
-import { roof, perch, coreX } from './rail-route.js'
+import { roof, perch, coreX, inspectionEnd, inspectionSill } from './rail-route.js'
 import { remainingBars, applyEnemyHit } from './combat.js'
 import { battleMix, battleSection, mechanicalSound, play } from './audio.js'
 import { flameTouches } from './weapons.js'
@@ -16,13 +16,34 @@ const overHole=(a,p)=>a.torn && !p.hidden && tier(p)===floor && Math.abs(p.x-a.r
 const arc=(g,y,fast)=>({y,x:g.end+334,warn:fast?1.12:1.23,at:g.time})
 export const cargoWidth=61,cargoHeight=28
 export const brakeDuration=1
-export const gun={x:310,y:195,lock:1.34,fire:[2.08,2.46,2.84],range:83,speed:225}
+// The sight stays in the rear armour. The gun slides out to the near
+// running board and lifts clear of the step before the barrels extend.
+export const gun={seatX:310,seatY:195,travel:42,x:331,y:187,lock:1.34,fire:[2.08,2.46,2.84],range:101,speed:225}
+
+function laneTarget(g) {
+  const visible=p=>p.hp>0 && !p.hidden && tier(p)===floor && p.x<=g.end+inspectionSill
+  return visible(g.p)?g.p:g.party.find(visible)
+}
+
+export function gunPose(barrel,time) {
+  const t=time-barrel.at,back=time-barrel.stowAt
+  const open=smooth(t/.26)*(1-smooth((back-.81)/.2))
+  const out=smooth((t-.13)/.54)*(1-smooth((back-.51)/.44))
+  const lift=smooth((t-.36)/.48)*(1-smooth((back-.32)/.38))
+  const slide=smooth((t-.66)/.46)*(1-smooth(back/.42))
+  const sx=gun.seatX+gun.travel*out,sy=gun.seatY+gun.travel*out/3
+  const x=sx+(gun.x-gun.seatX-gun.travel)*lift
+  const y=sy+(gun.y-gun.seatY-gun.travel/3)*lift
+  const angle=barrel.angle*smooth((t-.79)/(gun.lock-.79))*(1-smooth(back/.35))
+  const reach=14+(Math.min(gun.range,barrel.distance-17)-14)*slide
+  return {open,sx,sy,x,y,angle,slide,reach}
+}
 export const discharge={warn:1.24,live:.37}
 export const dragonX=coreX
 
 export function armDragon(g,e) {
   e.x=e.origin=g.end+dragonX
-  e.y=e.base=gun.y
+  e.y=e.base=gun.seatY
   e.face=-1
   e.coreHit=0
   e.combat={phase:'windup',at:g.time}
@@ -129,12 +150,13 @@ function prepare(g,e) {
   const a=g.rail,bars=remainingBars(e)
   if(bars===1 && !a.torn)return tear(g,e)
   const p=target(g)
+  const sight=laneTarget(g)
   const sequence=bars===3?['sweep','cannon','hook']:['hook','load','cannon','sweep']
   // Finish the telegraphed escape before starting a new attack. The
   // emergency brake and the ripped-panel follow-up both keep priority.
   let move=sequence[e.round%sequence.length]
   if(a.lastMove==='tear')move='cannon'
-  else if(!a.gunShown && a.lastMove)move='cannon'
+  else if(!a.gunShown && a.lastMove && sight)move='cannon'
   else if(bars<3 && !a.loadShown)move='load'
   else if(bars<3 && !a.flankShown)move='hook'
   else if(a.torn && a.lastMove==='hook') {
@@ -148,11 +170,12 @@ function prepare(g,e) {
   if(post && post.y>roof && post.y<perch.y && g.time-post.since>=1.35 &&
     move!=='load' && a.lastMove!=='cannon')move='cannon'
   if(move==='hook' && a.lastMove==='hook')move='sweep'
-  if(move==='cannon' && (a.truck || a.cargo || a.lastMove==='cannon'))move='sweep'
+  if(move==='cannon' && (!sight || a.truck || a.cargo || a.lastMove==='cannon'))
+    move=a.lastMove==='sweep' && !a.cargo && !a.truck?'hook':'sweep'
   a.lastMove=move
   if(move==='cannon'){
-    a.gunShown=true
-    a.barrel={at:g.time,angle:-.2,distance:199,fired:0}
+    a.barrel={at:g.time,stowAt:g.time+3.04,angle:0,distance:199,fired:0}
+    mechanicalSound('winch',.33)
     next(g,e,'attack',move)
     mechanicalSound('winch',.37)
   } else if(move==='hook') {
@@ -172,15 +195,16 @@ function prepare(g,e) {
       a.callTruck=false
       gunTruck(g,floor)
     }
-    const order=e.round%2===0?[251,147,42]:[47,157,269]
+    const edge=inspectionSill-16
+    const order=e.round%2===0?[edge-18,147,42]:[47,157,edge]
     const spot=e.firingSpot
     if(spot && spot.y>roof && g.time-spot.since>=1.35) {
       // Keep the three warning slots. A long stay in a seam shifts the
       // nearest vent, never the strike after a lamp has already lit up.
-      const x=clamp(spot.x-g.end,42,275)
-      if(x<118)order.splice(0,3,x,Math.max(146,x+78),275)
+      const x=clamp(spot.x-g.end,42,edge)
+      if(x<118)order.splice(0,3,x,Math.max(146,x+78),edge)
       else if(x>197)order.splice(0,3,x,Math.min(154,x-78),42)
-      else order.splice(0,3,x,42,275)
+      else order.splice(0,3,x,42,edge)
     }
     next(g,e,'attack',move,{vents:order.map((x,i)=>({x:g.end+x,step:i*.54+1.35}))})
     play('spark')
@@ -190,20 +214,32 @@ function prepare(g,e) {
 
 function salvo(g,e,age) {
   const barrel=g.rail.barrel
+  const p=laneTarget(g)
   if(age<gun.lock) {
-    const p=target(g)
-    const sighted=!p.hidden && tier(p)===floor
-    const dx=sighted?clamp(g.end+gun.x-p.x,89,304):195
-    const dy=sighted && p.ground?clamp(p.y-17-gun.y,-12,36):36
+    barrel.tracking=Boolean(p)
+    if(!p)return
+    const dx=g.end+gun.x-p.x
+    const dy=(p.ground?p.y:floor)-17-gun.y
     barrel.angle=-Math.atan2(dy,dx)
     barrel.distance=Math.hypot(dx,dy)
-  } else if(!barrel.locked) {
+    return
+  }
+  // Never sweep a locked volley after a dodging player. If the lane
+  // empties, stop the remaining rounds and fold the gun away.
+  if(!p || !barrel.tracking) {
+    barrel.stowAt=g.time
+    recover(g,e,1.12)
+    return
+  }
+  if(!barrel.locked) {
     barrel.locked=true
     play('latch')
   }
   if(barrel.fired<gun.fire.length && age>=gun.fire[barrel.fired]) {
-    const dx=-Math.cos(barrel.angle),dy=-Math.sin(barrel.angle)
-    g.shots.push({x:g.end+gun.x+dx*gun.range,y:gun.y+dy*gun.range,
+    const {x,y,angle,reach}=gunPose(barrel,g.time)
+    const dx=-Math.cos(angle),dy=-Math.sin(angle)
+    g.rail.gunShown=true
+    g.shots.push({x:g.end+x+dx*reach,y:y+dy*reach,
       vx:dx*gun.speed,vy:dy*gun.speed,enemy:true,bossShot:true,cannon:true,life:1.5})
     barrel.fired++
     mechanicalSound('autocannon',.09)
@@ -280,8 +316,8 @@ function placeCargo(g,d,c,age,dt) {
   } else if(!d.locked) {
     const u=smooth((age-.65)/(c.lockAt-.65))
     const lower=overHole(g.rail,p)
-    const edge=g.rail.torn?g.rail.rip.x-cargoWidth/2-1:g.end+258
-    const aim=lower?g.rail.rip.x+g.rail.rip.w/2:p.hidden?g.end+178:clamp(p.x,g.end+73,edge)
+    const edge=(g.rail.torn?g.rail.rip.x:g.end+inspectionEnd)-cargoWidth/2-1
+    const aim=lower?g.rail.rip.x+g.rail.rip.w/2:clamp(p.hidden?g.end+178:p.x,g.end+73,edge)
     // The trolley needs time to line up with the narrow opening.
     // Freeze that choice on final approach, before the red lock signal.
     if(age<c.lockAt-.13) {
@@ -439,7 +475,7 @@ export function reverseBrake(g) {
 export function dragonStep(g,e,dt) {
   const {time:t,rail:a}=g,c=e.combat,age=t-c.at
   e.coreHit=Math.max(0,e.coreHit-dt)
-  if(a.barrel && t-a.barrel.at>=4.05)a.barrel=null
+  if(a.barrel && t-a.barrel.stowAt>=1.01)a.barrel=null
   if(c.move!=='brake')servicePerch(g,e)
   if(c.phase==='windup') {
     if(g.pressureHits || a.shock)c.at=t

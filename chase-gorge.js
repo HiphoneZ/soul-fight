@@ -349,6 +349,36 @@ function gallery(c,a,left,floor,scale) {
   c.drawImage(a.gallery,left-13*scale,floor-540*scale,2172*scale,724*scale)
 }
 
+// The gallery is a side cutaway. Its lamps and wall sit behind traffic,
+// only the two steel uprights pass in front of the vehicles.
+function galleryFront(c,a,left,floor,scale) {
+  c.save()
+  c.translate(left-13*scale,floor-540*scale)
+  c.scale(scale,scale)
+  const shadow=c.createLinearGradient(40,0,2130,0)
+  shadow.addColorStop(0,'rgba(6,19,40,0)')
+  shadow.addColorStop(.055,'rgba(6,19,40,.34)')
+  shadow.addColorStop(.945,'rgba(6,19,40,.34)')
+  shadow.addColorStop(1,'rgba(6,19,40,0)')
+  c.fillStyle=shadow
+  c.fillRect(40,440,2090,100)
+  for (const x of [274,502,739,970,1204,1436,1662,1894]) {
+    const screen=left+(x-13)*scale
+    if (screen>-60 && screen<572) glow(c,'#ffb348',x,475,65,53,.26)
+  }
+  for (const x of [115,2029]) c.drawImage(a.gallery,x,440,25,104,x,440,25,104)
+  c.restore()
+}
+
+const exitJeep=126*exitScale/.665
+function exitTraffic(c,a,r,left,floor,scale,x,front,clock) {
+  const k=scale/exitScale
+  enemyCar(c,a,front,floor,exitJeep*k,clock*34)
+  shade(c,x,floor,53*k)
+  truck(c,a,r,x,floor,clock,{scale:.64*k,spin:clock*31,state:'stowed'})
+  galleryFront(c,a,left,floor,scale)
+}
+
 function mountainRoad(c,a,d,floor) {
   const offset=wrap(d,512)
   for (const x of [-offset,512-offset]) {
@@ -392,14 +422,10 @@ function entrance(c,a,r,action,t,u,low,clock) {
     if (Math.sin(t*12)>-.2) glow(c,'#ff6130',lip+14,floor-84,14,8,.87)
   }
   const limo=359+96*bounded(t/2.55,0,1)+Math.max(0,t-2.55)*94
-  c.save()
-  c.beginPath()
-  c.rect(-25,0,lip+28,350)
-  c.clip()
   enemyCar(c,a,lerp(r.rivalX,limo,settle),lerp(r.rivalY,floor,settle),lerp(122,126,settle),t*32)
   shade(c,tx,floor,87)
   truck(c,a,r,tx,floor,clock,{spin:t*32,state:q<.28?'empty':'stowed'})
-  c.restore()
+  galleryFront(c,a,lip,floor,.665)
   const handY=py-101*ease(u/.76)*(climb?1:0)
   const handX=px+(ax-px)*(py-handY)/(py-ay)
   sprite(c,a,'branch',ax+47,ay+12,27,1,165)
@@ -455,9 +481,8 @@ function ridgeTrack(c,a,g,action,u,low) {
   return [followX,104]
 }
 
-// The last vine lands on the same shelf the camera follows down to the
-// tunnel mouth. The road is hidden behind rock until the camera clears it.
-function lastLedge(c,a,t,u,low) {
+// The camera picks up the same traffic as it follows Lu down to the exit.
+function lastLedge(c,a,r,t,u,low) {
   const pull=ease(u)
   const scale=lerp(landingScale,exitScale,pull)
   const y=lerp(148,exitHeight,pull)
@@ -470,6 +495,11 @@ function lastLedge(c,a,t,u,low) {
   valleyMist(c,a,lastScroll+walk,t)
   if (floor<362) mountainRoad(c,a,t*220,floor)
   gallery(c,a,left,floor,scale)
+  if (floor<362) {
+    const remaining=1-u
+    const cab=132-100*remaining-920*remaining*remaining
+    exitTraffic(c,a,r,left,floor,scale,cab,cab+109*scale/exitScale,t)
+  }
   const branchX=(ropes.length-1)*span-lastScroll-walk
   sprite(c,a,'branch',branchX,ropes.at(-1).y+12,71,1,438)
   if (u<.075) sprite(c,a,'crouch',x,y,34*scale/landingScale)
@@ -511,7 +541,7 @@ function shoulder(c,a,r,action,t,u,low) {
     if (mouth> -72) gallery(c,a,mouth-2141*.43,floor,.43)
   }
   const front=lx+175*z/.64
-  if(front<610) enemyCar(c,a,front,floor,98*z/.64,t*34)
+  if(front<610) enemyCar(c,a,front,floor,exitJeep*z/.64,t*34)
   shade(c,x,floor,83*z)
   truck(c,a,r,x,floor,t,{scale:z,spin:t*31,state:'stowed'})
   const landing=elapsed<.42
@@ -533,7 +563,7 @@ export function gorgeScene(c,a,g,action,t,u,low) {
   if (['lowGate','fold','launchLu','ascend'].includes(action)) return entrance(c,a,r,action,t,u,low,clock)
   if (action==='ridgeRun' || action==='firstVine') return ridgeTrack(c,a,g,action,u,low)
   panorama(c,a,1,clock)
-  if (action==='lastLedge') return lastLedge(c,a,clock,u,low)
+  if (action==='lastLedge') return lastLedge(c,a,r,clock,u,low)
   if (action==='backOnDeck' || action==='pace' || action==='sight') return shoulder(c,a,r,action,clock,u,low)
   const floor=238
   mountainRoad(c,a,clock*220,floor)
@@ -542,15 +572,9 @@ export function gorgeScene(c,a,g,action,t,u,low) {
   const x=leap?179+108*u:132+47*u
   const front=leap?346+111*u:241+105*u
   const z=.64
-  gallery(c,a,lip-2141*exitScale,floor,exitScale)
-  c.save()
-  c.beginPath()
-  c.rect(lip-3,0,640,300)
-  c.clip()
-  enemyCar(c,a,front,floor,98,clock*34)
-  shade(c,x,floor,53)
-  truck(c,a,r,x,floor,clock,{scale:z,spin:clock*31,state:'stowed'})
-  c.restore()
+  const left=lip-2141*exitScale
+  gallery(c,a,left,floor,exitScale)
+  exitTraffic(c,a,r,left,floor,exitScale,x,front,clock)
   if (!leap) {
     sprint(c,128+10*u,exitHeight,31,exitWalk+147*u)
     leaves(c,lastScroll+exitWalk+137*u,clock,low)

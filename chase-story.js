@@ -1,5 +1,11 @@
-// Durations are in seconds. Each beat names a camera setup and an action
-// within that setup. Dialogue can advance without advancing the road clock.
+// Each beat names a camera setup and an action. Only uninterrupted
+// conversations at the pier allow advancing to the next line.
+export const pierDialogue=new Set([
+  'ask','askAgain','pause','three','why','channel','ships',
+  'order','dissent','who','silence','another','wrong',
+  'kill','refuse','forgive','return','vow','heard',
+  'permission','wait','yes'
+])
 export const intro = [
   [2.5,'launch','trail','lu','追得上吗？','wave'],
   [2.5,'launch','boardPod','lin','你敢坐，我就敢开。','metalDoor'],

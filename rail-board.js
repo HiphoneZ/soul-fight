@@ -1,10 +1,10 @@
 import { play, mechanicalSound, battleMix, setTorch } from './audio.js'
 import { floor } from './sectors.js'
-import { perch } from './rail-route.js'
+import { perch, roof, inspectionSill } from './rail-route.js'
 import { trainLength } from './rail-stock.js'
 
 // Dialogue attaches to screen-space action points projected by the camera.
-// Landing and the award use one transition, whether the sequence ran or skipped.
+// The landing and award use the same transition at the last boarding pose.
 const throwLine=[
   [.22,'lin','接着！',.63],[.88,'lu','漂亮！',.76],[6.18,'lu','下次记得买票。',1.02]
 ]
@@ -46,13 +46,11 @@ export function startBoard(g) {
   battleMix(.61)
 }
 
-export function boarding(g,keys,press) {
+export function boarding(g) {
   const a=g.rail,b=a.board
   const age=g.time-b.at
-  const skip=age+1e-8>=.35 && ['j','k','confirm'].find(k=>press.has(k))
-  if(skip || age+1e-8>=b.length) {
+  if(age+1e-8>=b.length) {
     a.board=null
-    a.ignore=skip && keys.has(skip)?skip:null
     g.director.bubbles.clear()
     g.enterRoom(g.rooms[5],g.room)
     g.emit('boarded',{grapples:b.grapples})
@@ -179,6 +177,31 @@ export function approachSpeed(b,t) {
   return b.done?0:b.speed*(1-progress)**brakingPower
 }
 
+// Brace on the actual footing. Freeze these points before the actors are
+// reassigned to the quay, before the closing dialogue.
+function brakingSpots(g) {
+  const a=g.rail
+  const riders=g.party.filter(p=>p.hp).sort((u,v)=>u.x-v.x)
+  const spots=riders.map(p=>{
+    const x=p.stopX===undefined?p.x:p.stopX
+    const span=g.room.platforms.filter(s=>s.y===p.stopY && (p.stopY!==roof || !a.torn ||
+      (s.x<a.rip.x)===(x<a.rip.x)))
+    const left=Math.min(...span.map(s=>s.x))-g.end+10
+    const right=Math.max(...span.map(s=>s.x+s.w))-g.end-12
+    const spot={x:Math.max(left,Math.min(x-g.end+6,right)),y:p.stopY,left,right}
+    a.arrival[p.pilot].foot=spot
+    return spot
+  })
+  if(spots.length===2 && spots[0].left===spots[1].left && spots[0].y===spots[1].y) {
+    const [l,r]=spots
+    const gap=Math.min(46,l.right-l.left)
+    if(r.x-l.x<gap){
+      l.x=Math.max(l.left,Math.min(l.right-gap,(l.x+r.x-gap)/2))
+      r.x=l.x+gap
+    }
+  }
+}
+
 export function arriveAtCliff(g) {
   const {rail:a,challenge:s,time:t,party}=g
   const lu=party.find(p=>p.pilot==='lu'),lin=party.find(p=>p.pilot==='lin')
@@ -202,13 +225,14 @@ export function arriveAtCliff(g) {
     p.stopY=surface?surface.y:floor
     // A last bullet may hit while the pilot is still between the car and
     // the locomotive. Carry that short landing through the start of braking.
-    if(!surface && p.x>g.end+307) {
+    if(!surface && p.x>g.end+inspectionSill) {
       const step=p.x>=g.end+330 && p.y<=perch.y
       p.stopY=step?perch.y:floor
-      p.stopX=g.end+(step?perch.x+5:299)
+      p.stopX=g.end+(step?perch.x+5:inspectionSill-8)
       p.vy=Math.min(p.vy,48)
     }
   }
+  brakingSpots(g)
   mechanicalSound('out',.57)
 }
 
@@ -226,7 +250,8 @@ export function approachStation(g,press,dt) {
     p.ground=p.y===p.stopY
     if(p.ground)p.vy=0
   }
-  const skip=age>.35 && ['confirm','j','k'].some(key=>press.has(key))
+  // The train must stop and both landings must finish before the banter.
+  const skip=age>=6.5 && ['confirm','j','k'].some(key=>press.has(key))
   if(age>=b.length || skip) {
     a.speed=0
     b.done=true

@@ -1,3 +1,4 @@
+import { panorama, drawPanorama } from './panorama.js'
 import { drawSun, drawHarbor, prepareSunArt } from './sun-art.js'
 import { ceilingGuns, drawAdmiral, fitArmor } from './admiral-art.js'
 import { buildHoist, drawHoist, gantry } from './hoist-art.js'
@@ -162,10 +163,8 @@ export function prepareSoloScene(game,image,{props,backgrounds,extras,terrain}) 
     }
   })
   const truck=game.stageId==='harbor_breakout' ? surface(140,76,3,cargoTruck) : null
-  const seam=plates.length>1 && surface(84,288,3,c=>{
-    c.fillStyle=ramp(c,0,0,84,0,'#0000','#0002','#0008','#000d','#000')
-  }).getContext('2d')
-  return {plates,walls,access,vignette,cables,truck,extras,seam}
+  const stops=panorama(plates)
+  return {plates,walls,access,vignette,cables,truck,extras,stops}
 }
 
 // The convoy backs up to the pier and departs once the rifle is issued.
@@ -289,32 +288,15 @@ export function drawSoloDistance(c,g,cam,reduced) {
   if(g.rail)return railDistance(c,g,cam,reduced)
   const {time:t,image,stageId:id}=g
   rect(c,'#112039',-8,-8,528,304)
-  for (const plate of image.plates) {
-    if (plate.end<=cam || plate.start>=cam+512) continue
-    const w=Math.max(512,plate.image.width*288/plate.image.height)
-    const travel=plate.end-plate.start-512
-    const shift=travel<=0?(w-512)/2:(w-512)*clamp((cam-plate.start)/travel,0,1)
-    c.save()
-    if (image.seam && plate.start>cam) {
-      // Roll the next view in at the room boundary. Only the narrow join
-      // can contain both skies; the rest of each panorama stays opaque.
-      const seam=image.seam
-      const edge=Math.round((plate.start-cam)*596/512)-84
-      seam.clearRect(0,0,84,288)
-      seam.drawImage(plate.image,-edge,0,w,288)
-      seam.globalCompositeOperation='destination-in'
-      seam.fillRect(0,0,84,288)
-      seam.globalCompositeOperation='source-over'
-      c.drawImage(seam.canvas,edge,0,84,288)
-      c.beginPath();c.rect(edge+84,0,512,288);c.clip()
-    } else if (!image.seam) {
-      c.beginPath();c.rect(plate.start-cam,0,plate.end-plate.start,288);c.clip()
-    }
-    c.drawImage(plate.image,-shift,0,w,288)
+  drawPanorama(c,image,cam,(plate,shift)=>{
     if (plate.art==='p3-cliff') cliffBoat(c,t,shift)
-    if (plate.art==='p3-horizon') drawHarbor(c,image.extras,t,reduced)
-    c.restore()
-  }
+    if (plate.art==='p3-horizon') {
+      c.save()
+      c.translate(-shift,0)
+      drawHarbor(c,image.extras,t,reduced)
+      c.restore()
+    }
+  })
   c.drawImage(image.vignette,0,0)
   if (id==='polar_prison' && g.result==='win') {
     const age=t-g.director.clearAt
@@ -936,7 +918,7 @@ export function drawSceneUnit(c,e,t,g,reduced=false) {
     if (elite) {
       const tagText=kind==='guardian'?(e.open?'撤盾':e.rush && !e.rush.stopped?'盾冲':'举盾'):tiny?'耐受 '+e.hp:e.armorRule==='stripped'?'破甲':'免伤'
       const label=kind==='warden' && e.armorRule==='stripped'?'破甲 ×2.5':tagText
-      const center=kind==='warden'||kind==='guardian'?clamp(x,g.camera+66,g.camera+446):x
+      const center=kind==='warden'||kind==='guardian'?clamp(x,g.displayCamera+66,g.displayCamera+446):x
       tag(c,labels[kind]+' · '+label,center,top-10,color)
     }
   }

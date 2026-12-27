@@ -586,12 +586,9 @@ export function paintScene(c,g,low) {
     if (reverseShots[action] && g.phase==='meeting') bubble(c,pilot,text,x,top,pilot==='qin'?x-147:x+147,y+15,true)
     else bubble(c,pilot,text,x,top,x,y-3,true)
   }
-  if(set==='launch') {
-    if(g.hold)rect(c,'#ffcc6a',376,283,123*g.hold/120,1.4)
-    return
-  }
+  if(set==='launch')return
   label(c,set==='gorge' && g.phase==='approach'?'白礁山口　 · 　飞越山谷':g.phase==='meeting'?'南堤会面　 · 　准许离队':g.phase==='intro'?'白礁南堤　 · 　破晓':'雾口渡台　 · 　最后一枪',
     12,276,8.2,'#f4cf88')
-  label(c,'Enter  继续    ·    长按跳过本段',499,276,7.8,'#b7c4d3','right')
+  if(g.canAdvanceLine)label(c,'Enter  下一句    ·    长按跳过对白',499,276,7.8,'#b7c4d3','right')
   if (g.hold) rect(c,'#ffcc6a',376,283,123*g.hold/120,1.4)
 }

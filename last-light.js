@@ -1,11 +1,12 @@
-// Combat and its score are already final. The film owns no progress:
-// a skip, a slow display and a normal showing leave the same checkpoint.
+// The last radio lines overlap the rising core and the answering lights.
 import { play, mechanicalSound } from './audio.js'
 import { glow, line, rect, ramp } from './render.js'
 import { admiral, clamp, deck, ease, frame, lamp, mix, oval, pilot, plate, poly } from './story-stage.js'
 import { piece } from './solo-art.js'
 import { drawFall, drawHarbor } from './sun-art.js'
 
+const crownRaised=10.66
+const luAnswered=10.22
 const bridge=[
   [.24,'snap',-.12],[.83,'metalDoor'],[1.32,'boot',.23],[2.46,'hatch'],
   [2.83,'synchronize'],[3.08,'lin','各船注意，舵交还给你们了。',2.29],
@@ -36,7 +37,8 @@ export function beginLastLight(g) {
 export function stepLastLight(g,press){
   const f=g.lastLight,t=g.time-f.at,d=g.director
   const cues=f.sea?lighthouse:bridge
-  if(t>=f.length || (t>.35 && (press.has('confirm') || press.has('j') || press.has('k')))){
+  const dialogue=t>=(f.sea?luAnswered:crownRaised)
+  if(t>=f.length || (dialogue && (press.has('confirm') || press.has('j') || press.has('k')))){
     f.done=true
     d.bubbles.clear()
     d.transmission=null
@@ -68,7 +70,7 @@ function bridgeFloor(c,g,t,low) {
   plate(c,a.window,.1,.996)
   rect(c,ramp(c,0,0,0,265,'#20042508','#16092b44','#0d071aeb'),0,0,512,288)
   if(t>7.17){
-    const u=ease(t,7.31,10.66)
+    const u=ease(t,7.31,crownRaised)
     c.save()
     c.beginPath()
     c.rect(27,28,460,176)
@@ -248,7 +250,7 @@ function signalSea(c,g,t,low) {
   const lu=g.lastLight.lu.x-g.end,lin=g.lastLight.lin.x-g.end
   oval(c,'#10172a9b',lu,238,21,4)
   oval(c,'#10172a9b',lin,238,20,4)
-  pilot(c,a,t<3.51?6:t<5.15?1:t<10.22?0:1,lu,237,68+p*18)
+  pilot(c,a,t<3.51?6:t<5.15?1:t<luAnswered?0:1,lu,237,68+p*18)
   pilot(c,a,t<3.62?15:t<5?10:t<7.46?8:14,lin,238,65+p*19)
   if(show) {
     lamp(c,lin+18,193,'#69fff6',show,.73)

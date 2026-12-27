@@ -97,7 +97,6 @@ export class StageDirector {
       }
     }
     if(game.firstFormWreck && game.sunBoards)settleSun(game,age/.81)
-    const skip = age + 1e-8 >= 0.25 && ['j', 'h', 'confirm', 'k'].some((key) => press.has(key))
     const {lines,replyPilot}=game.bossInfo
     const boarding=game.info.model==='admiral'
     const beat=game.info.finalBattle?2.04:boarding?1.98:game.rail?railIntro.beat:game.info.duo?1.5:1.24
@@ -105,7 +104,12 @@ export class StageDirector {
     const dock=game.bossInfo.model==='welder'
     const first=game.rail?railIntro.first:boarding?1.36:dock?1.72:descend?1.26:.8
     const duration=game.rail ? railIntro.end : game.info.duo ? first+beat*lines.length : 2.9
-    if (skip || age + 1e-8 >= (this.retry ? 0.5 : duration)) {
+    // The rail eviction leads straight into deployment. The other bosses
+    // leave a dialogue-only tail after landing or transforming.
+    const actedUntil=game.rail?duration:dock?3.67:boarding?1.86:
+      game.info.finalBattle?(game.bossForm===2?4.9:1.89):1.36
+    const dialogue=!this.retry && age>=actedUntil && ['j','h','confirm','k'].some(key=>press.has(key))
+    if (dialogue || age + 1e-8 >= (this.retry ? 0.5 : duration)) {
       this.bubbles.clear()
       if(game.info.finalBattle){
         this.transmission=null
@@ -305,7 +309,7 @@ export function createStageOverlay(canvas, layer, radio, clear) {
       node.hidden = false
       const view = game.brawl ? game.brawl.view : game.rail && game.rail.view
       const zoom = view ? view.zoom : 1
-      const actorX = (cue.actor.x - (view ? view.x : game.camera)) * zoom * width / 512
+      const actorX = (cue.actor.x - (view ? view.x : game.displayCamera)) * zoom * width / 512
       const actorY = cue.actor.y - (view ? view.y : 0)
       const lift = cue.floating ? Math.min(27, (time - cue.at) * 18) : 0
       const offset = cue.actor.lift || (cue.actor.kind === 'boss' && cue.actor.info.bossSprite ? 7 - cue.actor.info.bossSprite.box[1]
@@ -339,7 +343,7 @@ export function createStageOverlay(canvas, layer, radio, clear) {
     write(lifeRate,'生命奖励 · HP × '+director.lifeRate)
     if (clear.hidden) return
     clear.classList.toggle('on-right', game.stageId==='shipwreck_dunes' ||
-      game.stageId!=='storm_bridge' && game.p.x - game.camera < 256)
+      game.stageId!=='storm_bridge' && game.p.x - game.displayCamera < 256)
     const age = time - director.clearAt - breach
     const shown = director.skipCount ? 1 : Math.max(0, Math.min(1, (age - 0.35) / 0.9))
     const beat = Math.floor(shown * 10)

@@ -595,7 +595,7 @@ function chaseControls() {
   const scene=game.scene
   const driver=game.run.driver
   const crossing=game.phase==='crossing'
-  $('skill').hidden=crossing
+  $('skill').hidden=crossing || scene && !game.canAdvanceLine
   $('skillKeys').hidden=$('chaseShield').hidden=driver || scene || crossing
   if (!driver && !scene && !crossing) $('skillHint').textContent='光盾'
   for (const [key,text] of [['j','射击'],['k','跳跃']]) {
@@ -608,7 +608,8 @@ function chaseControls() {
     $('dashTouch').textContent='L'
     return
   }
-  $('moveKeys').innerHTML=scene?'<kbd>Enter</kbd>继续 · 长按跳过':driver?'<kbd>W</kbd><kbd>S</kbd>换道':'<kbd>A</kbd><kbd>D</kbd>走台'
+  $('moveKeys').innerHTML=scene?(game.canAdvanceLine?'<kbd>Enter</kbd>下一句 · 长按跳过对白':''):
+    driver?'<kbd>W</kbd><kbd>S</kbd>换道':'<kbd>A</kbd><kbd>D</kbd>走台'
   $('aimKeys').innerHTML='<kbd>W</kbd>上 <kbd>A</kbd>+<kbd>W</kbd>左上 <kbd>S</kbd>蹲防'
   $('dashKeys').innerHTML='<kbd>Tab</kbd>切人'
   $('aimKeys').hidden=$('fireKeys').hidden=$('jumpKeys').hidden=$('weaponKeys').hidden=driver || scene
@@ -662,7 +663,7 @@ function chaseDown() {
 
 function chaseFrame(delta) {
   if (viewportDirty || displayRatio!==devicePixelRatio) fitViewport()
-  const previous=game.phase
+  const previous=game.phase,dialogue=game.canAdvanceLine
   acc+=delta
   while (acc>=1/tickRate && !game.result) {
     game.tick(keys,press)
@@ -687,7 +688,7 @@ function chaseFrame(delta) {
     } else chaseResult()
     return
   }
-  if (game.p.pilot!==displayedPilot || previous!==game.phase) {
+  if (game.p.pilot!==displayedPilot || previous!==game.phase || dialogue!==game.canAdvanceLine) {
     showPilot(game.p.pilot)
     chaseControls()
   }
@@ -980,7 +981,7 @@ function help() {
       <p><strong>留弹防空</strong>　机枪开局 30 发。三架黑隼各出场后补一箱，每箱 20 发，最多装 30 发。</p>
       <p><strong>护卫车队</strong>　三辆双层运兵车各载 60 名近卫，清完两层再打机芯。近卫需 2 发机枪或 6 发冲锋枪，护卫机 3 发或 9 发，黑隼 15 发或 45 发。</p>
       <p><strong>飞越山谷</strong>　倒计时内按提示点按 J、K 或 L。按错可以改按。错过时陆骁会抓住下方的藤。</p>
-      <p>剧情按回车逐句继续，长按一秒跳过本段。</p>`)
+      <p>南堤对话按回车逐句继续，长按一秒跳过连续对白。动作演出自动播完。</p>`)
     return
   }
   panel(
@@ -1000,7 +1001,7 @@ function help() {
     主枪贴脸 J 近战。空槽自动拾枪，<strong>Q</strong> 切换，<strong>J</strong> 使用，<strong>E</strong> 换异种枪。<br>
     命中 10 次充能，冷却 10 秒。S 散射，R 速射，G 补榴弹，+ 回血。</p>
     <p>双人关 <strong>Tab</strong> 切人，各背一枪，第 09 关末学会 <strong>U</strong> 双灯回响。<br>
-    <strong>Esc / P</strong> 暂停。档案匣特写按 J / K 跳过。</p>
+    <strong>Esc / P</strong> 暂停。档案匣特写按 J / K 收起。</p>
     <small>16 关用 Tab 切换驾驶与射击。本机自动存档，从最近的检查点续玩。</small>`
   )
 }
@@ -1160,7 +1161,7 @@ window.addEventListener('keydown', (event) => {
       }
       return
     }
-    if ((game.entering || game.brawl && game.brawl.sequence || game.rail && game.rail.board) && code === 'Enter' && !event.target.closest('button') && !event.isComposing) {
+    if (game.entering && code === 'Enter' && !event.target.closest('button') && !event.isComposing) {
       event.preventDefault()
       if (!event.repeat) press.add('confirm')
       return

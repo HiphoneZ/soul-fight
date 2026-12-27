@@ -1,6 +1,6 @@
 import { rect, line, ramp, glow, surface } from './render.js'
 import { railSprite } from './rail-atlas.js'
-import { expressLine } from './rail-route.js'
+import { expressLine, runningGauge } from './rail-route.js'
 import { recede, shellWidth, shellDepth, chassisHeight, engineLength, bearing, dimHeadlights } from './rail-engine.js'
 
 // Platforms in the yard meet the player at their front lip. Car roofs use the centre.
@@ -164,7 +164,7 @@ export function locomotive(c,art,x,rail,width,turn,front,lighting=1) {
     }
     c.restore()
   }
-  wheels((front?1:-1)*54*unit,-18*unit,true)
+  wheels(far-near,-runningGauge*unit,true)
   steelFace(c,'#160f19',near,-height-3,near+shellWidth,-height-3,
     far+shellWidth,-height-back,far+shellWidth,-10-back,near+shellWidth,-10,
     near,-10,far,-10-back,far,-height-back)

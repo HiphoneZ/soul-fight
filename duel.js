@@ -103,6 +103,12 @@ export class Duel {
     return this.info.id==='duel1' && this.phase==='intro' && this.line && this.line[0]==='林汐'
   }
 
+  // In Qin's ending Lu runs into the ring during the sixth line.
+  get canAdvanceLine() {
+    return this.phase==='intro' || this.phase==='outro' &&
+      !(this.info.ending && this.lineIndex===5 && this.lineAge<.86*60)
+  }
+
   get line() {
     if (this.phase==='fight') return this.halfLine && !this.paired?this.script.half[0]:null
     if (this.phase==='trick') return this.age>=66 && this.age<168?this.script.feint[0]:null
@@ -145,7 +151,7 @@ export class Duel {
       const k=u*u*(3-2*u)
       e.x=fromE+(pivot-fromE)*k
       p.x=fromP+(pivot+dir*50-fromP)*k
-      if (age>=30 || skip || press.has('i')) {
+      if (age>=30) {
         // Stage the throw with enough space on its landing side, even in a corner.
         e.face=dir
         p.face=-e.face
@@ -198,8 +204,12 @@ export class Duel {
         if (this.lineIndex===2 && this.lineAge===35) this.sound('latch')
       }
       const minimum=phase==='switch' ? [195,192,202,185][this.lineIndex] : 126
-      if (press.has('confirm')) this.lineIndex=this.script[phase].length
-      else if (this.lineAge>=Math.max(minimum,text.length*(this.info.ending?5.3:6.3)) || this.lineAge>7 && skip) {
+      if (this.canAdvanceLine && press.has('confirm')) {
+        const reunion=phase==='outro' && this.info.ending && this.lineIndex<5
+        this.lineIndex=reunion?5:this.script[phase].length
+        this.lineAge=0
+      } else if (this.lineAge>=Math.max(minimum,text.length*(this.info.ending?5.3:6.3)) ||
+          this.canAdvanceLine && this.lineAge>7 && skip) {
         this.lineAge=0
         this.lineIndex++
         this.sound('clearTick')

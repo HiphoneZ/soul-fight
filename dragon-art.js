@@ -1,8 +1,9 @@
 import { rect,line,glow,ramp } from './render.js'
 import { railLabel, railSprite } from './rail-atlas.js'
 import { cargoHeight,cargoWidth,dragonX,rackX,rackY,hoistTime,breach,breachTip,waveDistance,gun,discharge } from './rail-boss.js'
+import { rotary } from './rail-gun.js'
 import { floor } from './sectors.js'
-import { footboard } from './rail-freight.js'
+import { footboard, engineOffset } from './rail-freight.js'
 import { roof, railIntro, engineWidth, railLine, perch } from './rail-route.js'
 import { engineLength, shellDepth, core, bearing } from './rail-engine.js'
 import { steelFace, locomotive, drawMagnet, deployMagnet, socket } from './rail-gear.js'
@@ -16,7 +17,7 @@ const wreckAge=g=>g.rail.arrival.done?10:g.time-g.rail.arrival.at
 const scale=engineWidth/engineLength
 const pivotX=g=>g.end+dragonX+(bearing-core-shellDepth/2)*scale
 const mountY=railLine-160*scale
-const engineRear=g=>g.end+dragonX-(core+shellDepth)*scale
+const engineRear=g=>g.end+engineOffset
 
 function magnet(c,g,art,x,y,u) {
   // The shoulder follows the scaled shell. The magnetic tip remains in
@@ -424,7 +425,7 @@ export function drawDragon(c,g,reduced) {
     const elapsed=g.director.age(g)
     const progress=curve((elapsed-.32)/1.19)
     if(elapsed>.32 && elapsed<2.19) {
-      const eye=end+gun.x,sy=gun.y
+      const eye=end+gun.seatX,sy=gun.seatY
       const to=g.teammate.hp?g.teammate:g.p
       const lock=curve((elapsed-1.16)/.55)
       const goal=g.p.x+128*(1-progress)+(to.x-g.p.x)*lock
@@ -441,7 +442,7 @@ export function drawDragon(c,g,reduced) {
     c.save()
     c.globalAlpha=1-power
     c.beginPath()
-    c.ellipse(end+gun.x,gun.y,13,15,0,0,Math.PI*2)
+    c.ellipse(end+gun.seatX,gun.seatY,13,15,0,0,Math.PI*2)
     c.fillStyle='#151622d9'
     c.fill()
     rect(c,'#291e24',end+319,173,10,11)
@@ -453,7 +454,7 @@ export function drawDragon(c,g,reduced) {
   if(a.barrel || a.shock) {
     c.save()
     c.translate(end,0)
-    if(a.barrel)rotary(c,t-a.barrel.at,a.barrel,reduced)
+    if(a.barrel)rotary(c,t,a.barrel,reduced,art.rotor)
     if(a.shock)contacts(c,t-a.shock.at,reduced)
     c.restore()
   }
@@ -473,155 +474,7 @@ function light(c,x,y,red=false){
   rect(c,ink,x-4,y-3,8,6);rect(c,color,x-3,y-2,6,3);rect(c,'#fffecb',x-3,y-2,5,1)
   glow(c,color,x,y,10,7,.6)
 }
-// The sight separates to expose the rotary pack behind the running gear.
-const limit=x=>Math.max(0,Math.min(1,x))
-function fade(t,a,b){const v=limit((t-a)/(b-a));return v*v*(3-2*v)}
-function oval(c,x,y,rx,ry,fill,edge,w=1){
-  c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fillStyle=fill;c.fill()
-  if(edge){c.strokeStyle=edge;c.lineWidth=w;c.stroke()}
-}
-function tube(c,l,r,h,colors){
-  rect(c,'#100e19',l-.7,-h-1,r-l+1.4,h*2+2)
-  rect(c,ramp(c,0,-h,0,2*h,...colors),l,-h,r-l,2*h)
-  line(c,'#ffd296',.86,l,-h+.45,r,-h+.45)
-  line(c,'#151224',1,l,h-1,r,h-1)
-}
 const ink='#11101f'
-const tShots=gun.fire
-// The indexed bore on the firing line returns to y=0 at each trigger.
-// Draw the far tubes first; the same orbit continues through both rings.
-function barrelPack(c,a,t,hot,reduced) {
-  const phase=reduced?0:(Math.max(1.32,Math.min(t,3.22))-tShots[0])*
-    (Math.PI*2/3)/(tShots[1]-tShots[0])
-  const spin=fade(t,.87,1.32)*phase
-  const tubes=[]
-  for(let i=0;i<3;i++) {
-    const angle=spin+i*Math.PI*2/3
-    tubes.push({z:Math.cos(angle),y:8.8*Math.sin(angle)})
-  }
-  tubes.sort((p,q)=>p.z-q.z)
-  const gunmetal=['#fce9ca','#8e9db1','#485063','#1e182b']
-  tube(c,a+3,a+48,4.8,['#93513b','#502727','#251325'])
-  for(const {y,z} of tubes) {
-    c.save()
-    c.translate(0,y)
-    const x=a-4.2*z
-    tube(c,x,a+49,3.2,gunmetal)
-    line(c,'#242035',1.1,x+8,1,a+45,1)
-    if(hot)rect(c,'#ff8732',x+6,-2.2,12*hot,1.16)
-    for(let k=0;k<4;k++)rect(c,'#282338',x+14+k*4,-1.6,1.8,3)
-    c.restore()
-  }
-  for(const u of [a+5,a+34]) {
-    tube(c,u,u+5,13.3,['#f5d486','#be6d37','#733934','#361c31'])
-    for(const {y} of tubes)rect(c,'#311b25',u+1,y-1.4,3,2.8)
-    line(c,'#fcddb0',.86,u+.4,-12,u+.4,8)
-  }
-  oval(c,a+4,0,7.4,14.5,'#151422',ink,1.55)
-  oval(c,a+4,0,6.6,13.1,'#484252','#f0bd75',1.1)
-  oval(c,a+3,0,2.2,3.3,'#261620','#b69068')
-  for(const {y,z} of tubes) {
-    const x=a-4.2*z
-    c.save()
-    c.translate(0,y)
-    tube(c,x,x+5,3.62,gunmetal)
-    oval(c,x,0,2.85,4.49,'#8b695f','#100e1c',1.35)
-    oval(c,x-.46,0,2.26,3.37,'#0a0a15',hot>.38?'#ff702d':'#bba691',1.03)
-    if(z>.6 && hot>.45)oval(c,x-.64,0,1.43,2.3,'#ff5b18')
-    c.restore()
-  }
-}
-function rotary(c,t,{angle,distance},reduced) {
-  const open=fade(t,.3,.57)*(1-fade(t,3.76,4.05))
-  if(!open)return
-  const rotate=fade(t,.62,gun.lock)*(1-fade(t,3.24,3.8))
-  const slide=fade(t,.42,.99)*(1-fade(t,3.04,3.82))
-  const hot=fade(t,1.15,tShots[0])*(1-fade(t,2.68,3.71))
-  const orange=['#e49259','#8d4538','#562533','#2e1724']
-  const grey=['#d3b58d','#806564','#42394a','#1a1625']
-  const {x,y}=gun
-  let kick=0
-  for(const fire of tShots)if(t>=fire){
-    const age=t-fire
-    kick+=9*(1-Math.exp(-age*100))*(1-fade(age,.038,.211))
-  }
-  c.save()
-  c.translate(x,y);c.rotate(angle*rotate)
-  c.scale(1,.32+.68*open)
-  // Armored cheek plates open up and down, front ring stays seated.
-  for(const d of [-1,1]){
-    c.save();c.scale(1,d)
-    const oy=open*7
-    steelFace(c,ink,-7,6+oy,-1,1+oy,22,1+oy,28,7+oy,23,14+oy,1,14+oy)
-    steelFace(c,'#8b3b32',-5,6+oy,0,2+oy,21,2+oy,26,7+oy,22,12+oy,2,12+oy)
-    line(c,'#e58b55',1.4,-5,6+oy,1,12+oy,22,12+oy)
-    rect(c,'#27172a',1,6+oy,15,4)
-    for(let j=0;j<3;j++)rect(c,hot>.5?'#ff5218':'#b36e4b',2+5*j,7+oy,3,2)
-    c.restore()
-  }
-  oval(c,1,0,12,16,'#321f2c','#140f1d',2)
-  oval(c,0,0,10,14.8,'#151424','#dd7139',1.6)
-  if(slide>.001) {
-    const a=-(10+69*slide-kick)
-    c.save()
-    c.beginPath();c.rect(-121,-35,127,70);c.clip()
-    barrelPack(c,a,t,hot,reduced)
-    tube(c,a+39,a+45,13,orange)
-    const housing=-7-25*slide
-    tube(c,housing,3,12.6,orange)
-    steelFace(c,'#231728',housing+3,-7,housing+7,-10,0,-10,0,9,housing+7,9,housing+3,5)
-    for(let n=0;n<3;n++){
-       const px=housing+7+5*n
-       line(c,n===1?'#f9cb61':'#b78956',2.76,px,-6,px+4,1)
-    }
-    line(c,'#aa5742',1.19,housing+8,5,-6,5)
-    if(housing<-18)light(c,housing+14,6,true)
-    tube(c,housing,housing+4,14,grey)
-    rect(c,'#171324',housing+9,8,16,5)
-    line(c,'#ffba4c',1.13,housing+9,8,housing+25,8)
-    c.restore()
-    if(t>1.08&&t<tShots[0]){
-      const q=fade(t,1.08,1.48)
-      glow(c,'#ff6b13',a,0,13+q*13,12+q*8,q*.86)
-      for(let u=0;u<q*(distance-82);u+=9)line(c,'#ff7545',1.37,a-u,0,a-u-5,0)
-      if(q>.9) {
-        const at=-distance
-        for(const d of [-1,1])line(c,'#ffc661',1.15,at+8,d*5,at,d*5,at,d*10)
-      }
-    }
-    for(const [i,fire]of tShots.entries()){
-      const age=t-fire
-      if(age<0||age>.91)continue
-      if(!reduced && age<.5) {
-        const px=-15-38*age,py=10-31*age+217*age*age
-        c.save()
-        c.translate(px,py)
-        c.rotate(age*15)
-        rect(c,'#110e1b',-5,-2.3,10,4.6)
-        rect(c,'#c27d32',-4,-1.6,8,3.2)
-        rect(c,'#ffea91',-4,-1.5,8,1)
-        rect(c,'#f8bc55',2,-2.1,1.6,4.2)
-        c.restore()
-      }
-      if(age<.165){
-        const pulse=1-fade(age,.042,.165)
-        c.save();c.translate(a-4,0);c.scale(pulse,pulse)
-        glow(c,'#ff964a',-11,0,52,33,.85)
-        steelFace(c,'#f55121',2,0,-19,-14,-16,-6,-43,-2,-22,2,-29,13,-12,8)
-        steelFace(c,'#ffce52',1,-6,-15,-10,-12,-5,-36,-1,-8,8,2,4)
-        steelFace(c,'#fffede',2,4,-25,0,1,-6)
-        c.restore()
-      }
-      if(!reduced)for(let j=0;j<6;j++){
-        const px=-78-age*(28+j*7),py=-5-age*(32+7*j)+Math.sin(i+j)*5
-        c.save();c.globalAlpha=.36*(1-fade(age,.2,.78))
-        oval(c,px,py,3+age*10,2.6+age*9,j%2?'#d8bca7':'#4b4251')
-        c.restore()
-      }
-    }
-  }
-  c.restore()
-}
 
 function contacts(c,age,reduced){
   const {x,y}=perch
