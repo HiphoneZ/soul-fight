@@ -7,11 +7,11 @@ import { drawLeap } from './sprites.js'
 import { runFighter } from './footwork.js'
 import { floor } from './sectors.js'
 import { launchFrames, launchLift, launchTravel } from './martial-frames.js'
-import { brawlHealth, rearContact } from './brawl.js'
+import { brawlHealth, rearContact, deckBelow } from './brawl.js'
 import { breakout, drawBurstEffects, cleaverStrike, linCounter, twinStance, twinStrike, twinCatch } from './brawl-motion.js'
 import { flurryCooldown } from './flurry.js'
 import { shipBlade } from './shipblade.js'
-import { drawSignature, drawThrow, chestKicks, drawPursuit, fallen, techniqueFrame, techniquePose, drivePose, kneeLift } from './martial-art.js'
+import { drawSignature, drawThrow, drawSix, drawPursuit, fallen, techniqueFrame, techniquePose, drivePose, kneeLift } from './martial-art.js'
 
 const rows = {scrapper:0,baton:4,wardenGuard:8,shade:12}
 const heights = [43,40,41,46,42,30,31,41,42,43,51,37]
@@ -172,19 +172,19 @@ function fighter(c,e,t) {
   const h=e.kind==='baton'?45:e.kind==='shade'?39:41
   const x=e.x, y=e.y+14
   if (e.launch) {
-    shadow(c,x,floor,14)
+    shadow(c,x,e.launch.deck,14)
     fallen(c,e.kind,2,x,y-17,e.launch.dx,(e.launch.frame-14)*.018,1,e.hit>.035)
     rect(c,'#14162a',x-11,y-40,22,3)
     rect(c,'#ff835f',x-10,y-39,20*e.hp/e.max,1.5)
     return
   }
   if (t<e.downUntil) {
-    shadow(c,x,floor,20)
+    shadow(c,x,y,20)
     const tipping=t<e.downUntil-0.36
-    fallen(c,e.kind,tipping?2:3,x,floor-(tipping?17:8),-e.face,0,1,e.hit>0.03)
+    fallen(c,e.kind,tipping?2:3,x,y-(tipping?17:8),-e.face,0,1,e.hit>0.03)
     if (e.hp) {
-      rect(c,'#14162a',x-11,floor-26,22,3)
-      rect(c,'#ff835f',x-10,floor-25,20*e.hp/e.max,1.5)
+      rect(c,'#14162a',x-11,y-26,22,3)
+      rect(c,'#ff835f',x-10,y-25,20*e.hp/e.max,1.5)
     }
     return
   }
@@ -462,9 +462,10 @@ export function drawBrawl(c,g,cam,reduced) {
   }
   if (pursuit) {
     const s=pursuit, e=s.target
-    shadow(c,p.x,floor,13)
-    shadow(c,e.x,floor,12)
-    const low=s.enemyLift<6 && s.release
+    const deck=s.flight.deck
+    shadow(c,p.x,deckBelow(g,p.x,Math.max(deck,p.y)),13)
+    shadow(c,e.x,deckBelow(g,e.x,Math.max(deck,e.y+14)),12)
+    const low=s.release && s.enemyLift+s.release.enemyDrop<6
     if(e.duelist)officerPose(c,e,low?11:s.release||s.count%2?10:9,e.x,e.y+14,e.face,e.hit>.03)
     else if (low || !s.count) {
       fallen(c,e.kind,low?3:2,e.x,e.y+(low?6:-3),s.dx,0,1,e.hit>0)
@@ -472,7 +473,8 @@ export function drawBrawl(c,g,cam,reduced) {
       c.save()
       c.translate(e.x,e.y+14)
       c.scale(-s.dx,1)
-      const pose=s.release?3:s.count%2===1?0:1
+      const falling=s.release && (!s.handFlurry || s.age>=4)
+      const pose=falling?3:s.release || s.count%2===1?0:1
       fighterFrame(c,'flurry-impact'+(rows[e.kind]+pose),0,0,pose===3?30:36,.49,e.hit>.03)
       c.restore()
     }
@@ -510,8 +512,8 @@ export function drawBrawl(c,g,cam,reduced) {
       const pos=e.x+dx*launchTravel*(age-flight.frame)/launchFrames
       const x=Math.max(g.room.x0+18,Math.min(pos,g.room.x1-18))
       c.globalAlpha=1-ease((flight.frame+elapsed-launchFrames+3)/12)
-      shadow(c,x,floor,14)
-      fallen(c,e.kind,age<launchFrames?2:3,x,floor-h-(age<launchFrames?17:8),dx,(age-14)*.018,1,false)
+      shadow(c,x,deckBelow(g,x,flight.deck),14)
+      fallen(c,e.kind,age<launchFrames?2:3,x,flight.deck-h-(age<launchFrames?17:8),dx,(age-14)*.018,1,false)
       c.restore()
       continue
     }
@@ -541,7 +543,7 @@ export function drawBrawl(c,g,cam,reduced) {
   }
   else if (toss) drawThrow(c,toss,toss.target.kind,floor,tint(b),toss.target.hit>0.04,reduced,belt)
   else if (pursuit) drawPursuit(c,pursuit,p.pilot,tint(b),p.x,p.y,1,reduced,belt)
-  else if (flurry) chestKicks(c,flurry,p.pilot,tint(b),p.x,p.y,1,reduced,belt)
+  else if (flurry) drawSix(c,flurry,p.pilot,tint(b),p.x,p.y,1,reduced,belt)
   else if (p.hp) {
     if (g.result==='win') {
       c.save();c.translate(p.x,p.y)
@@ -612,7 +614,7 @@ export function drawBrawlHud(c,g,reduced) {
     rect(c,'#031325ed',8,68,115,17)
     c.font='bold 8.7px "Microsoft YaHei",sans-serif'
     c.fillStyle=remaining>0?'#dbe6f9':color
-    c.fillText('连踢 / 空追',14,79)
+    c.fillText('六连 / 空追',14,79)
     c.textAlign='right'
     c.fillStyle=color
     c.fillText(remaining>0?Math.ceil(remaining)+' 秒':'就绪',114,79)
@@ -632,8 +634,9 @@ export function drawBrawlHud(c,g,reduced) {
     c.fillStyle=b.call.color
     c.strokeStyle='#091027'
     c.lineWidth=3
-    c.strokeText(b.call.label,256,104)
-    c.fillText(b.call.label,256,104)
+    const y=b.call.below?213:104
+    c.strokeText(b.call.label,256,y)
+    c.fillText(b.call.label,256,y)
   }
   if (b.wave && !b.cleared && g.room.waves.length>1) {
     rect(c,'#09182cdd',379,32,94,14)

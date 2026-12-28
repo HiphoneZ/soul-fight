@@ -13,6 +13,7 @@ import { dunePlate, drawCover, sandWake } from './dune-art.js'
 import { paintTerrain, terrainArt } from './terrain-art.js'
 import { canopy } from './rope-entry.js'
 import { surface, line, glow, ramp, rect } from './render.js'
+import { prepareSix } from './martial-art.js'
 import { readArt, prepareAtlas, piece, fighterFrame } from './solo-art.js'
 import { drawHero, drawRobot } from './sprites.js'
 import { loadReactorScene, prepareProps, prop, slidingDoors } from './reactor-art.js'
@@ -45,7 +46,7 @@ export async function loadSoloScene(info) {
   const names = [...new Set(info.rooms.map(r=>r.art))].filter(name=>name!==info.art)
   const sheets = info.mode==='brawl'
     ? ['tech-'+info.pilot,'wheel-'+info.pilot,'combos-'+info.pilot,
-      'officer-steps','p4-form','toss-crew','toss-'+info.pilot,'officer-falls','chest-recoil','flurry-impact','flurry-'+info.pilot,'chest-kicks','aerial-strikes',
+      'officer-steps','p4-form','toss-crew','toss-'+info.pilot,'officer-falls','chest-recoil','flurry-impact','flurry-'+info.pilot,'aerial-strikes',
       'crew','boarders','sidearms',...(info.blade==='cleaver'
         ? ['pier-captain','lu','dao','staff','jab-lu','backfist-lu','steel-lu','burst-lu','burst-dao','torrent-kick','torrent-lu','torrent-cross','torrent-crew']
         : ['ice-instructor','instructor-recoil','lin','lin-counters','crosscut-lin','burst-lin','burst-twin','twin-step','twin-cut','twin-edge','twin-kick','twin-flow',
@@ -87,6 +88,7 @@ export async function loadSoloScene(info) {
     Promise.all(names.map(async(name)=>[name,await sceneImage(name)])),
     Promise.all(Object.entries(extra).map(async([key,file])=>[key,await sceneImage(file)])),
     terrainArt(info.stageId,readArt),loadAccessArt(info.stageId),
+    info.mode==='brawl' && prepareSix(info.pilot),
     ...['works','gear',...sheets].map(prepareAtlas)
   ])
   return { props, terrain, extras:Object.fromEntries(extras), backgrounds:Object.fromEntries(pairs) }

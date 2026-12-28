@@ -578,8 +578,8 @@ function arenaPause() {
     <p>J 连拳，K 连腿。按住方向再出招，前后随朝向互换。<br>
     前 + J 突进　前 + K 飞膝　后 + J 回身重击　后 + K 转身挑踢<br>
     W + J 下砸　W + K 跳踢　S + J 对空　S + K 扫腿<br>
-    近身前 + W + K 连踢。后 + K 挑空后，W + J / K 追击，再点 J 或 K 可混合追至三次。<br>
-    挑空后前 + W + J / K 自动三击 / 六踢，与地面连踢共用 15 秒冷却。<br>
+    近身按前 + W + J，陆骁连打六拳，林汐连出六掌。换成 K 连踢六脚。<br>
+    后 + K 挑空后，W + J / K 可混合追击三次。带前方向自动追打六次，与地面六连共用 15 秒冷却。<br>
     橙光重击、红光投技用 L 躲，满气按 I 必杀。</p>
     <label class="volume">♫ ${score[duel.info.id].name}
       <input type="range" id="volume" aria-label="背景音乐音量" min="0" max="100" value="${musicVolume}">
@@ -993,8 +993,8 @@ function help() {
     <strong>W + J / K</strong> 下砸 / 跳踢破蹲防　<strong>S + J / K</strong> 对空 / 扫腿破站防<br>
     <strong>L</strong> 红光命中前闪避处决，看到圆环再点 J 追杀附近一人。<br>
     <strong>I</strong> 满气大招，受击时也能用。陆骁向前冲撞，持刀时旋进，可用 A / D 折返一次。林汐借力连踢，持双刃后穿阵破隐，收刀时同时斩中多人。<br>
-    <strong>前 + W + K</strong> 近身连踢。<strong>后 + K</strong> 挑空后按 W + J / K 追击，继续点 J 或 K，最多三次。<br>
-    挑空后按前 + W + J / K 自动三击 / 六踢，与地面连踢共用 15 秒冷却。<br>
+    近身按 <strong>前 + W + J</strong> 连打六拳或六掌，换 K 连踢六脚。<strong>后 + K</strong> 挑空后，W + J / K 可混合追击三次。<br>
+    挑空后按前 + W + J，空手追六拳或六掌，持刃追三斩。前 + W + K 追六脚。自动连段共用 15 秒冷却。<br>
     击败关底精英，靠近箱子重新按 J 开箱，方向键选枪，J 确认。</p>
     <p><strong>持枪关</strong>　A / D 移动，W / S 瞄准，J 连射，K 或空格二段跳。<br>
     <strong>S + K</strong> 跳下平台　<strong>L</strong> 冲刺　<strong>H</strong> 追踪榴弹　<strong>I</strong> 光盾 / 隐身<br>

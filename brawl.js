@@ -128,7 +128,10 @@ function addRage(g, amount) {
 }
 
 function banner(g, label, color = '#ffe093') {
-  g.brawl.call = { label, color, until:g.time+0.72 }
+  // Keep the label on one side of the action for its entire lifetime.
+  const {brawl:b,p}=g
+  const deck=b.pursuit?b.pursuit.flight.deck:b.flurry?b.flurry.deck:p.ground?p.y:floor
+  b.call = { label, color, until:g.time+0.72, below:deck<floor }
 }
 
 // Count deliberate picks within this one opened crate. Navigating, pausing
@@ -507,7 +510,10 @@ function resolveStrike(g,a) {
     }
     scatter(g,e,stunned?7:back?49:knock?38:push,stunned?0.8:heavy?0.48:0.27)
     if (name==='recoil') {
-      e.launch={frame:0,initial:Math.max(0,floor-14-e.y),dx:a.face}
+      // The upward kick can catch a jumping attacker on a high platform.
+      // Keep both arcs relative to the same takeoff surface.
+      const deck=p.y
+      e.launch={frame:0,deck,initial:deck===floor?Math.max(0,floor-14-e.y):deck-14-e.y,dx:a.face}
       e.jump=null
       e.slide=0
       e.charging=false
@@ -537,10 +543,30 @@ function resolveStrike(g,a) {
   }
 }
 
+export function deckBelow(g,x,y) {
+  let deck=floor
+  for(const s of g.room.platforms) {
+    if (s.y>=y && s.y<deck && x>=s.x-4 && x<=s.x+s.w+4) deck=s.y
+  }
+  return deck
+}
+
+// Street enemies return to the main deck after recovering on a shelf.
+// Reuse the descending half of their jump, without granting a new attack.
+function leaveShelf(g,e) {
+  const y=e.y+14
+  if(y>=floor)return
+  const rest=deckBelow(g,e.x,y)===y?e.stun:0
+  e.jump={at:g.time+rest,height:floor-y,descending:true}
+}
+
 function startPursuit(g,a) {
   const {p,brawl:b,room:r}=g
   const s=b.pursuit=pursuitTrack(a.lifted,a.face,a.follow,a.auto && g.time>=b.flurryReadyAt,
     b.lin,Boolean(b.blade),p.x,r.x0+18,r.x1-18,1,3)
+  const deck=s.flight.deck
+  s.fromY=p.y
+  if(deck<floor)s.dropAt=x=>deckBelow(g,x,deck)-deck
   s.target.launch=null
   s.target.swing=null
   s.target.hit=0
@@ -558,9 +584,10 @@ function advancePursuit(g,dt,press) {
   queuePursuit(s,press)
   const impact=stepPursuit(s,dt*60)
   p.x=s.x
-  p.y=floor-s.lift
+  const deck=s.flight.deck
+  p.y=deck-s.lift+(s.fromY-deck)*Math.max(0,1-s.frame/s.start)
   e.x=s.ex
-  e.y=floor-14-s.enemyLift
+  e.y=deck-14-s.enemyLift
   e.hit-=dt
   if (s.sequence && s.count)p.safe=Math.max(p.safe,dt*2)
   if (impact) {
@@ -576,7 +603,7 @@ function advancePursuit(g,dt,press) {
     addRage(g,pursuitEnergy(s))
     b.hitstop=(last?5:s.sequence?1.5:3)/60
     g.shake=last?2.8:1
-    g.burst(e.x-s.dx*7,e.y-8,last?12:6,b.lin?'#b5ffff':'#ffb754')
+    g.burst(e.x-s.dx*7,e.y-(s.handFlurry?11:8),last?12:6,b.lin?'#b5ffff':'#ffb754')
     play(s.armed && s.last==='j'?'blade':last?'hammerHit':s.last==='j'?'jab':'heavy')
   }
   if (!s.done)return
@@ -589,25 +616,26 @@ function advancePursuit(g,dt,press) {
     e.downUntil=t+.28
     e.stun=.37
     e.readyAt=t+.58
+    leaveShelf(g,e)
     if(e.duelist)resetOfficer(e,t)
   }
 }
 
-function kickBeat(g,e,damage,last) {
+function flurryBeat(g,e,damage,last) {
   const {brawl:b,time:t,p}=g
-  const {guarded,count}=b.flurry
+  const {guarded,count,form}=b.flurry
   const tone=guarded?'#94e6ff':b.lin?'#75fff5':'#ffc250'
   if (guarded) e.guardHit=t
   hit(g,e,damage,'flurry')
   if (count===1) {
-    g.emit('flurryLanded',{})
-    banner(g,'凌空连环踢',tone)
+    if(form.button==='k')g.emit('flurryLanded',{})
+    banner(g,form.label,tone)
   }
   addRage(g,guarded?1:2)
   g.burst(e.x-p.face*9,e.y-12,last?18:6,tone)
   b.hitstop=last?5/60:1/60
   g.shake=last?3.6:1.3
-  play(guarded?'armorPing':last?'hammerHit':count%2?'jab':'heavy')
+  play(guarded?'armorPing':last?'hammerHit':form.button==='j'||count%2?'jab':'heavy')
 }
 
 const singleLimit={captain:3,instructor:3,scrapper:2.6,baton:2.5,wardenGuard:2,shade:2}
@@ -833,6 +861,8 @@ function playerStep(g,dt,keys,press) {
       if (keys.has('j') || press.has('j')) start.follow='j'
       else if (keys.has('k') || press.has('k')) start.follow='k'
       start.auto=dx===start.face || press.has(start.face>0?'d':'a')
+    } else if(start.follow && keys.has('w') && keys.has(start.follow) && press.has(start.face>0?'d':'a')) {
+      start.auto=true
     }
     if (start.follow && t-start.at>=start.end) return startPursuit(g,start)
   }
@@ -960,14 +990,15 @@ function enemyStep(g,e,dt,tokens) {
     const lift=e.launch
     lift.frame=Math.min(launchFrames,lift.frame+dt*60)
     e.x=clamp(e.x+lift.dx*launchTravel*dt*60/launchFrames,r.x0+18,r.x1-18)
-    e.y=floor-14-(lift.fall ? lift.initial*(1-(lift.frame/launchFrames)**2) : launchLift(lift.frame,lift.initial,1))
+    e.y=lift.deck-14-(lift.fall ? lift.initial*(1-(lift.frame/launchFrames)**2) : launchLift(lift.frame,lift.initial,1))
     if (lift.frame===launchFrames) {
       e.launch=null
       e.downUntil=t+.28
       e.stun=.37
       e.readyAt=t+.58
       if(e.duelist)resetOfficer(e,t)
-      g.burst(e.x,floor-1,4,'#c1b4a3')
+      leaveShelf(g,e)
+      g.burst(e.x,e.y+13,4,'#c1b4a3')
       play('stomp')
     }
     return
@@ -982,9 +1013,11 @@ function enemyStep(g,e,dt,tokens) {
     return
   }
   if (e.jump) {
-    const u=clamp((t-e.jump.at)/0.93,0,1)
-    e.y=234-e.jump.height*Math.sin(Math.PI*u)
+    const start=e.jump.descending?.5:0
+    const u=clamp(start+(t-e.jump.at)/0.93,start,1)
+    e.y=floor-14-e.jump.height*Math.sin(Math.PI*u)
     if (u===1) e.jump=null
+    else if(start)return
   } else e.y=234
   if (e.stun>0) return
   if (e.swing) {
@@ -1013,7 +1046,7 @@ function enemyStep(g,e,dt,tokens) {
           // A third fighter may interrupt a manual string. Let both fall
           // from their current heights, without granting another launcher.
           const s=b.pursuit
-          if(s.target.hp)s.target.launch={frame:0,initial:s.enemyLift,dx:s.dx,fall:true}
+          if(s.target.hp)s.target.launch={frame:0,deck:floor,initial:floor-14-s.target.y,dx:s.dx,fall:true}
           b.pursuit=null
           p.vy=65
         }
@@ -1086,8 +1119,11 @@ export function stepBrawl(g,dt,keys,press) {
     else if (b.signatureMove) advanceSignature(g,dt)
     else if (b.toss) advanceThrow(g,dt)
     else if (b.flurry) {
-      advanceFlurry(g,dt,(e,damage,last)=>kickBeat(g,e,damage,last))
-      if(!b.flurry && moving.target.duelist && moving.target.hp && !moving.guarded)resetOfficer(moving.target,t)
+      advanceFlurry(g,dt,(e,damage,last)=>flurryBeat(g,e,damage,last))
+      if(!b.flurry && moving.target.hp) {
+        leaveShelf(g,moving.target)
+        if(moving.target.duelist && !moving.guarded)resetOfficer(moving.target,t)
+      }
     }
     else queueWave(g)
     const tokens={used:g.enemies.filter((e)=>e.swing && e.hp>0).length,limit:b.rage===100?5:2}

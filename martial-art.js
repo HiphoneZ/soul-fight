@@ -1,6 +1,5 @@
-import { kickLift } from './flurry.js'
 import { chainBeats } from './chain-punch.js'
-import { fighterFrame } from './solo-art.js'
+import { fighterFrame, readArt } from './solo-art.js'
 import { glow, line } from './render.js'
 
 const ease=n=>Math.max(0,Math.min(1,n))
@@ -100,45 +99,83 @@ function arc(c,x,y,r,from,to,width,color) {
 }
 
 const jacket=pilot=>pilot==='lin'?8:0
-const boots=[.55,.39,.56,.40,.60,.45,.58,.41,.61,.43,.60,.43,.6,.45,.61,.43]
+// Each pilot has one 12 × 12 sheet. Top six rows are the walking kicks,
+// bottom six the jab / palm string. The pelvis stays at (135,143) within
+// each 288px cell, including the crouch, the crossing pose and the landing.
+const sixSheets={}
+export async function prepareSix(pilot) {
+  if (!sixSheets[pilot]) sixSheets[pilot]=await createImageBitmap(await readArt('sky-six-'+pilot))
+}
 
-// The planted opponent supplies the contact point. Alternate knee, heel,
-// other knee, other heel without moving the pelvis up and down each time.
-export function chestKicks(c,s,pilot,tone,x,y,scale,reduced,carry) {
-  const pose=!s.count ? 0 : s.count%2 ? s.age<4.5 ? 1 : 2 : s.age<4.5 ? 3 : 0
-  const index=jacket(pilot)+(carry?4:0)+pose
-  const contact=s.guarded?'#82d3ff':tone
+// A drop past a platform extends the fall but not the attack. Keep the
+// last planted pose for contact with the lower deck.
+function recoveryAge(s) {
+  const r=s.release
+  return (s.frame-r.at)*r.recovery/r.duration
+}
+
+function sixFrame(s) {
+  // A KO can end the move on any blow. Leave that pose through hitstop,
+  // then tuck and land without playing any of the unearned strikes.
+  if(s.release && !s.form && s.count===6)return 53+Math.floor(recoveryAge(s))
+  if (s.release && s.count<6) {
+    const age=s.form?s.frame-s.release.at:recoveryAge(s)
+    if (s.release.miss) return 57+Math.floor(age)
+    if (age>2) return 57+Math.floor((age-2)*13/15)
+  }
+  return Math.min(70,Math.floor(s.frame+1e-7))
+}
+
+function sixImpact(c,tone,age,last,palms,reduced) {
+  const life=1-age/(last?6:4)
+  if (life<=0)return
+  c.save()
+  c.globalAlpha*=life
+  const r=(last?9:6)*(1.45-life*.5)
+  if(palms && last) {
+    for(const y of [-2.5,2.5])glow(c,tone,0,y,6,4,.44)
+    if (!reduced) {
+      c.beginPath()
+      c.ellipse(0,0,r*.4,r,-.09,0,Math.PI*2)
+      c.lineWidth=.85
+      c.strokeStyle=tone
+      c.stroke()
+    }
+  } else glow(c,tone,0,0,9,8,.45)
+  if (palms && last) c.globalAlpha*=.55
+  for(let i=0;i<(reduced?3:6);i++){
+    c.rotate(2.59)
+    line(c,i%2?'#fffce9':tone,.82,1.5,0,r,0)
+  }
+  c.restore()
+}
+
+// Both modes supply the actual hip track. A launched opponent travels on
+// the pursuit arc, while the grounded version reserves room for the feet.
+export function drawSix(c,s,pilot,tone,x,y,scale,reduced,carry) {
+  const ground=!!s.form,hand=!ground || s.form.button==='j',lin=pilot==='lin'
+  const frame=sixFrame(s),index=frame+(hand?72:0)
+  const size=lin?.19:.18
+  const extension=ease(frame/9)*ease((70-frame)/8)
+  const hip=16.5-(ground?(lin?2.8:1.7)+(scale>1?3:0):0)*extension
   c.save()
   c.translate(x,y)
   c.scale(s.dx*scale,scale)
-  if (s.release && s.age>=12) {
-    if (carry) carry(c)
-    fighterFrame(c,'flurry-'+pilot+11,0,0,34,.49)
-  } else {
-    const height=[35,32,34,33][pose]
-    fighterFrame(c,'chest-kicks'+index,0,pose%2?0:1,height,boots[index])
-  }
-  if(s.count && s.age<5) {
-    const u=1-s.age/5
-    const radius=s.count===6?9:6
-    c.globalAlpha*=u
-    glow(c,contact,23,-12,13,11,.42)
-    c.translate(23,-12)
-    for(let i=0;i<(reduced?3:7);i++){
-      c.rotate(2.69)
-      line(c,i%2?'#fffbe7':contact,.9,2,0,radius*(1.4-u*.5),0)
-    }
-  }
-  c.restore()
-  if (!reduced && s.count && s.age<7) {
+  c.translate(0,-hip)
+  if(carry){
     c.save()
-    c.translate(x+30*s.dx*scale,y+kickLift(s.frame)*scale)
-    c.scale(s.dx*scale,scale)
-    c.globalAlpha=1-s.age/7
-    line(c,'#f5d7b4',.75,6,0,12+2*s.age,-1)
-    line(c,'#b89e8b',.6,12,-1,14+1.5*s.age,-3)
+    c.translate(0,18)
+    carry(c)
     c.restore()
   }
+  c.drawImage(sixSheets[pilot],index%12*288,Math.floor(index/12)*288,288,288,
+    -135*size,-143*size,288*size,288*size)
+  if(s.count && s.age<6){
+    const reach=hand?(lin?s.count%2?21.6:23:24.5):lin?24:24.8
+    c.translate(reach,hand && lin?-2.6:-3.2)
+    sixImpact(c,s.guarded?'#82d3ff':tone,s.age,s.count===6,hand && lin,reduced)
+  }
+  c.restore()
 }
 
 // A hip pivot per drawing keeps the fighter in place while the two feet
@@ -149,7 +186,10 @@ const strikes = [3,5,7,8,3,10]
 const chambers = [4,6,4,6,9]
 function kickFrame(s) {
   if (!s.count) return s.frame<3?0:s.frame<6?1:2
-  if (s.release) return s.age<6?strikes[s.count-1]:s.age<14?1:11
+  if (s.release) {
+    const age=recoveryAge(s)
+    return age<6?strikes[s.count-1]:age<14?1:11
+  }
   return s.age<4.2?strikes[s.count-1]:chambers[s.count-1]
 }
 
@@ -188,11 +228,12 @@ export function flyingKicks(c,s,pilot,tone,x,y,scale,reduced,carry) {
 const airAnchors=[.47,.35,.32,.42,.6,.34,.28,.3,.52,.4,.42,.44,.52,.51,.4,.4]
 const airHeights=[34,33,35,34,34,36,34,36,34,33,34,33,35,39,35,35]
 export function drawPursuit(c,s,pilot,tone,x,y,scale,reduced,carry) {
+  if(s.handFlurry)return drawSix(c,s,pilot,tone,x,y,scale,reduced,carry)
   if(s.sequence && s.last==='k')return flyingKicks(c,s,pilot,tone,x,y,scale,reduced,carry)
   c.save()
   c.translate(x,y)
   c.scale(s.dx*scale,scale)
-  const reset=s.release && s.frame-s.release.at>9
+  const reset=s.release && recoveryAge(s)>9
   const contact=s.count && s.age<6
   const row=jacket(pilot)+(s.armed?4:0)
   if(reset) {

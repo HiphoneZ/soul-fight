@@ -7,7 +7,7 @@ import { routeBuilding } from './entry-art.js'
 import { fighterFrame, prepareAtlas, readArt } from './solo-art.js'
 import { glow, line, rect, ramp, surface } from './render.js'
 import { artifacts } from './artifacts.js'
-import { drawSignature, fallen, chestKicks, drawPursuit, drawThrow, techniqueFrame, techniquePose, drivePose, isTechnique, kneeLift } from './martial-art.js'
+import { drawSignature, fallen, prepareSix, drawSix, drawPursuit, drawThrow, techniqueFrame, techniquePose, drivePose, isTechnique, kneeLift } from './martial-art.js'
 
 const ground=248
 const clamp=(v,l,r)=>Math.max(l,Math.min(r,v))
@@ -20,7 +20,7 @@ const textFont=' "Microsoft YaHei", sans-serif'
 
 export async function prepareDuel(info) {
   const sheets=['p4-act','p4-form','p4-'+info.skin,info.hero,
-    'tech-'+info.hero,'chest-kicks','aerial-strikes','flurry-'+info.hero,'toss-'+info.hero,'toss-rivals','chain-'+info.hero,'chain-rivals']
+    'tech-'+info.hero,'aerial-strikes','flurry-'+info.hero,'toss-'+info.hero,'toss-rivals','chain-'+info.hero,'chain-rivals']
   if (info.hero==='lu') sheets.push('jab-lu','backfist-lu','combos-lu','wheel-lu','torrent-kick','torrent-lu','torrent-cross','torrent-rivals')
   if (info.skin==='anchor') sheets.push('p4-shen','anchor-press','anchor-open','breakfall')
   if (info.skin==='mist') sheets.push('mist-current')
@@ -29,7 +29,8 @@ export async function prepareDuel(info) {
     sheets.push('spin-lin','spin-rivals','swallow-vault','swallow-strike','swallow-rivals','lin-counters','combos-lin','wheel-lin')
   if (info.ending) sheets.push('lin','chain-lin','tech-lin','flurry-lin','toss-lin','p4-staff','p4-lesson')
   const [scene,prize,coat]=await Promise.all([readArt('p4-'+info.art),readArt('artifact-'+info.artifact.toLowerCase()),
-    info.ending ? readArt('pilot-change') : null,prepareRunners(), ...sheets.map(prepareAtlas)])
+    info.ending ? readArt('pilot-change') : null,prepareRunners(),
+    prepareSix(info.hero),info.ending && prepareSix('lin'), ...sheets.map(prepareAtlas)])
   const card=surface(96,96,3,c=>{
     c.imageSmoothingQuality='high'
     c.drawImage(prize,0,0,96,96)
@@ -318,6 +319,22 @@ function actor(c,f,d,reduced) {
   }
 }
 
+// Keep the chest facing the incoming hands. The launch pose leads into the
+// first contact, then each blow rocks the torso before the final fall.
+function airRecoil(c,a,e,rival) {
+  const [row,,height]=reactions[rival]
+  const elapsed=a.release?a.frame-a.release.at:0
+  const punch=ease(a.age/5)
+  const sway=Math.sin(Math.PI*punch)
+  const fall=ease(elapsed/5)
+  c.save()
+  c.translate(e.x+a.dx*(4*sway+6*fall),ground-e.y-height*.46)
+  c.scale(a.dx,1)
+  c.rotate(-.36+.24*sway+.69*fall)
+  fighterFrame(c,'chain-rivals'+(row+1),0,height*.5,height,.54)
+  c.restore()
+}
+
 function paired(c,d,reduced) {
   const {p,e,toss,signatureMove,flurry:s}=d
   const rival=e.skin==='anchor' && e.half?'shen':e.skin
@@ -326,7 +343,11 @@ function paired(c,d,reduced) {
   if (d.pursuit) {
     const a=d.pursuit
     const low=a.release && a.enemyLift<9
-    fallen(c,rival,low?3:a.release?2:1,e.x,ground-e.y-(low?17:39),a.dx,a.release?0:-.16,2.1,e.hit>2)
+    if(a.handFlurry && a.count && (!a.release || a.age<5))airRecoil(c,a,e,rival)
+    else {
+      const pose=low?3:a.release || a.handFlurry?2:1
+      fallen(c,rival,pose,e.x,ground-e.y-(low?17:39),a.dx,a.release?0:-.16,2.1,e.hit>2)
+    }
     drawPursuit(c,a,p.skin,p.color,p.x,ground-p.y,2.1,reduced)
     return
   }
@@ -358,7 +379,7 @@ function paired(c,d,reduced) {
     arc(c,-1,0,41,-1.06,1.06,s.age<2?'#fff':'#7ecaff',s.age<2?1.85:1.1)
     c.restore()
   }
-  chestKicks(c,s,p.skin,p.color,p.x,ground-p.y,2.08,reduced)
+  drawSix(c,s,p.skin,p.color,p.x,ground-p.y,2.1,reduced)
 }
 
 function columns(c,d,reduced) {
@@ -802,7 +823,7 @@ function hud(c,d,reduced) {
     if (e.comboTime && e.combo>=2) words(c,e.combo+' HITS!',483,hitY,15.5,'#ffb891','right',true)
     if (d.flurryWait && (!d.halfLine || d.toss || d.signatureMove)) {
       rect(c,'#091326de',16,45,105,14)
-      words(c,'连踢 / 空追   '+Math.ceil(d.flurryWait/60)+' 秒',68,55,8.6,p.color)
+      words(c,'六连 / 空追   '+Math.ceil(d.flurryWait/60)+' 秒',68,55,8.6,p.color)
       rect(c,p.color,17,59,103*(1-d.flurryWait/(flurryCooldown*60)),1)
     }
   }

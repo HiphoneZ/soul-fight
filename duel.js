@@ -7,7 +7,7 @@ import { throwInput, throwTrack, sampleThrow } from './grapple.js'
 import { airStrike, groundStrike, isAirStrike, kickStart, punchStart,
   launchFrames, launchLift, launchTravel } from './martial-frames.js'
 import { pursuitTrack, queuePursuit, stepPursuit, releasePursuit, pursuitDamage, pursuitEnergy } from './pursuit.js'
-import { beats, flurryCooldown, flurryInput, kickLift, chestGap, retreat } from './flurry.js'
+import { flurryForm, flurryOpener, flurryCooldown, flurryInput, kickLift, retreat } from './flurry.js'
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const ring=x=>clamp(x,36,476)
@@ -65,7 +65,8 @@ export class Duel {
     this.plan=null
     this.buffer=null
     this.clinch=this.pursuit=this.signatureMove=this.toss=this.flurry=this.finisher=null
-    this.signatureIntent=this.kickIntent=this.flurryWait=0
+    this.signatureIntent=this.flurryWait=0
+    this.flurryIntent=null
     this.jumpAt=-10
     this.throwIntent=false
     this.idle=this.freeze=this.shake=this.bannerTime=0
@@ -279,7 +280,7 @@ export class Duel {
     if (this.canStartSignature() && signatureKeys(lin,keys,this.p.face)===4) {
       if (signatureEdge(lin,press,this.p.face)) {
         this.signatureIntent=this.p.face
-        this.kickIntent=0
+        this.flurryIntent=null
         this.throwIntent=false
         this.buffer=null
       }
@@ -295,7 +296,11 @@ export class Duel {
     }
     if (key==='i' || key==='l') return
     if (throwInput(keys,press)) this.throwIntent=true
-    if (flurryInput(keys,press,dx)) this.kickIntent=dx
+    const button=flurryInput(keys,press,dx)
+    if (button) {
+      if (this.e.launch && this.buffer && this.buffer.jumpAttack) this.buffer.axis=dx
+      else this.flurryIntent={dx,button}
+    }
   }
 
   input(keys) {
@@ -766,12 +771,12 @@ export class Duel {
   }
 
   startSpecial() {
-    const {p,e,kickIntent:dx,throwIntent,signatureIntent}=this
-    this.signatureIntent=this.kickIntent=0
+    const {p,e,flurryIntent,throwIntent,signatureIntent}=this
+    this.signatureIntent=0
+    this.flurryIntent=null
     this.throwIntent=false
     if (p.stun || p.block || p.down) return
     const m=p.move
-    const early=!m || (kickStart(m.name) || m.name==='air') && !m.contact && m.age<m.start
     const lin=p.skin==='lin'
     if (signatureIntent===p.face && this.canStartSignature() && this.inReach(p.face,101) &&
         (!m || signatureOpener(lin,m.name) && !m.contact && m.age<m.start)) {
@@ -783,13 +788,15 @@ export class Duel {
       if (blocked) e.guard=true
       return
     }
-    if (dx && !this.flurryWait && early && this.inReach(dx,96) &&
+    if (flurryIntent && !this.flurryWait && this.inReach(flurryIntent.dx,96) &&
+        (!m || flurryOpener(flurryIntent.button,m.name) && !m.contact && m.age<m.start) &&
         (!p.y || p.vertical>0 && this.age-this.jumpAt<=6)) {
-      const gap=chestGap*ringScale
+      const {dx,button}=flurryIntent
+      const form=flurryForm(button,lin),gap=form.gap*ringScale
       // Reserve space for the full prone and airborne silhouettes at the rail.
       const freeSpace=(dx>0?448-p.x:p.x-64)-gap
       const start=Math.min(freeSpace,Math.max(0,(e.x-p.x)*dx-gap))
-      this.flurry={dx,from:p.x,tx:e.x,fromY:p.y,start,travel:Math.min(202,freeSpace-start),
+      this.flurry={dx,form,from:p.x,tx:e.x,fromY:p.y,start,travel:Math.min(202,freeSpace-start),
         guarded:e.guard || e.block>0,count:0,age:0,frame:0,release:false}
       this.sound('rush')
       this.onEvent('attack','flurry')
@@ -971,7 +978,7 @@ export class Duel {
       }
       e.hit=5
       this.freeze=s.release?5:s.sequence?1.5:3
-      this.impact(e.x-s.dx*15,207-e.y,p.color,s.release?13:6)
+      this.impact(e.x-s.dx*15,(s.handFlurry?187:207)-e.y,p.color,s.release?13:6)
       this.sound(s.release?'hammerHit':'jab')
       if(this.afterDamage(e,finale))return
     }
@@ -985,7 +992,8 @@ export class Duel {
 
   stepFlurry() {
     const {p,e,flurry:s}=this
-    const {dx,guarded}=s
+    const {dx,guarded,form}=s
+    const {gap,beats}=form
     const frame=s.frame+=tick
     if (s.release) {
       s.age=frame-53
@@ -1005,18 +1013,18 @@ export class Duel {
     }
     const first=Math.min(1,frame/9)
     const step=first*first*(3-2*first)
-    const travel=dx*s.travel*retreat(frame)
+    const travel=dx*s.travel*retreat(frame,beats)
     p.x=s.from+dx*s.start*step+travel
     p.y=s.fromY*(1-step)+(kickLift(frame)+3)*ringScale*step
-    e.x=s.tx+(s.from+dx*(s.start+chestGap*ringScale)-s.tx)*step+travel
+    e.x=s.tx+(s.from+dx*(s.start+gap*ringScale)-s.tx)*step+travel
     e.y=0
     s.age+=tick
     if (frame!==beats[s.count]) return
     s.age=0
     s.count++
     if (s.count===1) {
-      this.onEvent('flurryLanded')
-      this.banner('凌空连环踢',p.color)
+      if(form.button==='k')this.onEvent('flurryLanded')
+      this.banner(form.label,p.color)
     }
     s.release=s.count===beats.length
     if (s.release) s.exit=e.x
