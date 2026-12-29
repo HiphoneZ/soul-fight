@@ -4,6 +4,7 @@ import { surface, line, rect, ramp } from './render.js'
 // are drawn above the braced hands and on the loose weapon during the catch.
 const length = 34
 const tipRise = 5.25
+export const bladeBevel = Math.atan2(tipRise,length)
 
 // The wheel starts with the corner of the bevel on the deck. As the guard
 // slides through the grip, solve for the angle that keeps the tip on the steel.

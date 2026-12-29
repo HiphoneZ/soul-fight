@@ -14,6 +14,7 @@ import { createStageOverlay } from './director.js'
 import { fitBattleCanvas } from './render.js'
 import { loadReactorScene, prepareReactorBackdrop } from './reactor-art.js'
 import { loadSoloScene, prepareSoloScene } from './solo-scene.js'
+import { chooseSiege } from './prison-watch.js'
 import { armoryKey, updateArmory } from './armory.js'
 import { playDuration } from './play-stats.js'
 import { createArchive } from './archive.js'
@@ -331,7 +332,7 @@ function panel(next, title, html) {
   $('panel').dataset.mode = next
   $('heading').textContent = title
   $('content').innerHTML = html
-  $('close').hidden = ['win','lost','duelResult','loading','armory','chaseResult'].includes(next)
+  $('close').hidden = ['win','lost','duelResult','loading','armory','siege','chaseResult'].includes(next)
   const button = $('content').querySelector('button:enabled') || $('close')
   button.focus({ preventScroll: true })
 }
@@ -988,6 +989,7 @@ function help() {
     'help',
     '操作说明',
     `<p>失联 01–04 陆骁　·　破冰 05–08 林汐　·　09–15 双人　·　16 追逐</p>
+    <p><strong>06 极夜冰牢</strong>　开场在校准台按 I 隐身，三秒内穿过火网。到探照监舍可隐身贴近交班哨兵，按 E 后跟随提示。07 潜水员工具箱解锁 H 榴弹。</p>
     <p><strong>01 / 05　体术序幕</strong>　A / D 移动，拉后格挡，W 或空格跳，S 蹲。<br>
     <strong>J</strong> 拳或刃　<strong>K</strong> 腿法　<strong>前 + J / K</strong> 突进 / 飞膝　<strong>后 + J / K</strong> 回身重击 / 转身挑踢<br>
     <strong>W + J / K</strong> 下砸 / 跳踢破蹲防　<strong>S + J / K</strong> 对空 / 扫腿破站防<br>
@@ -1061,6 +1063,26 @@ function finalPhoto() {
   $('endHome').onclick=home
 }
 
+function siegePrompt() {
+  acc=0
+  const waves=game.gate.waves
+  const total=waves.reduce((sum,wave)=>sum+wave.length,0)
+  panel('siege','监舍全面警报',`
+    <div class="siege-count">第 06 关　 /　 探照监舍　 ·　 剩余生命 ${game.p.hp} / ${game.p.maxHp}</div>
+    <p>援军已封锁出口。接下来的战斗极其残酷。<br>你要独自迎战 <strong>${waves.length} 波共 ${total} 名敌人</strong>，确定继续吗？</p>
+    <div class="siege-options">
+      <button id="rewindWatch">时光倒流</button>
+      <button id="standWatch">死战不退</button>
+    </div>
+    <small>倒流将恢复监舍入口的状态，不计死亡。　← → 选择　回车确认</small>`)
+  const decide=stand=>{
+    chooseSiege(game,stand)
+    show('play')
+  }
+  $('rewindWatch').onclick=()=>decide(false)
+  $('standWatch').onclick=()=>decide(true)
+}
+
 function end() {
   const { stage, checkpoint, section, bank, score, info, p, snapshot } = game
   const routeTip = game.brawl ? '拉后挡住普通拳脚，红光临近时按 L，看到圆环再点 J。满气按 I 放大招。' : game.hasSkill ? '按住射击积攒能量。每命中 10 次，就能攒满一次' + pilots[p.pilot].skill + '。'
@@ -1110,6 +1132,17 @@ window.addEventListener('keydown', (event) => {
       document.activeElement === (event.shiftKey ? first : last)) {
       event.preventDefault()
       if (first) (event.shiftKey ? last : first).focus()
+    }
+    return
+  }
+  if (mode==='siege') {
+    event.preventDefault()
+    if (event.repeat || event.isComposing) return
+    if (code==='ArrowLeft' || code==='KeyA') $('rewindWatch').focus()
+    if (code==='ArrowRight' || code==='KeyD') $('standWatch').focus()
+    if (code==='Enter' || code==='KeyJ' || code==='Space') {
+      if (document.activeElement===$('standWatch')) $('standWatch').click()
+      else $('rewindWatch').click()
     }
     return
   }
@@ -1202,7 +1235,8 @@ for (const button of document.querySelectorAll('[data-key]')) {
   button.onpointerdown = (event) => {
     event.preventDefault()
     button.setPointerCapture(event.pointerId)
-    if (!duel && button.dataset.key==='i' && game.battlePrompt?.key==='U') press.add('u')
+    if (!duel && button.dataset.key==='i' && game.watch?.target) press.add('e')
+    else if (!duel && button.dataset.key==='i' && game.battlePrompt?.key==='U') press.add('u')
     else push(button.dataset.key)
   }
   button.onlostpointercapture = () => keys.delete(button.dataset.key)
@@ -1292,13 +1326,14 @@ function loop(now) {
         return requestAnimationFrame(loop)
       }
       game.tick(1 / tickRate, keys, press)
+      if (game.watch?.awaiting) break
       press.clear()
       acc -= 1 / tickRate
     }
     const p = game.p
     if (p.pilot !== displayedPilot) showPilot(p.pilot)
     const skill = $('skill')
-    const skillLabel = game.battlePrompt?.key === 'U' ? '组合技' : pilots[p.pilot].skill
+    const skillLabel = game.watch?.target ? '处决' : game.battlePrompt?.key === 'U' ? '组合技' : pilots[p.pilot].skill
     if (skill.textContent !== skillLabel) skill.textContent = skillLabel
     skill.classList.toggle('ready', p.ready)
     skill.classList.toggle('active', p.protected)
@@ -1321,6 +1356,7 @@ function loop(now) {
     showPersonalSkill(game,mode==='play' && !showCombo)
     game.draw(screen, 0, motionPreference.matches)
     if(showCombo)drawComboArt(screen,comboAge,game.comboOrigin.onRight,motionPreference.matches,game.comboOrigin.below)
+    if (game.watch?.awaiting) siegePrompt()
     if (mode === 'play') {
       if (game.result === 'win') {
         $('pause').hidden = $('touch').hidden = true

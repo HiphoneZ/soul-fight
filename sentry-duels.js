@@ -48,11 +48,13 @@ export function guardian(e,g,dt){
   if(n<.82){
     e.rush=null
     e.gunAngle=-.16
-  }else if(solo && e.round && n<.95 && !e.rush && gap>65 && gap<305){
+  }else if(solo && e.round && n<.95 && !e.rush && gap>65){
     const pass=clamp(e.x+e.face*Math.min(gap+69,240),r.x0+114,r.x1-64)
     const to=Math.abs(pass-p.x)<48?p.x-e.face*54:pass
-    e.rush={x:e.x,to}
-    play('hammerWind')
+    if((to-e.x)*e.face>32){
+      e.rush={x:e.x,to}
+      play('hammerWind')
+    }
   }
   if(e.rush){
     const u=unit((n-1.48)/.50)

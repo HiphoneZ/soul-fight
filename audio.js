@@ -1,3 +1,4 @@
+import { meleeCues, prepareMelee, meleeSound } from './melee-audio.js'
 import { loadRecording, playSection, fadeSection } from './battle-score.js'
 import { createAnnouncer } from './streak.js'
 import { soundscape } from './soundscape.js'
@@ -119,6 +120,7 @@ export function unlock() {
       if (name === song?.name) syncMusic()
     }
   }
+  prepareMelee(audio,activeStage)
   if (audio.state === 'suspended') audio.resume()
   syncMusic()
   syncAmbience()
@@ -239,6 +241,7 @@ export function setMusic(next, bossMusic, { reactor = false, immediate = false, 
 }
 
 export function pauseMusic() {
+  stopRewind()
   paused = true
   stopCoda()
   if (announcer) announcer.stop()
@@ -263,6 +266,7 @@ export function setStageAudio(stageId = '', room = 0, quiet = false, dark = fals
   if (stageId!=='breakwater_chase') chaseMotor(0)
   if (announcer && activeStage !== stageId) announcer.stop()
   activeStage = stageId
+  if (enabled) prepareMelee(audio,stageId)
   prepareStreak()
   const core = stageId === 'reactor_core'
   const [cutoff, level] = core ? [95 + room * 12, 0.36 + room * 0.045] : roomTone[stageId] || [126, 0]
@@ -338,6 +342,48 @@ function noiseVoice(type, frequency, volume, loop, delay = 0, length = 0) {
   return { source, filter, gain }
 }
 
+// A non-musical tape wind: moving noise band, reversed roller clicks and
+// a pair of accelerating, then braking, motor harmonics. Cache one envelope.
+let rewindBuffer, reel
+function makeReel(context) {
+  const rate=context.sampleRate
+  const buffer=context.createBuffer(1,Math.round(rate*2.4),rate)
+  const out=buffer.getChannelData(0)
+  let rotor=0, tooth=0, low=0, high=0
+  for(let i=0;i<out.length;i++){
+    const u=i/out.length
+    const speed=(1-Math.exp(-u*13))*(1-Math.pow(u,5))
+    const envelope=Math.min(1,u*38,(1-u)*22)
+    rotor+=2*Math.PI*(67+440*speed+12*Math.sin(31*u))/rate
+    tooth=(tooth+(6+22*speed)/rate)%1
+    const hiss=Math.random()*2-1
+    low+=(hiss-low)*.045
+    high+=(hiss-high)*(.1+.4*speed)
+    const pull=Math.pow(tooth,5)
+    out[i]=envelope*((high-low)*(.092+.16*pull)+.048*Math.sin(rotor)+
+      .024*Math.sin(2.018*rotor)+.048*pull*Math.sin(170*tooth))
+  }
+  return buffer
+}
+
+export function rewindSound(elapsed,duration) {
+  if(reel || !enabled || !audio || paused || document.hidden)return
+  if(!rewindBuffer)rewindBuffer=makeReel(audio)
+  const src=audio.createBufferSource()
+  src.buffer=rewindBuffer
+  src.playbackRate.value=rewindBuffer.duration/duration
+  // The stage bus is silent during the standoff. Master still obeys mute.
+  src.connect(master)
+  src.start(0,rewindBuffer.duration*elapsed/duration)
+  reel=src
+}
+export function stopRewind() {
+  if(!reel)return
+  reel.stop()
+  reel.disconnect()
+  reel=null
+}
+
 export function setTorch(active) {
   if (!audio) return
   if (active && enabled && !silence && !torch) {
@@ -352,12 +398,21 @@ export function setTorch(active) {
 }
 
 document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopRewind()
   if (document.hidden && announcer) announcer.stop()
   syncMusic()
   syncAmbience()
 })
 
 const cues = {
+  broadside:[112,27,.94,'triangle',.32],
+  pailClang:[1630,734,.24,'triangle',.085],
+  pailPour:[596,184,.6,'sine',.03],
+  tubeCrack:[390,46,.51,'sawtooth',.13],
+  gateTear:[940,91,.71,'sawtooth',.047],
+  craneStrain:[230,78,.63,'sawtooth',.042],
+  spinUp:[41,282,1,'sawtooth',.051],
+  chainRattle:[1652,319,.12,'triangle',.072],
   vineCatch:[273,84,.18,'triangle',.08],
   gorgeWind:[140,43,.54,'sine',.036],
   chaseShot:[540,67,.26,'sawtooth',.084],
@@ -441,6 +496,14 @@ const cues = {
   lost: [235, 40, 0.65, 'triangle', 0.2]
 }
 const textures = {
+  broadside:['lowpass',1060,.48,1.32],
+  pailClang:['highpass',2700,.07,.14],
+  pailPour:['bandpass',1760,.27,.65],
+  tubeCrack:['bandpass',850,.4,.47],
+  gateTear:['bandpass',1370,.19,.68],
+  craneStrain:['bandpass',690,.11,.78],
+  spinUp:['bandpass',1240,.092,1],
+  chainRattle:['highpass',3200,.074,.13],
   vineCatch:['bandpass',1070,.084,.24],
   gorgeWind:['highpass',1460,.091,.48],
   chaseShot:['bandpass',1430,.25,.27],
@@ -471,11 +534,17 @@ const textures = {
   intake: ['bandpass', 290, 0.1, 1.13],
   backfire: ['lowpass', 680, 0.31, 0.69]
 }
-export function play(cue, delay = 0) {
+export function play(cue, delay = 0, guarded = false) {
   if (!enabled || !audio || silence || document.hidden) return
   // The recorded opening accent doubles as the boss entrance cue.
   if(cue==='arrival' && active && active.recorded && musicVolume>=25)return
-  field.fight(cue)
+  const strike=meleeCues[cue]
+  if (strike) {
+    if (paused) return
+    field.fight(strike[3])
+    if (meleeSound(audio,sfxGain,cue,delay,guarded)) return
+    cue=strike[3]
+  } else field.fight(cue)
   const [a, b, duration, type, volume] = cues[cue]
   const osc = audio.createOscillator()
   const gain = audio.createGain()

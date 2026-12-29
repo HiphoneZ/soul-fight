@@ -1,6 +1,6 @@
 import { rect,line,glow,ramp } from './render.js'
 import { railLabel, railSprite } from './rail-atlas.js'
-import { cargoHeight,cargoWidth,dragonX,rackX,rackY,hoistTime,breach,breachTip,waveDistance,gun,discharge } from './rail-boss.js'
+import { cargoHeight,cargoWidth,dragonX,rackX,rackY,hoistTime,breach,breachTip,waveDistance,gun,discharge,sweepGun } from './rail-boss.js'
 import { rotary } from './rail-gun.js'
 import { floor } from './sectors.js'
 import { footboard, engineOffset } from './rail-freight.js'
@@ -297,26 +297,32 @@ function crossingArc(c,g,e,reduced) {
   const age=t-cue.at
   const hot=state.phase==='attack' && (state.move==='sweep' || Boolean(state.arc))
   const ready=g.entering&&!g.director.retry?curve((g.director.age(g)-railIntro.release-.31)/.63):1
-  const x=end+337,y=hot?177+(cue.y-195)*curve(age/.29):177
+  const x=end+sweepGun.x,y=hot?177+(cue.y-sweepGun.offset-177)*curve(age/.29):177
   if(!ready || g.result)return
   c.save()
   c.translate(x+4,178)
   c.scale(ready,ready)
   c.translate(-x-4,-178)
-  line(c,'#100f24',15,x,139,x,238)
-  line(c,'#a56b56',9,x,139,x,238)
-  for(let i=0;i<13;i++)rect(c,'#3a2531',x-4,141+i*7.6,8,4)
+  const top=roof-sweepGun.offset-5
+  line(c,'#100f24',15,x,top,x,238)
+  line(c,'#a56b56',9,x,top,x,238)
+  for(let sy=top+2;sy<236;sy+=7.6)rect(c,'#3a2531',x-4,sy,8,4)
   for(let j=0;j<3;j++){
     const dx=x-10+j*6
     rect(c,'#190d20',dx-4,y-12,8,24)
-    rect(c,hot?'#ec442d':'#a54b38',dx-3,y-10,6,20)
-    rect(c,hot?'#fff483':'#f19367',dx-2,y-7,3,14)
+    const loaded=hot && j>=cue.pulses
+    rect(c,loaded?'#ec442d':'#a54b38',dx-3,y-10,6,20)
+    rect(c,loaded?'#fff483':'#f19367',dx-2,y-7,3,14)
   }
   glow(c,hot?'#ff1a23':'#ff5213',x-9,y,23,19,hot?.88:.46)
   c.restore()
   if(!hot)return
+  if(cue.flash && t-cue.flash<.08){
+    glow(c,'#ff9f35',x-13,y,19,9,reduced?.44:.9)
+    line(c,'#fff9be',2,x-21,y,x-12,y)
+  }
   const progress=clamp(age/cue.warn)
-  const left=cue.firing?cue.x:x-progress*337
+  const left=cue.firing?cue.x:x-progress*sweepGun.x
   for(let sx=x-15;sx>left && sx>end;sx-=16) {
     const color=cue.firing?'#e88030':'#fa4439'
     rect(c,'#591728',sx-12,cue.y-4,14,5)
@@ -326,7 +332,8 @@ function crossingArc(c,g,e,reduced) {
   if(!cue.firing) {
     // The safe read line is above both standing silhouettes and the
     // amber shield. Leave the warning strip at the true collision height.
-    railLabel(c,cue.y===floor?'下层扫射　↑ 跳':'上层扫射　↓ 穿',end+228,cue.y-54,'#ffb580')
+    const label=cue.y===floor?'下层扫射　↑ 跳':cue.y===roof?'上层扫射　↓ 穿':'梯级扫射'
+    railLabel(c,label,end+228,cue.y-54,'#ffb580')
     for(let j=0;j<5;j++){
       const hx=x-68*(j+1)+21*(1-progress)
       line(c,'#ffe67d',2,hx+6,y-4,hx,y,hx+6,y+4)

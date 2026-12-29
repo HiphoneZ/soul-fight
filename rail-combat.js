@@ -13,7 +13,7 @@ export function gunTruck(g,lane) {
   const p=focus(g)
   const reverse=locked && !p.hidden && p.x<g.end+69
   a.truck={x:g.camera-78,y:lane-18,at:t,hp:5,shots:0,angle:locked?-.48:0,locked,
-    reverse,stop:reverse?162:30}
+    reverse,stop:reverse?162:30,rounds:locked?9:4,interval:locked?.4:.84}
   play('doorAlarm')
 }
 export function truckStep(g) {
@@ -32,16 +32,17 @@ export function truckStep(g) {
     // A broadside stays on the signalled deck even if the player drops
     // through a grate, switches character, or takes cover behind the box.
     j.angle=-.48*(1-clamp((age-.42)/.84,0,1))**2
-  } else if(age<1.28 || age-1.75-j.shots*.84<-.22) {
+  } else if(age<1.28 || age-1.75-j.shots*j.interval<-.22) {
     const p=focus(g)
     const angle=Math.atan2(p.y-16-j.y,Math.max(75,p.x-j.x))
     j.angle=p.hidden?0:clamp(angle,-.58,.58)
   }
-  if(j.shots<4 && age>=1.75+j.shots*.84) {
+  if(j.shots<j.rounds && age>=1.75+j.shots*j.interval) {
     j.shots++
     j.flash=t
     const dx=(j.reverse?-1:1)*Math.cos(j.angle),dy=Math.sin(j.angle)
-    g.shots.push({x:j.x+34*dx,y:j.y+34*dy,vx:159*dx,vy:159*dy,enemy:true,
+    const speed=j.locked?205:159
+    g.shots.push({x:j.x+34*dx,y:j.y+34*dy,vx:speed*dx,vy:speed*dy,enemy:true,
       bossShot:g.room.kind==='boss',rocket:true,missile:true,life:3.35})
     play('lob')
   }

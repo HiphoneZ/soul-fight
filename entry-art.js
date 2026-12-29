@@ -94,6 +94,9 @@ export function planAccess(stage,room) {
     } else if (fitsHall(stage,room,p)) {
       site.kind='bay'
       site.building=halls[stage]
+      site.w=site.building==='block'?48:site.building==='cargo'?57:52
+      site.h=site.building==='cargo'?47:44
+      site.inset=room.art==='p2-armory'
     } else {
       site.kind=p.type==='sideDoor' || p.id==='back' || p.id==='rear' ? 'hatch' : 'stairs'
       // Two adjacent wave markers can share the same wide stairwell.
@@ -175,8 +178,32 @@ export function paintAccess(c,layout) {
     if (kind==='ladder') ladder(c,site)
     if (kind==='hoist') winch(c,site)
     if (kind==='stairs') facade(c,theme,x,y-1,w,w*.405)
-    if (kind==='bay') facade(c,site.building,x,y-1,176,70)
+    if (kind==='bay') {
+      // The armory has a continuous ventilated base. Seat just the
+      // jambs in that wall, keeping the original 48 px shutter travel.
+      c.save()
+      if(site.inset){
+        c.beginPath()
+        c.rect(x-36,y-62,72,62)
+        c.clip()
+      }
+      facade(c,site.building,x,y-1,176,70)
+      c.restore()
+    }
   }
+}
+
+// Use the same aperture for the moving shutter and the fighter behind it.
+// The instructor has a separate cinematic cue without a spawn port. Its
+// clock runs backwards as the door closes (see drawSoloRoom).
+export function bayLift(entry,time) {
+  if (!entry) return 0
+  const age=time-entry.startedAt
+  if (!entry.port) return entryProgress(age)
+  // Start moving 30 ms before the first boots show. Each stroke takes
+  // 45% of the walk-in, with a pause at full height across the threshold.
+  const u=Math.min(1,entryProgress(age+.03)/.45,(1-entryProgress(age))/.45)
+  return u*u*(3-2*u)
 }
 
 // Only moving parts and entry warnings are painted each frame.
@@ -216,8 +243,18 @@ export function enterDeck(c,g,e) {
   if (port.type==='topRail' || port.type==='dropSlide') return
   const site=g.image.access[g.room.index].ports[port.id]
   // Airborne reinforcements launched from a moving boss have no floor port.
-  if (!site || site.kind==='bay') return
+  if (!site) return
   const u=entryProgress(g.time-startedAt)
+  if (site.kind==='bay') {
+    // Once the fighter has stepped forward the door passes behind them.
+    if (u<.5) {
+      const h=site.h*bayLift(e.entry,g.time)
+      c.beginPath()
+      c.rect(site.x-site.w/2,site.y-2-h,site.w,h)
+      c.clip()
+    }
+    return
+  }
   const rise=Math.max(0,1-u*1.4)
   if (!rise) return
   c.beginPath()

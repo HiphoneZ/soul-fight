@@ -1,6 +1,5 @@
 import { drawReactorGimmicks } from './gimmicks.js'
-import { entryProgress } from './rooms.js'
-import { signalEntry } from './entry-art.js'
+import { bayLift, signalEntry } from './entry-art.js'
 import { crateFlight } from './dune-surface.js'
 import { floor } from './sectors.js'
 import { glow, line, rect } from './render.js'
@@ -45,11 +44,9 @@ export function drawReactorDistance(c, game, cam, time) {
 
 export function portAssembly(c, site, port, entry, time) {
   if (site.kind==='bay') {
-    const { x,y,building }=site
-    const width=building==='block'?48:building==='cargo'?57:52
-    const h=building==='cargo'?47:44
+    const { x,y,w:width,h }=site
     const top=y-2-h
-    const travel=entry?entryProgress(time-entry.startedAt):0
+    const travel=bayLift(entry,time)
     c.save()
     c.beginPath()
     c.rect(x-width/2,top,width,h)

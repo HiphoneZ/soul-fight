@@ -88,13 +88,14 @@ export const railRooms=[
   }),
   station('coastalTrack','沿海高架轨',1040,{
     checkpoint:1,shelves:[[83,178,124],[266,134,159],[462,130,191],[694,134,168],[910,182,97]],
-    enemies:[unit(184,'air'),unit(336,'guard',120),unit(383,'guard'),unit(568,'air',116),
+    enemies:[unit(184,'air'),unit(336,'guard',120),unit(383,'guard'),unit(568,'air',116),unit(505,'tower',116),unit(738,'drone',77),
       unit(605,'runner'),unit(676,'shield'),unit(746,'guard'),unit(804,'sniper',120),unit(931,'escort',81)],
     covers:[box(457,floor,'G'),box(948,182,'H')],items:[supply(118,'S',159),supply(494,'G'),supply(727,'H',115)]
   }),
   station('departure','断轨加速站台',720,{
     checkpoint:1,kind:'arena',lock:lock(555,team(['guard','sniper','air'],['shield','welder','guard','air'])),
     shelves:[[79,183,120],[231,128,138],[399,177,113]],
+    enemies:[unit(347,'tower',114),unit(422,'drone',79)],
     spawnPorts:[port('front','sideDoor',486,234,-1),port('loft','upperSlide',443,163,-1),
       port('rear','sideDoor',73),hatch('lid',352,230)],
     covers:[parts(302,128,'winch'),box(195,floor,'G')],items:[supply(478,'R',158),supply(525,'H')]

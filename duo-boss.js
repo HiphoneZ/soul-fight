@@ -193,7 +193,9 @@ export function neededForBoss(g) {
 export function updateDuoBoss(g,e,dt) {
   const {challenge:s,p,time:t,teammate:ally}=g
   const watched=p.hidden && ally.hp && !ally.hidden ? ally : p
-  if (p.ground && !p.hidden && p.cool>0 && g.readyTicks<1200) {
+  // The train completes its whole attack before the combo barrage.
+  // Keep the actual firing post while the vents or crane can still answer.
+  if (p.ground && !p.hidden && p.cool>0 && (g.rail || g.readyTicks<1200)) {
     const spot=e.firingSpot
     if (!spot || spot.pilot!==p.pilot || Math.abs(spot.x-p.x)>20 || spot.y!==p.y)
       e.firingSpot={pilot:p.pilot,x:p.x,y:p.y,since:t}

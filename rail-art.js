@@ -363,8 +363,8 @@ function drawTruck(c,g,reduced) {
     const msg=j.locked?side+(y>roof?' · 下层':' · 上层'):'◀ 邻轨炮击'
     railLabel(c,msg,j.locked?g.end+113:g.camera+48,y-36,'#ffac63')
   }
-  if(j.locked && !j.exit && elapsed>=1.05 && j.shots<4) {
-    const charge=unit(1-(1.75+j.shots*.84-elapsed)/.48)
+  if(j.locked && !j.exit && elapsed>=1.05 && j.shots<j.rounds) {
+    const charge=unit(1-(1.75+j.shots*j.interval-elapsed)/.4)
     if(charge) {
       const sign=j.reverse?-1:1
       glow(c,'#ff6227',x+34*sign,y-3,9+9*charge,7+6*charge,.87)

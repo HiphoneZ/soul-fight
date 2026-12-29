@@ -1,6 +1,6 @@
 import { surface, flashSprite, rect, line, glow, ramp } from './render.js'
 import { mountPart, oval, pieces, piston, beacon, smooth, limit } from './machine-parts.js'
-import { solarCore, solarEye, railPort, prismPosition } from './sun-wheel.js'
+import { solarCore, solarEye, railPort, prismPosition, counterAim } from './sun-wheel.js'
 import { floor } from './sectors.js'
 
 const tau=Math.PI*2
@@ -334,8 +334,8 @@ export function emitters(c,g,e,t,reduced){
   if(b.phase==='counter'){
     const x=b.mark,y=b.height
     const locked=b.repeat
-    const a=locked?t-b.at-1.04:t-b.at
-    const charge=smooth(a/(locked?1.39:.72))
+    const a=locked?t-b.at-counterAim.repeatAt:t-b.at
+    const charge=smooth(a/(locked?counterAim.repeat:counterAim.first))
     const light=charge>=1?'#fff4cd':locked?'#ff7153':'#ffce62'
     const edge=26-charge*14
     for(const i of [-1,1])for(const j of [-1,1]) {

@@ -22,11 +22,10 @@ function loaded(g) {
 
 export function enterSoloEncounter(g) {
   const r=g.room
-  if (g.challenge && g.challenge.survey && !g.challenge.alarm) g.emit('undetected',{})
   const target = g.enemies.find(e => e.origin>=r.x0 && e.origin<r.x1 && e.rank!=='grunt')
   const state=g.challenge={
     target, at:g.time, supplyAt:g.time+8.5, readyAt:0, broken:false, beaten:false, prepared:false,
-    survey:r.id==='survey', alarm:false, used:0, pools:[], resupplied:false,
+    alarm:false, used:0, pools:[], resupplied:false,
     door:r.gimmicks.find(device=>device.door), devices:r.gimmicks
   }
   if (state.door) state.door.door+=r.x0

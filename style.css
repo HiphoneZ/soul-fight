@@ -1076,6 +1076,29 @@ kbd:last-child {
   backdrop-filter: none;
   background: #010814ab;
 }
+#overlay:has(#panel[data-mode="siege"]) {
+  align-items: start;
+  padding-top: 3.4cqw;
+  background: linear-gradient(#040918b0 0%, #04091866 65%, #04091814);
+  backdrop-filter: none;
+}
+#panel[data-mode="siege"] {
+  width: 54cqw;
+  padding: 1.55cqw 2.6cqw 1.6cqw;
+  border-color: #b46a56;
+  border-top-color: #ff7657;
+  background: linear-gradient(155deg,#2d1d26f9,#08182afa 46%);
+}
+#panel[data-mode="siege"] #heading { color: #ff9873; margin: 0 0 .5cqw; }
+#panel[data-mode="siege"] #content { gap: 1cqw; }
+#panel[data-mode="siege"] .siege-count { color: #c8dced; font-size: 1.3cqw; }
+#panel[data-mode="siege"] p { line-height: 1.55; }
+.siege-options { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4cqw; }
+#content #rewindWatch { color: #82fff4; border-color: #54cfc2; }
+#content #standWatch { color: #ffb18f; border-color: #d67254; }
+#content #rewindWatch:focus { color:#04252d; background:#82eee3; }
+#content #standWatch:focus { color:#2e0b0c; background:#ff9873; }
+.siege-options button:focus { outline: 2px solid white; outline-offset: 3px; }
 #panel {
   width: 46cqw;
   background: #0c1726f7;

@@ -59,10 +59,13 @@ export function applyEnemyHit(game, enemy, hit) {
     if (rule === 'frontal_shield' && frontal && impact.y >= enemy.y - 8 && hit.weapon!=='welder') return reflect(rule)
   }
 
-  if(shot && enemy.suit && enemy.info.overload && parryLine(enemy,shot,game.time))
-    return reflect('admiral_parry')
   const part = shot && boss && enemy.component && enemy.combat.componentHp > 0 &&
     (hitsComponent(enemy, shot) || enemy.hoist && hitsValve(enemy,shot))
+  // Helan takes the firing-line guard into the wheel. Its exposed core
+  // and breakable nodes still take full damage in their announced windows.
+  const guarded=enemy.suit || enemy.sun && !part && !bossExposed(enemy)
+  if(shot && guarded && parryLine(enemy,shot,game.time))
+    return reflect('admiral_parry')
   let damage = shot ? (shot.grenade ? grenadeDamage : 1) : hit.damage
   if (boss && !environment && !part) {
     if (shot) {

@@ -7,7 +7,8 @@ const mix=(a,b,t)=>a+(b-a)*t
 const energyY=96
 const reach=127
 const gunLength=89
-const reaction=1.18
+const reaction=1.02
+export const counterAim={first:.72,repeatAt:1.04,repeat:.63}
 const attacks=['sweep','cross','fracture','lift','volley','cross','sweep','well']
 const finishers=['return','cage','volley','well','cross']
 
@@ -82,7 +83,7 @@ export function prepareSun(g) {
   e.x=g.end+390
   e.y=122
   e.flash=e.coreHit=0
-  e.sun={blade:{},gun:{},angle:0,open:0,torque:0,live:false,charged:g.bossForm===2}
+  e.sun={blade:{},gun:{},lanes:new Map(),angle:0,open:0,torque:0,live:false,charged:g.bossForm===2}
   park(e)
   // Midpoint checkpoints enter through this same path, with no old boss.
   if(!g.sunBoards)g.sunBoards=g.room.platforms.filter(d=>d.sunDeck).map(deck=>{
@@ -187,11 +188,15 @@ function aim(g,e,hero) {
   const charged=e.sun.charged
   const move=charged?finishers[e.round%finishers.length]:
     attacks[e.round<attacks.length?e.round:4+(e.round-4)%4]
-  const wait=move==='lift'?1.89:move==='fracture'?1.59:charged?1.05:reaction
+  const wait=move==='lift'?1.89:move==='fracture'?1.59:charged?.91:reaction
   phase(g,e,'windup',move,wait)
   const c=e.combat
   c.mark=clamp(hero.hidden?g.end+163:hero.x,g.end+42,g.end+296)
-  c.height=hero.y-16
+  c.height=hero.hidden?floor-16:hero.y-16
+  const focused=e.firingSpot && g.time-e.firingSpot.since>=1.32
+  // Start each attack with a separate group. On a cross the low port
+  // already has the main beam, so the centre aperture fires instead.
+  if(move!=='volley'||focused)sight(e,hero,move==='cross',.015,focused)
   if(move==='fracture'){
     battleMix(.62)
     mechanicalSound('tension',0)
@@ -203,6 +208,38 @@ function fire(g,e,x,y,tx,ty,speed) {
   g.shots.push({x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,
     life:3.4,enemy:true,bossShot:true})
   e.flash=.09
+}
+// A free aperture answers while the other assembly is moving. Never
+// follow a player after the warning has been drawn, even within a volley.
+function sight(e,hero,eye,at,focused=false){
+  const [x,y]=eye?solarEye(e):railPort(e)
+  const tx=hero.hidden?e.combat.mark:hero.x
+  const ty=hero.hidden?floor-18:hero.y-(hero.crouch?8:16)
+  e.combat.cover={x,y,tx,ty,at,fired:0,rounds:focused?5:e.sun.charged?4:3}
+}
+function coverFire(g,e,t){
+  const c=e.combat,b=c.cover
+  if(!b)return
+  if(g.pressureHits || c.componentHp===0){
+    c.cover=null
+    return
+  }
+  const age=t-b.at
+  if(age<0)return
+  const wait=e.sun.charged?.45:.54
+  if(age<wait){
+    if(!e.tell)e.tell=[]
+    e.tell.push([b.x,b.y,b.tx,b.ty])
+    return
+  }
+  if(b.fired<b.rounds && age>=wait+.102*b.fired){
+    const step=[0,-1,1,-2,2][b.fired]
+    const speed=e.sun.charged?290:253
+    fire(g,e,b.x,b.y,b.tx,b.ty+step*15,speed+step*9)
+    b.fired++
+    b.flash=g.time
+    if(b.fired%2)play('volley')
+  }
 }
 function beams(g,e,paths,live) {
   if(!live)e.tell=paths
@@ -322,12 +359,12 @@ function well(g,e,c,live,t) {
 }
 function volley(g,e,c,t) {
   const {gun}=e.sun
-  if(c.fired>=3 || t<.53*c.fired)return
-  const gap=c.fired===1?3:1
+  if(c.fired>=4 || t<.388*c.fired)return
+  const gap=c.fired%2?3:1
   for(let j=0;j<=5;j++){
     if(j===gap || j===gap+1)continue
-    const [x,y]=c.fired===1?solarEye(e):[gun.x,gun.y]
-    fire(g,e,x,y,g.end+7,39+j*49,e.sun.charged?248:198)
+    const [x,y]=c.fired%2?solarEye(e):[gun.x,gun.y]
+    fire(g,e,x,y,g.end+7,39+j*44,e.sun.charged?275:228)
   }
   c.fired++
   play('volley')
@@ -358,6 +395,7 @@ export function stepSun(g,e,hero,dt) {
     coil(g,e,c,u)
     if(move==='cross'||move==='cage')cross(g,e,c,false,0)
     if(move==='well')well(g,e,c,false,0)
+    coverFire(g,e,t)
     if(u>=1 && !g.pressureHits){
       phase(g,e,'attack',move,duration[move])
       Object.assign(e.combat,{mark:c.mark,height:c.height,componentHp:move==='lift'?6:move==='cage'?4:null})
@@ -366,7 +404,15 @@ export function stepSun(g,e,hero,dt) {
   }else if(c.phase==='attack'){
     if(move==='sweep'||move==='return')sweep(g,e,c,t)
     if(move==='fracture')fracture(g,e,c,t)
-    if(move==='lift')lift(g,e,c,t)
+    if(move==='lift'){
+      lift(g,e,c,t)
+      // Leave the actual landing and the entire broken-coupler
+      // reward clear. Either relay can be stopped by a timely break.
+      if(c.componentHp>0 && (!c.cover || t>1.82 && c.cover.at<1))
+        sight(e,hero,!c.cover,t)
+    }
+    if((move==='sweep'||move==='return') && !c.cover)sight(e,hero,true,.18)
+    coverFire(g,e,t)
     if(move==='cross'||move==='cage')cross(g,e,c,true,t)
     if(move==='well')well(g,e,c,true,t)
     if(move==='volley')volley(g,e,c,t)
@@ -383,15 +429,15 @@ export function stepSun(g,e,hero,dt) {
       aim(g,e,hero)
       return
     }
-    if(u>=1 && !g.shots.some(b=>b.bossShot)){
-      phase(g,e,'recovery',move,e.info.recovery+(c.jammed ? .85 : 0))
+    if(u>=1){
+      phase(g,e,'recovery',move,c.jammed?e.info.recovery+.85:s.charged?1.05:1.34)
       e.combat.jammed=c.jammed
       play('metalDoor')
     }
   }else if(c.phase==='recovery'){
     // Holding one firing position through an entire attack lets the
     // spindle close early. A broken node always gives its full window.
-    if(t>=.58 && !c.jammed && !c.breached && e.firingSpot && g.time-e.firingSpot.since>2.1) {
+    if(t>=.55 && !c.jammed && !c.breached && e.firingSpot && g.time-e.firingSpot.since>1.58) {
       phase(g,e,'counter','counter',1.23)
       e.combat.mark=hero.x
       e.combat.height=hero.y-16
@@ -402,18 +448,18 @@ export function stepSun(g,e,hero,dt) {
     // Retract the exposed port behind a shutter and sight the last firing
     // position. Once committed, this line never tracks a dodging player.
     const focused=e.firingSpot
-    if(t<1.04)beams(g,e,[[a.x,a.y,c.mark,c.height,c.mark,247]],t>.72)
+    if(t<counterAim.repeatAt)beams(g,e,[[a.x,a.y,c.mark,c.height,c.mark,247]],t>counterAim.first)
     else if(!c.checked){
       c.checked=true
       if(focused && g.time-focused.since>=3.1 && Math.abs(focused.x-c.mark)<21){
         // Still firing at the burnt spot after the first beam. Rotate
         // the other aperture into that original mark, never a moving one.
         c.repeat=true
-        c.duration=2.78
+        c.duration=2.09
         c.fired=0
       }
     }
-    if(c.repeat && t<2.66)beams(g,e,[[...railPort(e),c.mark,c.height,c.mark,247]],t>=2.43)
+    if(c.repeat && t<1.99)beams(g,e,[[...railPort(e),c.mark,c.height,c.mark,247]],t>=counterAim.repeatAt+counterAim.repeat)
     if(t>=c.duration)aim(g,e,hero)
   }
 }

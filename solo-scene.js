@@ -16,6 +16,8 @@ import { surface, line, glow, ramp, rect } from './render.js'
 import { prepareSix } from './martial-art.js'
 import { readArt, prepareAtlas, piece, fighterFrame } from './solo-art.js'
 import { drawHero, drawRobot } from './sprites.js'
+import { prepareSiege } from './siege-atlas.js'
+import { drawCrew } from './siege-art.js'
 import { loadReactorScene, prepareProps, prop, slidingDoors } from './reactor-art.js'
 import { portAssembly, drawBlasts } from './scene-reactor.js'
 import { drawBossArt } from './boss-art.js'
@@ -53,7 +55,7 @@ export async function loadSoloScene(info) {
           'spin-lin','spin-rivals','swallow-vault','swallow-strike','swallow-crew'])]
     : ['infantry','motors']
   if (info.mode!=='brawl' && (info.pilot==='lin' || info.stageId==='neon_harbor')) sheets.push('coast')
-  if (info.stageId==='polar_prison') sheets.push('rescue')
+  if (info.stageId==='polar_prison') sheets.push('rescue','twin-flow','twin-step','twin-cut','burst-twin')
   if (info.duo) sheets.push('patrol','armor','elite','parts')
   const extra=info.stageId==='shipwreck_dunes'
     ? {drop:'boarding-party',ribs:'ship-ribs',ship:'stranded',salvage:'salvage',bluffs:'windcut',
@@ -62,7 +64,9 @@ export async function loadSoloScene(info) {
   if(info.stageId===railId)Object.assign(extra,railSheets)
   if(info.model==='guard' || info.reinforcementBossArt==='jungle_outpost')
     Object.assign(extra,{bulwark:'bunker-bulwark',pistons:'bunker-pistons'})
-  if(info.model==='warden')extra.winch='prison-winch'
+  if(info.model==='warden')Object.assign(extra,{
+    winch:'prison-winch',howitzer:'siege-cannon',loader:'siege-mech',rig:'siege-kit',gunCrew:'siege-crew',bore:'siege-bore',gateSheet:'siege-gate',barracks:'siege-block',nose:'siege-front'
+  })
   if(info.model==='hunter' || info.model==='kite')extra.taps='flight-anchors'
   if(info.model==='hunter')Object.assign(extra,{hull:'harbor-manta',bank:'harbor-bank'})
   if(info.model==='kite')extra.nodes='bridge-kestrel'
@@ -137,7 +141,10 @@ export function prepareSoloScene(game,image,{props,backgrounds,extras,terrain}) 
   if(extras.slew)buildHoist(extras)
   if(extras.limbs)fitArmor(extras)
   if(extras.bulwark)extras.guard=buildGuard(extras)
-  if(extras.winch)extras.warden=buildWarden(extras)
+  if(extras.winch){
+    extras.warden=buildWarden(extras)
+    prepareSiege(extras)
+  }
   if(game.info.model==='crab')prepareShell(extras)
   if(game.info.model==='drill')prepareCrawler(extras)
   const plates=[]
@@ -714,6 +721,19 @@ export function drawSoloRoom(c,g,cam,reduced) {
     }
     if(r.kind==='boss' && g.info.model==='drill')drawHulk(c,g,r)
     const wall=g.image.walls[r.index]
+    if(r.id==='survey')c.drawImage(g.image.extras.siege.block,r.x0+395,0,356,248)
+    if(r===room && g.watch?.walkways){
+      // Bring the ice shelves back into view as the gantry clears the lane.
+      const cut=wall.height*248/288
+      if(g.watch.walkways<1){
+        c.save()
+        c.globalAlpha*=1-g.watch.walkways
+        c.drawImage(wall,0,0,wall.width,cut,r.x0,0,r.width,248)
+        c.restore()
+      }
+      c.drawImage(wall,0,cut,wall.width,wall.height-cut,r.x0,248,r.width,40)
+      continue
+    }
     if (g.stageId==='storm_bridge' && g.result==='win' && r.kind==='boss') {
       // Release the strip of deck under the leap, keeping the ocean visible in the gap.
       const drop=clamp((t-g.director.clearAt-0.69)*2.3,0,1)
@@ -742,7 +762,7 @@ export function drawSoloRoom(c,g,cam,reduced) {
     if(r.id==='release')drawLintel(c,r)
     if(r.id==='skyline')drawPostPairs(c,g,r)
     if(r.kind==='boss' && (g.stageId==='cloud_spire'||g.stageId==='moonlit_shipyard'))airlock(c,g,r)
-    if(r.covers.length) drawCover(c,r,g.image.extras,t)
+    if(r.covers.length && r.id!=='survey') drawCover(c,r,g.image.extras,t)
     for(const port of r.spawnPorts) {
       if(port.x<cam-43 || port.x>cam+555) continue
       const entry=g.enemies.find(e=>e.entry && e.entry.port===port)
@@ -808,7 +828,7 @@ export function drawSoloRoom(c,g,cam,reduced) {
       }
     }
   }
-  if(!g.rail && gate && gate.engaged && !g.result){
+  if(!g.rail && !g.watch && gate && gate.engaged && !g.result){
     rect(c,'#101735',gate.right-7,0,15,248)
     rect(c,'#8b8f99',gate.right-6,0,2,248)
     for(let y=36;y<floor;y+=23) {
@@ -867,6 +887,7 @@ const unitSizes={
 }
 const labels={guardian:'重装守卫',magnet:'磁钢重装龟',diver:'深潜防压龟',prism:'棱镜雷暴卫',warden:'冰狱典狱长'}
 export function drawSceneUnit(c,e,t,g,reduced=false) {
+  if(e.role && g.watch && drawCrew(c,g,e))return true
   if(e.suit){drawAdmiral(c,g,e,t,reduced);return true}
   if(e.hoist){drawHoist(c,g,e,t,reduced);return true}
   if(e.vane){drawSkyGuard(c,g,e,t,reduced);return true}

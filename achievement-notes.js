@@ -10,7 +10,7 @@ export const remarks = {
   cards_on_table: '秦望　能自己开门了，还知道给人留条路。',
   see_the_world: '林汐　第一艘艇坐满了，再放一艘！',
   steam_or_braise: '秦望　这钳子要带回去，锅得现打。',
-  armed_to_teeth: '陆骁　等着，桥这头我来守。',
+  armed_to_teeth: '林汐　看清楚了？再眨一下眼试试。',
   two_way_reunion: '林汐　金色的那一小点，我一眼就认出来了。',
   three_helpers: '秦望　浪大就喊一声，老头子耳朵还灵。',
   poke_hornets_nest: '林汐　航道终于安静了，听得见船队回话了。',
@@ -100,5 +100,9 @@ export const remarks = {
   rail_ladder: '林汐　手抓稳了，下一站还得靠你。',
   air_ko: '林汐　落地再说？没那个机会了。',
   double_kill: '陆骁　来都来了，一起躺下吧。',
+  penta_kill: '林汐　刚好五个，一只手数得过来。',
+  siege_down: '秦望　丫头，咱下回先数数人头再喊。',
+  siege_clear: '林汐　说了包围你们，还不信。',
+  streak_8: '陆骁　林汐，借只手，数不过来了！',
   swallow_drop: '林汐　地砖都裂了，你管这叫奖励？'
 }

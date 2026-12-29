@@ -49,14 +49,41 @@ const kits={
 const towers={
   jungle_outpost:['frontier',11,19,489,458,10],
   polar_prison:['frontier',528,20,475,457,8],
-  ivy_relay:['frontier',1034,19,495,459,13],
   neon_harbor:['frontier',525,531,488,462,46],
   prison_escape:['frontier',1034,527,496,466,49],
   tidal_tunnel:['citadel',12,29,484,458,10],
-  storm_bridge:['citadel',524,28,491,460,10],
-  cloud_spire:['citadel',1042,28,485,460,10],
-  moonlit_shipyard:['citadel',7,535,492,458,12],
-  black_tide_bridge:['citadel',522,535,494,459,11]
+  moonlit_shipyard:['citadel',7,535,492,458,12]
+}
+
+// Solid service platforms do not double as entrances. The service ports
+// (including vents, ladders, real shutters and stairwells) live in entry-art.
+const supports={
+  pressure:[12,38,490,444,3],
+  bridge:[520,38,496,444,3],
+  lift:[1033,38,494,444,3],
+  relay:[10,544,495,450,8],
+  console:[522,550,493,444,3],
+  jack:[1033,550,494,444,3]
+}
+const supportSets={
+  tidal_tunnel:['pressure'],storm_bridge:['bridge'],ivy_relay:['relay'],
+  cloud_spire:['lift','jack'],black_tide_bridge:['console']
+}
+
+async function serviceArt(stage,read){
+  const sheet=await read('walkway-supports')
+  const prepared={}
+  for(const id of supportSets[stage]){
+    const [x,y,w,h,lip]=supports[id]
+    const tower=surface(w,h,1,c=>{
+      c.drawImage(sheet,x,y,w,h,0,0,w,h)
+      c.globalCompositeOperation='source-atop'
+      rect(c,ramp(c,0,lip,0,h-lip,'#09122524','#0e1c354f','#08142da6'),0,0,w,h)
+    })
+    prepared[id]={tower,lip}
+  }
+  prepared.primary=prepared[supportSets[stage][0]]
+  return prepared
 }
 
 async function highBay(stage,read) {
@@ -90,7 +117,12 @@ export async function terrainArt(stage,read) {
   const sheets=kits[stage]
   if (!sheets) return {}
   const tower=Object.hasOwn(towers,stage) ? highBay(stage,read) : null
-  const [bay,prepared]=await Promise.all([tower,Promise.all(sheets.map(async name=>{
+  const props=supportSets[stage]?serviceArt(stage,read):null
+  // This ascent crosses the old coastal cliff and the polar machinery.
+  const terrain=stage==='cloud_spire'?Promise.all([
+    highBay('jungle_outpost',read),highBay('polar_prison',read)
+  ]).then(([farewell,permafrost])=>({farewell,permafrost})):null
+  const [bay,support,natural,prepared]=await Promise.all([tower,props,terrain,Promise.all(sheets.map(async name=>{
     const image=await read(name)
     const frames=crops[name].map(([sx,sy,w,h],i)=>surface(w,h,1,c=>{
       // Individual masks keep the neighbouring ice pillar and canopy out
@@ -116,7 +148,7 @@ export async function terrainArt(stage,read) {
     }))
     return [name,frames]
   }))])
-  return {bay,...Object.fromEntries(prepared)}
+  return {bay,support,natural,...Object.fromEntries(prepared)}
 }
 
 function profile(stage,r) {
@@ -142,7 +174,7 @@ const scenery={
   trainingReef:[[4,86,40],[3,502,157,-1],[4,954,39]],
   greenGate:[[3,740,149,-1],[4,205,37]],
   guardianPost:[[4,178,34],[4,534,48,-1]],
-  cellGates:[[3,54,107],[4,320,95],[3,789,143,-1]],
+  cellGates:[[3,54,107],[3,486,107],[4,752,95],[3,1221,143,-1]],
   frostVan:[[3,23,116],[4,565,110,-1]],
   heatValve:[[4,106,101],[3,396,86],[3,624,136,-1],[4,1087,89,-1]],
   survey:[[3,69,154],[4,298,72],[3,684,108],[3,996,158,-1]],
@@ -287,7 +319,7 @@ function wildLedge(c,r,s,frames,material,index,suspended) {
       const bleed=style===1?w*.105:1
       building(c,frames[style],x-bleed,y,w+2*bleed,h,style===1?5:1.6,style===5)
     } else {
-      const arch=choice===2 || choice===3 || r.id==='machinePost' && index===1
+      const arch=r.id!=='farewell' && (choice===2 || choice===3 || r.id==='machinePost' && index===1)
       const bleed=arch?w*.08:1
       building(c,frames[arch?2:1],x-bleed,y,w+bleed*2,h,arch?9:6,arch)
     }
@@ -444,9 +476,9 @@ function hangingDeck(c,r,s,frames,edge) {
 
 // An open maintenance walk keeps the guns, display cases and Fresnel
 // lens visible. Even a long overhang needs both feet on the actual deck.
-function lightWalk(c,r,s,frames,edge,sites) {
+function lightWalk(c,r,s,frames,edge,sites,interior=false) {
   const x=s.x-r.x0,{w,y}=s
-  const hull=r.art==='p3-hull'
+  const hull=interior || r.art==='p3-hull'
   const rail=frames[hull?3:5]
   const mid=s.x+w/2
   const deck=r.platforms.find(d=>d.ground && d.x<=mid && mid<=d.x+d.w)
@@ -530,6 +562,52 @@ function steelLedge(c,r,s,frames,material,i,suspended,stage,strip,edge,light) {
   glow(c,light,x+w*.5,y+2,Math.min(38,w*.35),3,.25)
 }
 
+// The armory panorama ends above the fighting floor. Join the active
+// roll-up bays to the lower wall with cooler, recessed ventilation panels.
+// The foreground dock, its actual shutters and the alarm stay unobstructed.
+function armoryWall(c,r,panels){
+  const y=188, depth=60
+  c.save()
+  c.beginPath()
+  c.rect(0,y,r.width,depth)
+  c.clip()
+  rect(c,ramp(c,0,y,0,depth,'#142d46','#192f43','#0b1a2a'),0,y,r.width,depth)
+  const count=Math.ceil(r.width/382)
+  const w=r.width/count
+  for(let i=0;i<count;i++){
+    const x=i*w
+    c.drawImage(panels,x,y+1,w+.3,29)
+    for(let n=0;n<4;n++){
+      const u=x+n*w/4
+      rect(c,'#070e19',u,y+29,w/4-1,20)
+      for(let j=0;j<3;j++){
+        const v=y+31+j*6
+        rect(c,ramp(c,0,v,0,5,'#526578','#15283c','#071727'),u,v,w/4,5)
+      }
+      rect(c,'#0b1725',u,y+26,6,28)
+      rect(c,'#425463',u+1,y+28,1,23)
+    }
+  }
+  rect(c,ramp(c,0,y,0,depth,'#04102348','#0a1c33be','#08172cb0'),0,y,r.width,depth)
+  rect(c,'#0b1828',0,y+51,r.width,6)
+  line(c,'#2f5c71',1,0,y+52,r.width,y+52)
+  c.restore()
+}
+
+// A single pedestal or trestle must not grow out of a hatch. Suspend
+// just that landing, using the same cables as the platforms over gaps.
+function aboveAccess(s,sites){
+  return sites.some(p=>(p.kind==='hatch'||p.kind==='stairs') &&
+    s.x+s.w-4>p.x-p.w/2 && s.x+4<p.x+p.w/2)
+}
+
+function supportFor(r,art){
+  if(r.id==='farewell'||r.id==='permafrost')return art.natural[r.id]
+  if(r.art==='p3-uplink')return art.support.jack
+  if(r.id==='acidWorks'||r.id==='ballast')return art.bay
+  return art.support.primary
+}
+
 export function paintTerrain(c,r,stage,art,[edge,,,light],sites) {
   const material=profile(stage,r)
   const wild=Object.hasOwn(colors,material)
@@ -538,6 +616,7 @@ export function paintTerrain(c,r,stage,art,[edge,,,light],sites) {
     stage==='dawn_lighthouse' && r.art!=='p3-hull'?1:0
   c.save()
   c.imageSmoothingQuality='high'
+  if(r.art==='p2-armory')armoryWall(c,r,frames[0])
   if (wild) landmarks(c,r,frames)
   abyss(c,r,stage,light)
   const harbor=stage==='harbor_breakout'
@@ -553,9 +632,15 @@ export function paintTerrain(c,r,stage,art,[edge,,,light],sites) {
       continue
     }
     const suspended=r.pits.some(p=>s.x+s.w-7>p.x && s.x+7<p.x+p.w)
-    const hung=suspended || s.y<160 && (r.art==='p3-cloudsea'||r.art==='p3-hoist')
-    if (s.y<=157 && !hung) perch(c,r,s,art.bay,wild?colors[material]:edge)
-    else if (wild) wildLedge(c,r,s,frames,material,index,suspended)
+    const tall=s.y<=157
+    const hung=suspended || s.y<160 && (r.art==='p3-cloudsea'||r.art==='p3-hoist') ||
+      tall && art.support && aboveAccess(s,sites)
+    if (tall && !hung) {
+      const post=art.support?supportFor(r,art):art.bay
+      perch(c,r,s,post,wild?colors[material]:edge)
+    } else if(stage==='black_tide_bridge' && !hung){
+      lightWalk(c,r,s,frames,edge,sites,true)
+    } else if (wild) wildLedge(c,r,s,frames,material,index,hung)
     else steelLedge(c,r,s,frames,material,index,hung,stage,strip,edge,light)
   }
   for (const s of r.platforms) {

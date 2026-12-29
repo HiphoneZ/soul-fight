@@ -1,4 +1,5 @@
 import { surface, line, rect, glow, ramp } from './render.js'
+import { guardArc } from './admiral-art.js'
 import { solarEye } from './sun-wheel.js'
 import { arm, buildSun, crown, engine, reactorCoupling, emitters, lids, glint, overheat, hatch } from './solar-rig.js'
 import { floor } from './sectors.js'
@@ -228,8 +229,25 @@ function outline(c,art,g,b,i,t,reduced) {
 }
 function optics(c,e,t,reduced){
   const b=e.combat
+  const cover=b.cover
+  if(cover && cover.flash && t-cover.flash<.095){
+    const k=1-(t-cover.flash)/.095
+    glow(c,'#ff4834',cover.x,cover.y,25,22,k)
+    circle(c,cover.x,cover.y,4*k,'#ffe599',2)
+  }
   for(const beam of e.beams||e.tell||[]){
     const hot=!!e.beams
+    if(!hot && cover && beam[0]===cover.x && beam[1]===cover.y && beam.length===4){
+      const {x,y,tx,ty}=cover
+      c.save()
+      c.setLineDash([3,5])
+      line(c,'#ff9656',1.45,x,y,tx,ty)
+      c.restore()
+      glow(c,'#ff6735',x,y,16,18,.8)
+      for(const sign of [-1,1])
+        line(c,'#ffd67a',1.2,tx+sign*6,ty-6,tx+sign*10,ty,tx+sign*6,ty+6)
+      continue
+    }
     if(!hot && (b.move==='cage' || b.move==='well') && t-b.at<.52){
       const x=beam[beam.length-2]
       line(c,'#ffcd75',1.6,x-7,239,x,245,x+7,239)
@@ -338,6 +356,15 @@ function lighthouse(c,g,reduced){
   }
 }
 
+function wheelGuard(c,e,t){
+  if(!e.combat || e.combat.phase==='recovery')return
+  for(const lane of e.sun.lanes.values()){
+    if(lane.hits<3 || t-lane.last>.67)continue
+    const dx=lane.hitX-e.x,dy=lane.hitY-e.y
+    guardArc(c,lane,t,e.x,e.y,Math.hypot(dx,dy)+2,Math.atan2(dy,dx))
+  }
+}
+
 export function drawSun(c,g,reduced){
   const {image:{extras:art},time:t,end}=g
   const e=g.challenge.target,s=e.sun
@@ -367,6 +394,7 @@ export function drawSun(c,g,reduced){
     else{
       lids(c,e,t)
       glint(c,e,t)
+      wheelGuard(c,e,t)
     }
     c.restore()
   }

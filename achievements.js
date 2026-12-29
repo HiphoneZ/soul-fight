@@ -6,7 +6,7 @@ export const ACHIEVEMENTS = [
     '第 01 关「码头突围」陆骁在第 6 区夺取工业大刀'],
   ['era_changed', '如此包装', '铜', 0, 'bolt', '2',
     '通关第 01 关「码头突围」，陆骁截下黑潮运输物资，缴获能量步枪'],
-  ['good_start', '开门红', '铜', 0, 'star', '2 / 现网',
+  ['good_start', '图的就是这张图', '铜', 0, 'star', '2 / 现网',
     '通关第 02 关「丛林前哨」，击破关底重装守卫夺得霓虹港航线图'],
   ['why_not_fly', '现实的引力太沉重了', '铜', 0, 'flame', '2 / 现网',
     '通关第 03 关「霓虹港口」，击落空中猎手并沿高压海缆锁定北方冰牢'],
@@ -16,17 +16,17 @@ export const ACHIEVEMENTS = [
     '第 05 关「暗牢脱身」见证审讯室断电、电磁铁重物砸扁狱卒并复明脱身'],
   ['give_me_that', '跳舞我不行，打架你不行', '铜', 0, 'fist', '2',
     '第 05 关「暗牢脱身」林汐在第 6 区空手夺取一对高频双刃'],
-  ['cards_on_table', '不装了，我摊牌了', '铜', 0, 'blade', '2',
+  ['cards_on_table', '枪在手，跟我走！', '铜', 0, 'blade', '2',
     '通关第 05 关「暗牢脱身」，林汐杀进黑潮军械库缴获青光能量手枪'],
   ['see_the_world', '世界那么大，我想去看看', '铜', 0, 'star', '2 / 现网',
     '通关第 06 关「极夜冰牢」，击破典狱长打开整排牢门放走全部囚犯'],
   ['steam_or_braise', '清蒸还是红烧？', '铜', 0, 'fire', '2 / 现网',
     '通关第 07 关「潮汐隧道」，拆毁深渊巨钳并凭自绘排水图冲出海底'],
-  ['armed_to_teeth', '武装到牙齿', '铜', 0, 'shield', '2 / 现网',
-    '第 08 关完成隐身校准后，陆骁与林汐均已解锁追踪榴弹（H）与专属技能（I）'],
+  ['armed_to_teeth', '大变活人', '铜', 0, 'shield', '2 / 现网',
+    '第 06 关在冰牢校准折光模块，亲自隐身穿过火网。'],
   ['two_way_reunion', '双向奔赴', '铜', 0, 'duo', '2 / 现网',
     '通关第 08 关「风暴长桥」，暴雨断桥上陆骁撑盾稳稳接住林汐'],
-  ['three_helpers', '一个好汉三个帮', '铜', 0, 'duo', '3 / 现网',
+  ['three_helpers', '师父带飞', '铜', 0, 'duo', '3 / 现网',
     '通关第 09 关「沉船沙海」，关尾经秦望骑车举灯支援亲手按 U 释放首次「双灯回响」'],
   ['poke_hornets_nest', '捅了马蜂窝', '铜', 0, 'bolt', '3 / 现网',
     '通关第 10 关「青藤遗站」，击破蜂巢母机令船队原地抛锚避险'],
@@ -67,7 +67,7 @@ export const ACHIEVEMENTS = [
     '黑潮无预警压迫火网倾泻期间，按 U「双灯回响」清屏且当轮双人 0 受伤'],
   ['last_hope_clutch', '全村最后的希望', '银', 1, 'shield', '3 / 现网',
     '双人关卡中，一名主角倒地后，由幸存队友独自撑过并击破首领或清完锁房'],
-  ['pass_1hp_to_ai', '死道友不死贫道', '铜', 1, 'duo', '3 / 现网',
+  ['pass_1hp_to_ai', '你先苟住，我来C', '铜', 1, 'duo', '3 / 现网',
     '双人关卡中，将仅剩 1 HP 的残血主角手动按 Tab 切给 AI 触发保底不扣血，并撑到回血或过关'],
   ['kill_healer_10', '团战可以输，奶妈必须死', '铜', 1, 'cross', '3 / 现网',
     '累计击毁 10 架维修机'],
@@ -76,7 +76,7 @@ export const ACHIEVEMENTS = [
   ['grenade_barrage_15', '一切恐惧来源于火力不足', '铜', 1, 'blast', '1.5',
     '单场首领战中累计倾泻至少 15 发追踪榴弹（H）'],
   ['stealth_spotlight', '偷偷滴进村，打枪滴不要', '银', 1, 'star', '2',
-    '在第 06 关的探照监舍中保持警报未触发并安全离开该区'],
+    '第 06 关探照监舍，隐身双处决并跃过压感板，或从上路不隐身、不开火、零击杀、无警报通过。'],
   ['break_parts_3', '拆迁办主任', '银', 1, 'blast', '2 / 现网',
     '累计破坏首领可击毁部件（电索挂点、钻头硬壳、焊臂压力阀、黑日引航臂）3 次'],
   // 缴获武器与机关智取
@@ -88,7 +88,7 @@ export const ACHIEVEMENTS = [
     '使用液氮冻枪冻结小怪后补枪碎冰秒杀累计 10 次'],
   ['acid_pool_10', '画地为牢', '铜', 2, 'flame', '2',
     '使用腐蚀酸液枪留下的地面酸池累计腐蚀击杀 10 名敌人'],
-  ['air_pit_kill_3', '好大风啊', '铜', 2, 'wind', '2',
+  ['air_pit_kill_3', '大风起兮人飞扬', '铜', 2, 'wind', '2',
     '使用气动推枪将小怪吹落断桥或深坑完成地形杀累计 3 次'],
   ['air_deflect_20', '莫挨老子', '铜', 2, 'wind', '2',
     '使用气动推枪累计吹散敌方子弹 20 发'],
@@ -102,7 +102,7 @@ export const ACHIEVEMENTS = [
     '首次利用场景机关令机制免伤精英破防吃瘪（触发《纸老虎进行曲》升调提速）'],
   ['elite_magnet_strip', '脱了马甲照样认识你', '铜', 2, 'shield', '2',
     '第 03 关用通电电磁吊车吸走「磁钢重装龟」十吨铁壳'],
-  ['elite_super_boil_15s', '煮熟的鸭子飞不了', '银', 2, 'steam', '1.5',
+  ['elite_super_boil_15s', '大火收汁', '银', 2, 'steam', '1.5',
     '高压绝缘卫战中，点燃冷水大锅后持续加火触发超沸腾，15 秒内将其蒸爆'],
   ['elite_thermal_shock', '冰火两重天', '铜', 2, 'star', '2',
     '第 06 关利用热胀冷缩炸裂「冰狱典狱长」的高温防冻厚甲'],
@@ -120,7 +120,7 @@ export const ACHIEVEMENTS = [
     '双人连环机关精英房（11～14 关）双人各背工具、不靠补给员一气呵成破防'],
   ['first_boss_egg', '打蛇打七寸', '铜', 2, 'flame', '1.5',
     '首次在主线首领战中成功触发隐藏破招彩蛋'],
-  ['boss_egg_finisher', '雷霆万钧', '金', 2, 'blast', '1.5',
+  ['boss_egg_finisher', '机关算尽', '金', 2, 'blast', '1.5',
     '使用 Boss 房隐藏破招彩蛋直接完成对主线首领的最后一击（斩杀首领 1 次）'],
   ['all_6_boss_eggs', '专治各种不服', '金', 2, 'star', '3',
     '触发全部 7 场首领隐藏破招（猎手、熔炉之王、巨钳、雷翼、掘沙者、铁龙、铸舰巨臂）'],
@@ -147,7 +147,7 @@ export const ACHIEVEMENTS = [
     '重玩任意已通关关卡，打破自己先前的单关最高分（触发 NEW RECORD）'],
   ['replay_cutscene', '再看亿遍', '铜', 3, 'beacon', '1.5',
     '在选关界面主动回看任意一段已解锁的章节过场或终章。'],
-  ['noodle_egg_bond', '干饭人，干饭魂', '铜', 3, 'steam', '3',
+  ['noodle_egg_bond', '老板，账记师父头上', '铜', 3, 'steam', '3',
     '收集「白礁老面摊的赊账小票」和「第 48 小时黎明合影」，并在战地证物中阅读两件证物'],
   // 战地收集与档案探索
   ['first_artifact_read', '顺藤摸瓜', '铜', 4, 'star', '2',
@@ -158,12 +158,12 @@ export const ACHIEVEMENTS = [
     '集齐「当下线 · 黑潮内幕」全部 6 件战地证物'],
   ['artifacts_bond_all', '一家人整整齐齐', '银', 4, 'duo', '4',
     '集齐「人物线 · 四人羁绊」全部 6 件战地证物'],
-  ['codex_full_86', '强迫症的胜利', '金', 4, 'beacon', '4',
+  ['codex_full_86', '一个都不能少', '金', 4, 'beacon', '4',
     '击败图鉴中的每种敌人，拾取所有元素武器并集齐战地证物。序幕与车载缴获单列。'],
   // 硬核挑战与荣誉大满贯
   ['boss_speed_45s', '天下武功，唯快不破', '银', 5, 'bolt', '1.5',
     '在 45 秒有效实打时间内击败任意一名主线首领'],
-  ['boss_1hp_clutch', '大难不死，必有后福', '银', 5, 'skull', '1.5',
+  ['boss_1hp_clutch', '差一点就没了', '银', 5, 'skull', '1.5',
     '主控仅剩 1 HP 状态下，亲手完成对任意主线或隐藏首领的最终击杀'],
   ['boss_no_hit', '万花丛中过，片叶不沾身', '金', 5, 'shield', '1.5',
     '无伤击败任意一名主线首领或隐藏格斗首领'],
@@ -173,7 +173,7 @@ export const ACHIEVEMENTS = [
     '在任意带大型隐藏破招彩蛋的主线首领战中，全程不用缴获武器、不触发机关彩蛋正面取胜'],
   ['qinwang_one_go', '长江后浪推前浪', '金', 5, 'fist', '4',
     '演练礁秦望双人车轮战中，不触发 ROUND 2 重试、一口气连赢两局击败师父'],
-  ['total_score_milestone', '遥遥领先！', '金', 5, 'star', '3 / 现网',
+  ['total_score_milestone', '十二万分的努力', '金', 5, 'star', '3 / 现网',
     '战役各关最高分合计达到 120,000 分'],
   ['all_achievements', '不要迷恋哥，哥只是个传说', '双灯传说', 5, 'beacon', '4',
     '解锁本成就以外的所有成就'],
@@ -208,7 +208,15 @@ export const ACHIEVEMENTS = [
   ['rail_grapples','科技逃票','银',0,'bolt','3',
     '第 11 关「铁道截击」集齐三件飞爪材料，与同伴一同飞上三号专列。'],
   ['rail_ladder','挂票也是票！','银',0,'duo','3',
-    '第 11 关「铁道截击」没凑齐飞爪材料，和同伴搭把手，沿尾梯爬上车顶。']
+    '第 11 关「铁道截击」没凑齐飞爪材料，和同伴搭把手，沿尾梯爬上车顶。'],
+  ['penta_kill','Penta Kill','金',1,'fist','2',
+    '在码头突围或暗牢脱身中，同一段连杀达到 5 人，招式不限。'],
+  ['streak_8','超神了！','金',1,'flame','2',
+    '在码头突围或暗牢脱身中，同一段连杀达到 8 人，招式不限。'],
+  ['siege_down','年轻人不要太气盛','铜',3,'skull','2',
+    '在探照监舍叫来大队增援，放完狠话后在包围战中阵亡。'],
+  ['siege_clear','敌人非但不投降，还胆敢向我还击','金',5,'blast','2',
+    '在探照监舍独自击退全部四波增援，活着走出包围圈。']
 ].map(([id, name, tier, category, icon, phase, desc], index) => ({
   id, name, tier, category: categories[category], icon, phase, desc,
   code: 'A' + String(index + 1).padStart(2, '0'),
@@ -266,8 +274,8 @@ export class AchievementTracker {
     const events = ['runStarted', 'roomChanged', 'heroDamaged', 'personalSkill', 'shieldBlock', 'heroMoved',
       'grenadeFired', 'toolFired', 'enemyHit', 'enemyReflected', 'enemyKilled', 'barrelBlast', 'eliteBroken',
       'eliteDefeated', 'bossEntrance', 'bossEgg', 'stageEnded', 'breakout', 'boarded', 'bladeTaken', 'forcedIssue', 'crush',
-      'flurryLanded','chainPunchLanded','swallowLanded','throwLanded','throwCollision','doubleKill','airKO','execution','sweepBreak','backCounter','brawlUltimate','cloakCalibrated','cloakEvaded','partBroken',
-      'undetected','chainHit','shatter','pitKill','deflected','comboFired','heroSwitched','gateCleared',
+      'flurryLanded','chainPunchLanded','swallowLanded','throwLanded','throwCollision','doubleKill','streak','airKO','execution','sweepBreak','backCounter','brawlUltimate','cloakCalibrated','cloakEvaded','partBroken',
+      'undetected','siegeEnded','chainHit','shatter','pitKill','deflected','comboFired','heroSwitched','gateCleared',
       'healed','tarBell','pierced','toolUsed','toolSolved']
     this.hooks = Object.fromEntries(events.map((name) => [name, (game, detail) => this.emit(name, game, detail)]))
   }
@@ -329,6 +337,7 @@ export class AchievementTracker {
       case 'breakout': grant('ask_me_then');break
       case 'bladeTaken': grant(p.pilot==='lin'?'give_me_that':'barehand_blade');break
       case 'crush': grant('elite_weight_crush');break
+      case 'siegeEnded': grant(detail.won?'siege_clear':'siege_down');break
       case 'undetected': grant('stealth_spotlight');break
       case 'cloakCalibrated': grant('armed_to_teeth');break
       case 'flurryLanded': grant('flurry_kick');break
@@ -337,6 +346,10 @@ export class AchievementTracker {
       case 'throwLanded': grant('back_throw');break
       case 'throwCollision': grant('throw_collision');break
       case 'doubleKill': grant('double_kill');break
+      case 'streak':
+        if (detail.count >= 5) grant('penta_kill')
+        if (detail.count >= 8) grant('streak_8')
+        break
       case 'boarded':grant(detail.grapples?'rail_grapples':'rail_ladder');break
       case 'airKO': grant('air_ko');break
       case 'execution': {

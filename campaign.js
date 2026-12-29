@@ -197,7 +197,12 @@ export const chapters = [
         },
         hp: 50,
         recovery: 2.2,
-        skillLocked: true,
+        unlock: {
+          kind: 'cloak',
+          prop: '冰牢校准台',
+          speaker: '林汐', portrait: 'lin',
+          line: '正好有台校准仪！把发扣里的备用棱镜接上。按 I 隐身，趁三秒免伤冲过火网。'
+        },
         tier: 2,
         entrance: 'drop',
         tip: '横移躲冰锥，趁吊机下沉反击。原地连射会被锁定，看到方框就换位。',
@@ -205,7 +210,7 @@ export const chapters = [
         cleared: '逃生艇你们先走，我钻海底隧道！'
       },
       {
-        stageId: 'tidal_tunnel', artifactId: 'C13', rooms: tidalRooms, tools: ['acid','cryo'], bossEgg: 'sluice',
+        stageId: 'tidal_tunnel', skillCharged:true, artifactId: 'C13', rooms: tidalRooms, tools: ['acid','cryo'], bossEgg: 'sluice',
         name: '潮汐隧道',
         respawnsBossSupplies: true,
         countersStandingFire: true,
@@ -227,7 +232,6 @@ export const chapters = [
         bossBars: 2,
         recovery: 2.0,
         grenades: true,
-        skillLocked: true,
         unlock: {
           kind: 'grenade',
           prop: '潜水员工具箱',
@@ -263,12 +267,7 @@ export const chapters = [
         bossBars: 2,
         recovery: 2.1,
         grenades: true,
-        unlock: {
-          kind: 'cloak',
-          prop: '桥头校准台',
-          speaker: '林汐', portrait: 'lin',
-          line: '封桥火网挡住了去路。备用棱镜校准完毕，按 I 隐身，趁三秒免伤向右冲过去。'
-        },
+        skillCharged: true,
         tier: 3,
         entrance: 'swoop',
         tip: '看准两翼之间的电弧。停在一侧平台等断电，或用隐身穿过再反击。',
@@ -480,7 +479,7 @@ export const chapters = [
         },
         hp: 110, supplyCarrier:'drone',
         bossBars: 3,
-        recovery: 2.15,
+        recovery: 1.14,
         duo: true,
         grenades: true,
         bossSupport: { 2: [['escort', 'H']], 1: [['escort', 'G'], ['escort', 'R']] },
@@ -491,15 +490,15 @@ export const chapters = [
             coreY: -29, body: [[0, -26, 24, 25], [-42, 18, 15, 14], [42, 18, 15, 14], [1, -3, 32, 12]]
           },
           hp: 115,
-          recovery: 2.3,
+          recovery: .95,
           entrance: 'rise',
           phaseName: '动力甲过载',
           lines: ['七年前那场海难，秦望救下几个人！','你就要让整片海都听你的？'],
-          tip: '跳过双冲后的贴地斩波。定点连射会被架开，换位或用榴弹破招。红色弧刃能贯穿两人。'
+          tip: '跳过折返前的贴地刀波，留意重劈后的回斩。定点连射会被架开，换位或用榴弹破招。'
         },
         tier: 4,
         entrance: 'drop',
-        tip: '赫岚抬刃后会沿标出的路线冲锋，再回身点射。趁他收枪时反击。',
+        tip: '沉肩横扫后还有上挑。看他跃起就离开落刀点，跳过贴地刀波，趁收招反击。',
         lines: ['没有铁腕秩序，他们只会再沉一次！','那也轮不到你替他们选航道。'],
         growthNote: '将引航密钥接入腕灯后'
       },

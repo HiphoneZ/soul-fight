@@ -169,6 +169,7 @@ function fireTool(game,hero,angle,dt,keys,press,spec) {
   if (!hero.captured.ammo) hero.useCaptured=false
   game.emit('toolFired',{hero,weapon:id})
   const targets = game.enemies.filter(e=>e.hp>0 && e.origin<game.room.x1 && !enemyEntering(e,game.time) &&
+    !screened(game,hero,e) &&
     (!game.rail || !bulkhead(game,hero.x,hero.y-17,e.x,e.y)) &&
     (id!=='welder' || e.x>=game.camera-e.w && e.x<=game.camera+512+e.w) &&
     (flameTouches(cone,e.x,e.y,e.w,e.h) || id==='welder' && e.hive && cutHatch(cone,e))).sort((a,b)=>Math.hypot(a.x-hero.x,a.y-hero.y)-Math.hypot(b.x-hero.x,b.y-hero.y))
@@ -263,13 +264,22 @@ function fireFlamer(game, hero, angle, dt, keys, press, spec) {
   }
 }
 
+// The short-range cone and the knife cannot reach through the
+// forward apron. The gun deck and the open rear remain accessible.
+function screened(game,hero,enemy) {
+  const plate=game.watch?.gunShield
+  if(!plate || hero.x>=plate.x || enemy.x<=plate.x)return false
+  const y=hero.y-17
+  return y+(enemy.y-y)*(plate.x-hero.x)/(enemy.x-hero.x)>=plate.top
+}
+
 export function closeStrike(game, hero) {
   const y = hero.y - 17
   let target
   let distance = 28
   for (const enemy of game.enemies) {
     if (enemy.rank !== 'grunt' || enemy.hp <= 0 || enemy.buried || enemy.origin >= game.room.x1 ||
-      enemyEntering(enemy, game.time)) continue
+      enemyEntering(enemy, game.time) || screened(game,hero,enemy)) continue
     if (enemy.armorRule === 'frontal_shield' && (hero.x - enemy.x) * enemy.face > 0 && y >= enemy.y - 8) continue
     if(game.rail && bulkhead(game,hero.x,y,enemy.x,enemy.y))continue
     const next = Math.hypot(hero.x - enemy.x, y - enemy.y)

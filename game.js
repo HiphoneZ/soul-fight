@@ -1,3 +1,6 @@
+import { hitMachine, chillMachine } from './siege-machines.js'
+import { enterWatch, watchClock, stepWatch, surveySight, watchRobot, watchHit, resolveWatch } from './prison-watch.js'
+import { drawWatchRewind, drawWatchRoom, drawWatchOverlay, drawWatchHero } from './prison-art.js'
 import { crossCoupling, handOffJump, recoverOnTrain, trainFooting } from './rail-gaps.js'
 import { airborneRelay, drawRailFall } from './rail-stock.js'
 import { beginLastLight, stepLastLight, drawLastLight } from './last-light.js'
@@ -40,7 +43,7 @@ import { beamHits, bossContact, bossCore, bossExposed, bossPorts, hitsBoss, upda
 import { weapons, closeStrike, collectWeapons, dropWeapon, fireCaptured, restoreWeapon } from './weapons.js'
 import { insulatorReflect, reactorElement, reactorEncounter, stopAtReactorBarrier, updateReactorEncounter } from './gimmicks.js'
 import { StageDirector } from './director.js'
-import { brawlHealth, createBrawl, enterBrawlRoom, stepBrawl, executionClock } from './brawl.js'
+import { injurySound, brawlHealth, createBrawl, enterBrawlRoom, stepBrawl, executionClock } from './brawl.js'
 import { enterSoloEncounter, stepSoloEncounter, blockByDoor, toolInteraction, hitScenery, soloBoss, shotEffect } from './solo.js'
 import { enterDuoEncounter, stepDuoEncounter, duoElement, duoShot, duoSupply, finishDuoElite } from './duo.js'
 import { updateDuoBoss } from './duo-boss.js'
@@ -156,7 +159,7 @@ export class Game {
       else this.lessonField=fireField(this.lesson.kind)
     }
     this.hasGrenades = Boolean(this.info.grenades) && this.lesson?.kind !== 'grenade'
-    this.hasSkill = !this.info.skillLocked && !(this.lesson && this.lesson.kind !== 'grenade')
+    this.hasSkill = !this.info.skillLocked && (!this.lesson || this.lesson.kind === 'grenade')
     this.grenades = this.hasGrenades ? grenadeReserve : 0
     this.skillCutIn = null
     this.shots = []
@@ -187,6 +190,8 @@ export class Game {
       else enterSoloEncounter(this)
     }
     if(this.rail)enterRail(this)
+    if(this.room.id==='survey')enterWatch(this,retry,hooks.watchLearned)
+    if(this.info.skillCharged)this.primeSkill()
     this.checkpointSnapshot()
     if (this.entering) this.director.intro(this, retry)
     this.message('STAGE ' + number(stage) + '   ' + this.info.name, 1.8)
@@ -208,6 +213,7 @@ export class Game {
   }
 
   elementHit(element, cone, dt) {
+    if(this.watch?.phase==='fight' && element==='ice')chillMachine(this,cone)
     if (this.isReactor) reactorElement(this, element, cone, dt)
     else if (this.info.duo) duoElement(this,element,cone,dt)
     else toolInteraction(this,element,cone)
@@ -228,7 +234,8 @@ export class Game {
   }
 
   stageMusic() {
-    const silent = this.entering && this.director.silent(this)
+    const watchQuiet = this.watch && (this.watch.phase==='won' || this.watch.phase==='signal' && this.watch.cue>0)
+    const silent = watchQuiet || this.entering && this.director.silent(this)
     setStageAudio(this.stageId, this.room.index, silent)
     const opening=this.info.finalBattle && this.bossForm===2?2:0
     setMusic(silent || this.finale ? null : this.music, this.info.bossMusic, { reactor: this.isReactor, immediate: silent, opening })
@@ -275,6 +282,7 @@ export class Game {
   }
 
   get music() {
+    if(this.watch?.phase==='fight')return this.info.bossMusic
     if (this.isReactor && this.room.id === 'boilerArena' && this.reactor.started && this.reactor.tracked[0].hp > 0)
       return this.reactor.objects[0].firedAt >= 0 ? musicScore.paperTigerRush : musicScore.paperTiger
     if (this.room.kind === 'elite' && this.challenge && !this.challenge.beaten)
@@ -400,7 +408,7 @@ export class Game {
       checkpoint: this.checkpoint,
       section: this.section,
       bank: this.bank,
-      score: this.score,
+      score: this.watch?.phase==='signal' ? this.watch.entry.score : this.score,
       snapshot: structuredClone(this.snapshot)
     })
   }
@@ -441,7 +449,7 @@ export class Game {
     }
     if (!fall && (p.safe > 0 || p.dash > 0)) return true
     this.shake = 5
-    play('hit')
+    play(this.brawl && source ? injurySound(source) : 'hit')
     this.burst(p.x, p.y - 15, 12, '#ff4631')
     p.safe = this.brawl ? brawlHealth.protection : 1.6
     if (this.brawl) {
@@ -509,6 +517,11 @@ export class Game {
     this.aiAt = this.time
     this.message(pilots[next.pilot].name + (automatic ? '接管战斗' : '　·　现在由你操作'), 1)
     play('ping')
+  }
+
+  primeSkill(){
+    this.p.cooldown=0
+    this.p.charge=hitGoal
   }
 
   activateSkill(p) {
@@ -827,7 +840,7 @@ export class Game {
     const right = p === this.p || train && p.crossing ? boundary : Math.min(boundary, Math.max(p.x, this.p.x + 64))
     const wind = this.wind && p.x >= this.wind.x && p.x <= this.wind.x + this.wind.w ? this.wind.speed : 0
     const viewLeft = gate?.engaged ? Math.max(this.camera, gate.left) : this.camera
-    let left=viewLeft
+    let left=this.watch?.phase==='patrol' ? this.room.x0 : viewLeft
     if(train && (p!==this.p || gate && p.x<gate.left+11))left=Math.min(left,p.x-11)
     if(this.room.id==='powerDeck')left=this.end+17
     const stride = this.time < p.chilledUntil ? motion.speed * 0.55 : motion.speed
@@ -836,6 +849,11 @@ export class Game {
     const prevX = p.x
     p.x = this.isReactor ? stopAtReactorBarrier(this, p.x, nextX, p.y) : nextX
     if (this.gunRoute) p.x = blockByDoor(this,prevX,p.x,11)
+    const apron=this.watch?.gunShield
+    if(apron && p.y>apron.top && Math.abs(p.x-apron.x)<12){
+      // The plate rolls with the gun. Jumping over its lip clears it.
+      p.x=apron.x+(prevX<apron.x?-12:12)
+    }
     if (train) p.x = walkTrain(this,p,prevX,p.x)
     if (p===this.p && gate && p.x >= gate.trigger) gate.engaged = true
     if (dash) this.burst(p.x, p.y - 9, 1, '#72ebff')
@@ -882,7 +900,8 @@ export class Game {
         // distance gradually as the cab comes in from the left.
         limit=Math.min(this.room.x1-W,Math.max(this.camera+172*dt,p.x-440))
       }
-      const follow=Math.min(limit,Math.max(this.camera,p.x-160))
+      const backtrack=this.watch?.phase==='patrol'
+      const follow=Math.min(limit,Math.max(backtrack?this.room.x0:this.camera,p.x-160))
       // Even a dash travels at most 490 logical pixels per second.
       if(!this.rail && follow-this.camera>490*dt+1) {
         const distance=follow-this.displayCamera
@@ -895,6 +914,10 @@ export class Game {
       p.weld = null
       p.useCaptured = !p.useCaptured && p.captured.ammo > 0
       p.flameUntil = 0
+    }
+    if(this.watch && p===this.p){
+      if(this.watch.held)return
+      if(keys.has('j')||press.has('j'))this.watch.shots=true
     }
     const tool = p === this.p && p.useCaptured
     p.angle = dy && (!p.crouch || tool) ? dy * (dx ? Math.PI / 4 : Math.PI / 2) : 0
@@ -1049,6 +1072,7 @@ export class Game {
   enterRoom(room, previous) {
     const start = room.x0
     this.room = room
+    this.watch=null
     this.gate = openRoomLock(room)
     this.entering = room.kind === 'boss'
     this.checkpoint = room.checkpoint
@@ -1077,6 +1101,7 @@ export class Game {
     else if (this.info.duo) enterDuoEncounter(this)
     else enterSoloEncounter(this)
     if(this.rail)enterRail(this)
+    if(room.id==='survey')enterWatch(this,false,this.hooks.watchLearned)
     if (newCheckpoint) this.checkpointSnapshot()
     if (this.entering) this.director.intro(this, false)
     else this.stageMusic()
@@ -1198,6 +1223,7 @@ export class Game {
       if (e.x > this.camera + W + 15 && e.origin > this.camera + W + 15) continue
       if (enemyEntering(e, this.time)) continue
       e.hit -= dt
+      if(this.watch && watchRobot(e,this,dt))continue
       const previousX=e.x
       if (e === boss) this.moveBoss(e, dt)
       else {
@@ -1264,6 +1290,7 @@ export class Game {
   }
 
   onEnemyDamaged(target, barsBefore) {
+    if(this.watch)watchHit(this,target,false)
     if (barsBefore <= 1) return
     const bars = remainingBars(target)
     if (bars >= barsBefore) return
@@ -1321,7 +1348,8 @@ export class Game {
   onEnemyKilled(target, hit) {
     const boss = target.rank === 'boss'
     if (this.gate?.alive) this.gate.alive.delete(target)
-    if (!this.brawl && !(boss && this.info.finalBattle && this.bossForm===2)) {
+    if(this.watch)watchHit(this,target,hit.silent)
+    if (!this.brawl && !hit.silent && !(boss && this.info.finalBattle && this.bossForm===2)) {
       this.burst(target.x, target.y, boss ? 110 : 18, '#ff6320', boss ? 105 : target.rank === 'grunt' ? 37 : 51)
       play('boom')
     }
@@ -1515,6 +1543,7 @@ export class Game {
         this.burst(b.x, b.y, 5, '#9affcf')
         return false
       }
+      if(this.watch?.phase==='fight' && hitMachine(this,b))return false
       if (this.gunRoute && hitScenery(this,b)) return false
       const targets = this.lesson?.phase === 'flight' ?
         b.grenade && b.target===this.lesson.target ? [this.lesson.target] : [] : this.enemies
@@ -1569,6 +1598,11 @@ export class Game {
   }
 
   tick(dt, keys, press) {
+    if(this.watch){
+      if(this.watch.awaiting)return
+      dt=watchClock(this,dt)
+      if(!dt)return
+    }
     if (this.artifactHold && this.stepArtifact(dt, press)) return
     if (this.finale?.phase === 'await' && !press.has('u')) return
     if(this.lessonField){
@@ -1597,6 +1631,9 @@ export class Game {
       s.vy += 300 * dt
       return s.life > 0
     })
+    // Keep the real cloak duration when the pressure floor sounds the alarm.
+    if(this.watch?.phase==='signal')this.p.cooldown=Math.max(0,this.p.cooldown-dt*tickRate)
+    if(this.watch && (!this.result || this.watch.phase==='down') && stepWatch(this,dt,keys,press))return
     if (this.result) {
       if (this.gunRoute && this.result==='win') {
         if(this.lastLight) {
@@ -1650,7 +1687,7 @@ export class Game {
     if (press.has('tab')) this.switchHero()
     for (const hero of this.party) {
       if (hero.hp && hero.cooldown > 0) {
-        hero.cooldown--
+        hero.cooldown=Math.max(0,hero.cooldown-(this.watch ? dt*tickRate : 1))
         if (hero.ready) this.skillReady(hero)
       }
     }
@@ -1684,13 +1721,15 @@ export class Game {
       this.collectArtifact(this.room.artifact)
       if (this.artifactHold && !this.artifactHold.flying) return
     }
-    this.updateGate()
+    if(!this.watch)this.updateGate()
+    else surveySight(this)
     this.advance()
     if (this.entering) return
     this.updatePressure()
     this.robots(dt)
     this.bullets(dt)
-    this.autoSave(dt)
+    if(this.watch)resolveWatch(this)
+    if(this.watch?.phase!=='signal')this.autoSave(dt)
   }
 
   autoSave(dt) {
@@ -1702,6 +1741,7 @@ export class Game {
   }
 
   draw(c, _entranceTime = 0, reducedMotion = false) {
+    if(this.watch?.rewind)return drawWatchRewind(c,this,reducedMotion)
     c.imageSmoothingEnabled = true
     if(this.lastLight) {
       drawLastLight(c,this,reducedMotion)
@@ -1715,6 +1755,12 @@ export class Game {
     c.save()
     if (this.shake > 0 && !this.artifactHold && !reducedMotion)
       c.translate(Math.round((Math.random() - 0.5) * this.shake), Math.round((Math.random() - 0.5) * this.shake))
+    if(this.watch && this.watch.zoom>1 && !reducedMotion){
+      const focus=this.watch.phase==='fight'?512:256
+      c.translate(focus,220)
+      c.scale(this.watch.zoom,this.watch.zoom)
+      c.translate(-focus,-220)
+    }
     if (this.brawl) {
       this.brawl.view=brawlView(this,cam,reducedMotion)
       const {x,y,zoom}=this.brawl.view
@@ -1738,6 +1784,7 @@ export class Game {
     } else c.translate(-cam, 0)
     if (this.isReactor) drawReactorRoom(c, this, cam, t)
     else drawSoloRoom(c,this,cam,reducedMotion)
+    if(this.watch)drawWatchRoom(c,this,reducedMotion)
     if (this.room.id==='coreChamber') furnace(c,this,reducedMotion)
     if (this.sideRoute) drawEntrance(c,this)
     if (this.info.hasPressureBarrage && this.room.kind !== 'boss') {
@@ -1752,7 +1799,7 @@ export class Game {
     for (let index = 1; index < this.rooms.length; index++) {
       const { x0 } = this.rooms[index]
       const x = x0 + 17
-      if (x < cam - 28 || x > cam + W + 4) continue
+      if (this.watch?.ledges && this.watch.phase!=='open' || x < cam - 28 || x > cam + W + 4) continue
       drawReactorMarker(c, x, number(index + 1), index <= this.room.index)
     }
     if (this.room.artifact && !(this.room.id==='kiln' && !this.challenge.beaten))
@@ -1831,7 +1878,19 @@ export class Game {
           }
         }
         c.save()
-        if (e.arrives > t) c.globalAlpha = 0.45
+        if(e.barracksDepth){
+          c.translate(e.x,e.y+14-12*e.barracksDepth)
+          c.scale(1-.35*e.barracksDepth,1-.35*e.barracksDepth)
+          c.translate(-e.x,-e.y-14)
+          c.globalAlpha*=1-e.barracksDepth
+        }
+        if(e.nod){
+          // Pivot around planted boots, not the centre of the sprite.
+          c.translate(e.x,e.y+14)
+          c.rotate(e.face*.066*e.nod)
+          c.translate(-e.x,-e.y-14)
+        }
+        if (e.arrives > t && !e.role) c.globalAlpha = 0.45
         if (e.entry) enterDeck(c,this,e)
         if (!this.gunRoute || !drawSceneUnit(c,e,t,this,reducedMotion)) drawRobot(c,e,t,true)
         c.restore()
@@ -1952,7 +2011,7 @@ export class Game {
       }else if(teammate.missedCar)drawRailFall(c,teammate,t,false)
       else drawHero(c,teammate,t,true,false)
     }
-    if (this.p.hp && !this.brawl) {
+    if (this.p.hp && !this.brawl && !(this.watch && drawWatchHero(c,this))) {
       if(this.p.missedCar)drawRailFall(c,this.p,t,true)
       else drawHero(c, this.p, t, true)
       if (this.info.duo && !this.entering) {
@@ -1985,6 +2044,7 @@ export class Game {
       if (this.brawl) drawStreak(c, this, reducedMotion)
     }
     else if (this.director.growthCue) drawGrowth(c,this,reducedMotion)
+    if(this.watch)drawWatchOverlay(c,this,cam,reducedMotion)
   }
 
   drawCombo(c, comboAge, reducedMotion) {
@@ -2173,13 +2233,14 @@ export class Game {
       c.fillStyle = '#ffbc39'
       c.fillRect(184, 27, Math.floor(144 * Math.min(1, p.x / this.end)), 3)
       const gate = this.gate
-      if (gate?.alive && gate.waves.length) {
+      if (gate?.alive && gate.waves.length && (!this.watch || this.watch.phase==='fight' && !this.watch.battle.intro && !this.watch.battle.exitAt)) {
         c.fillStyle = '#051020df'
         const waveY = this.solo ? 34 : 51
         c.fillRect(184, waveY, 144, 15)
         c.fillStyle = '#ffd895'
-        const left = gate.alive.size
-        const status = left ? '第 ' + gate.next + ' 波  ·  剩 ' + left + ' 名敌人' : '下一波增援即将到达'
+        const left = gate.alive.size+(this.watch?this.watch.pending.length:0)
+        const status = left ? '第 ' + gate.next + ' 波  ·  剩 ' + left + ' 名敌人' :
+          this.watch && gate.next===gate.waves.length ? '炮组全灭  ·  等待开闸' : '下一波增援即将到达'
         c.fillText(status, 256, waveY + 11)
       }
     }

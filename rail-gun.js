@@ -99,13 +99,14 @@ function receiver(c,d,slide) {
   c.restore()
 }
 
-// Group the three bores around one axle. At each of the three shot times
-// a different bore indexes onto the aim line. The source of the tracing
-// line and the shot is the front face of that bore, not the centre drum.
+// Index each barrel on the firing line, including the longer gaps
+// between bursts. Each round starts at the face of its actual bore.
 function barrelPack(c,d,tip,t,hot,reduced,slide) {
-  const phase=reduced?0:(Math.max(1.32,Math.min(t,3.22))-tShots[0])*
-    (Math.PI*2/3)/(tShots[1]-tShots[0])
-  const spin=fade(t,.87,1.32)*phase
+  const i=tShots.findLastIndex(at=>at<=t)
+  const first=i<0?tShots[0]:tShots[i]
+  const interval=i<0||i===tShots.length-1?tShots[1]-tShots[0]:tShots[i+1]-first
+  const phase=Math.max(0,i)+(Math.max(1.32,Math.min(t,tShots.at(-1)+.32))-first)/interval
+  const spin=reduced?0:fade(t,.87,1.32)*phase*(Math.PI*2/3)
   const orbital=9.6, start=Math.PI-Math.atan(d.y)
   const center=tip-orbital*d.x*Math.cos(start)
   const bores=[]
@@ -231,11 +232,11 @@ export function rotary(c,time,barrel,reduced,rotor) {
   const {x,y,sx,sy,angle,reach,open}=gunPose(barrel,time)
   if(!open)return
   gunCarriage(c,sx,sy,x,y,open)
-  const hot=fade(t,1.15,tShots[0])*(1-fade(t,2.68,3.71))*(1-fade(time,barrel.stowAt,barrel.stowAt+.18))
+  const hot=fade(t,1.15,tShots[0])*(1-fade(t,tShots.at(-1),tShots.at(-1)+.45))*(1-fade(time,barrel.stowAt,barrel.stowAt+.18))
   let kick=0
   for(let i=0;i<barrel.fired;i++){
     const age=t-tShots[i]
-    kick+=9*(1-Math.exp(-age*100))*(1-fade(age,.038,.211))
+    kick+=8*(1-Math.exp(-age*108))*(1-fade(age,.032,.11))
   }
   c.save()
   c.translate(x,y);c.rotate(angle)
@@ -250,8 +251,9 @@ export function rotary(c,time,barrel,reduced,rotor) {
   barrelPack(rotor,d,a,t,hot,reduced,extension)
   c.drawImage(rotor.canvas,-nose,-radius,rotorWidth,2*radius)
   bearing(c,axis)
-  if(barrel.tracking && time<barrel.stowAt && t>1.08 && t<tShots[0]){
-    const q=fade(t,1.08,1.48)
+  const between=barrel.fired===3||barrel.fired===6
+  if(barrel.tracking && time<barrel.stowAt && t>1.08 && (t<tShots[0]||between)){
+    const q=between?fade(t,tShots[barrel.fired-1],tShots[barrel.fired-1]+.17):fade(t,1.08,1.48)
     glow(c,'#ff6b13',a,0,13+q*13,12+q*8,q*.86)
     for(let u=0;u<q*(barrel.distance-reach);u+=9)line(c,'#ff7545',1.37,-reach-u,0,-reach-u-5,0)
     if(q>.9) {

@@ -213,6 +213,95 @@ function selectTarget(e, leader, partner) {
   return leader
 }
 
+// Deliberately stagger the opening bursts by post. A sniper owns a
+// committed sight line; a rifle squad covers a lane until it reloads.
+const patrolWeapons=new Set(['guard','tower','drone','sniper','lobber'])
+const patrolDrills={
+  recruit:{ready:.86,firstGap:.10,rounds:2,spacing:.19,cycle:2.65,speed:123},
+  trained:{ready:.64,firstGap:.095,rounds:3,spacing:.16,cycle:2.36,speed:143},
+  veteran:{ready:.54,firstGap:.086,rounds:4,spacing:.135,cycle:2.12,speed:162},
+  assault:{ready:.46,firstGap:.079,rounds:5,spacing:.113,cycle:1.87,speed:179},
+  flagship:{ready:.41,firstGap:.068,rounds:6,spacing:.102,cycle:1.68,speed:192}
+}
+function drillFor(g) {
+  // The hammer's drone is timed to the first safe platform jump.
+  if(g.watch || g.room.kind==='boss' || g.room.id==='hammerDeck')return
+  if(g.info.duo){
+    if(g.info.tier<4)return patrolDrills.veteran
+    return g.info.finalBattle || g.info.model==='admiral' ? patrolDrills.flagship : patrolDrills.assault
+  }
+  if(g.stageId==='jungle_outpost')return g.room.index>=2 ? patrolDrills.recruit : undefined
+  if(g.stageId==='neon_harbor')return g.room.index>=3 ? patrolDrills.recruit : undefined
+  if(!g.room.index || !g.gunRoute && !g.isReactor)return
+  return g.info.tier===2 || g.isReactor ? patrolDrills.trained : patrolDrills.veteran
+}
+
+function firePatrol(e,g,dt,target,drill) {
+  const sniper=e.kind==='sniper',tower=e.kind==='tower',lob=e.kind==='lobber'
+  const left=g.displayCamera,door=g.gunRoute && g.challenge.door
+  if(!e.posted){
+    e.posted=true
+    const offset=Math.floor(e.origin/17)%5
+    e.cool=drill.ready+offset*drill.firstGap+(sniper ? .32 : lob ? .23 : 0)
+  }
+  if(!e.salvo && !e.locked && !target.hidden)e.face=target.x<e.x?-1:1
+  const [x,y]=enemyPort(e)
+  // A post must be in view and on the visible side of a closed bulkhead.
+  if(e.x<left || e.x>left+512 || x<left+1 || x>left+511 ||
+    door && !door.open && e.x>door.door && target.x<door.door){
+    e.salvo=null
+    e.locked=false
+    e.cool=Math.max(e.cool,sniper ? .74 : .39)
+    return
+  }
+  if(!e.salvo && (target.hidden || e.locked && e.mark.hidden)){
+    if(e.locked && e.mark===g.p)g.emit('cloakEvaded',{})
+    e.locked=false
+    e.cool=Math.max(e.cool,sniper ? .74 : .38)
+    return
+  }
+  e.cool-=dt
+  if(sniper && e.cool<=.65 && !e.locked && !e.salvo){
+    e.locked=true
+    e.mark=target
+    e.aim=Math.atan2(target.y-17-y,target.x-x)
+  }
+  if(e.cool>0)return
+  e.recoilUntil=g.time+.11
+  if(lob){
+    fire(e,target,g.shots)
+    e.cool=drill.cycle+.28
+    return
+  }
+  if(!e.salvo){
+    const count=sniper ? (drill.rounds>=4 ? 2 : 1) : drill.rounds+(tower ? 1 : 0)
+    const dx=target.x-x,dy=target.y-17-y
+    let angle=sniper ? e.aim : Math.atan2(dy,dx)
+    let step=sniper ? 0 : tower ? .024 : .014
+    if(g.info.duo && !sniper && dy>36 && Math.abs(dx)>90){
+      // Sweep from the spotted position towards the foot of the post.
+      // Neither end of this arc follows the player after the first shot.
+      const end=Math.sign(dx)*Math.max(Math.abs(dx)*.23,Math.abs(dx)-204)
+      step=(Math.atan2(dy,end)-angle)/(count-1)
+    }else angle-=(count-1)*step/2
+    e.salvo={count,angle,step,index:0}
+    e.locked=false
+    e.round++
+  }
+  const s=e.salvo
+  const speed=sniper ? sniperSpeed : drill.speed
+  const angle=s.angle+s.index*s.step
+  g.shots.push({enemy:true,tracer:true,x,y,vx:speed*Math.cos(angle),vy:speed*Math.sin(angle)})
+  if(!s.index || s.index===3)play(tower?'deckGun':'shoot')
+  const spacing=sniper ? .21 : drill.spacing
+  if(++s.index<s.count)e.cool=spacing
+  else{
+    const cycle=tower && drill.rounds<=3 ? drill.cycle*.8 : drill.cycle
+    e.cool=cycle+(sniper ? .42 : 0)-(s.count-1)*spacing
+    e.salvo=null
+  }
+}
+
 function fire(e, target, shots) {
   const [x, y] = enemyPort(e)
   const dx = target.x - x
@@ -227,9 +316,15 @@ function fire(e, target, shots) {
     return
   }
   const sniper = e.kind === 'sniper'
-  const speed = sniper ? sniperSpeed : 91 + e.info.tier * 10
+  const speed = sniper ? sniperSpeed : e.captain ? 155 : 91 + e.info.tier * 10
   const angle = sniper ? e.aim : Math.atan2(dy, dx)
   shots.push({enemy: true, x, y, vx: speed * Math.cos(angle), vy: speed * Math.sin(angle)})
+  if(e.captain){
+    for(const offset of [-.21,.21]){
+      shots.push({enemy:true,x,y,vx:speed*Math.cos(angle+offset),vy:speed*Math.sin(angle+offset)})
+    }
+    play('volley')
+  }
   e.cool = sniper ? 2.6 : e.kind === 'tower' ? 1.65 : 2.65 - e.info.tier * 0.23
   e.locked = false
 }
@@ -371,6 +466,11 @@ export function updateMinion(e, game, dt, bossPhase) {
     return true
   }
   if (e.kind === 'guard' || e.kind === 'shield') e.x = e.origin + Math.sin(phase * 1.6) * 18
+  const drill=drillFor(game)
+  if(drill && patrolWeapons.has(e.kind)){
+    firePatrol(e,game,dt,target,drill)
+    return true
+  }
   if (e.locked && e.mark.hidden) {
     if (e.kind==='sniper' && e.mark===game.p) game.emit('cloakEvaded',{})
     e.locked = false

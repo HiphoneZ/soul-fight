@@ -13,15 +13,19 @@ export const rackX=383, rackY=127, hoistTime=.97
 const overHole=(a,p)=>a.torn && !p.hidden && tier(p)===floor && Math.abs(p.x-a.rip.x-a.rip.w/2)<36
 // Only the crane can pass an actual hole. The rear rail emitter and the
 // pursuit car choose their own lanes; neither fires through the ceiling.
-const arc=(g,y,fast)=>({y,x:g.end+334,warn:fast?1.12:1.23,at:g.time})
+// The carrier stays on one lit rail. Three pulses trail the sweep at
+// the same height, stopping on a cargo box or the ends of the carriage.
+export const sweepGun={x:337,offset:18,delays:[.18,.41,.64]}
+const arc=(g,y,fast)=>({y,x:g.end+sweepGun.x-3,warn:fast?.86:1.04,at:g.time,pulses:0})
 export const cargoWidth=61,cargoHeight=28
 export const brakeDuration=1
 // The sight stays in the rear armour. The gun slides out to the near
 // running board and lifts clear of the step before the barrels extend.
-export const gun={seatX:310,seatY:195,travel:42,x:331,y:187,lock:1.34,fire:[2.08,2.46,2.84],range:101,speed:225}
+export const gun={seatX:310,seatY:195,travel:42,x:331,y:187,lock:1.34,fire:[1.95,2.07,2.19,2.58,2.70,2.82,3.21,3.33,3.45],range:101,speed:261}
 
+const insideCar=(g,p)=>tier(p)===floor && p.x<=g.end+inspectionSill
 function laneTarget(g) {
-  const visible=p=>p.hp>0 && !p.hidden && tier(p)===floor && p.x<=g.end+inspectionSill
+  const visible=p=>p.hp>0 && !p.hidden && insideCar(g,p)
   return visible(g.p)?g.p:g.party.find(visible)
 }
 
@@ -34,7 +38,11 @@ export function gunPose(barrel,time) {
   const sx=gun.seatX+gun.travel*out,sy=gun.seatY+gun.travel*out/3
   const x=sx+(gun.x-gun.seatX-gun.travel)*lift
   const y=sy+(gun.y-gun.seatY-gun.travel/3)*lift
-  const angle=barrel.angle*smooth((t-.79)/(gun.lock-.79))*(1-smooth(back/.35))
+  // Three salvos pivot around the original locked point: waist,
+  // then a higher cutting line, then the first line again.
+  const rise=smooth((t-gun.fire[2])/.25)-smooth((t-gun.fire[5])/.25)
+  const raised=barrel.angle+Math.atan2(34,barrel.distance)*rise
+  const angle=Math.max(barrel.angle,Math.min(raised,.071))*smooth((t-.79)/(gun.lock-.79))*(1-smooth(back/.35))
   const reach=14+(Math.min(gun.range,barrel.distance-17)-14)*slide
   return {open,sx,sy,x,y,angle,slide,reach}
 }
@@ -143,7 +151,7 @@ function breachAttack(g,e,c,age) {
       if(slam || pulse)g.hurt(p,{source:e})
     }
   }
-  if(age>=breach.finish)recover(g,e,2.35)
+  if(age>=breach.finish)recover(g,e,1.18)
 }
 
 function prepare(g,e) {
@@ -167,15 +175,14 @@ function prepare(g,e) {
   // The ladder tread is above a low sweep. A pilot firing there can
   // still be sighted through the open side, never through the steel roof.
   const post=e.firingSpot
-  if(post && post.y>roof && post.y<perch.y && g.time-post.since>=1.35 &&
-    move!=='load' && a.lastMove!=='cannon')move='cannon'
+  const onRung=post && insideCar(g,post) && post.y<perch.y && g.time-post.since>=1.35
+  if(onRung && move!=='load' && a.lastMove!=='cannon')move='cannon'
   if(move==='hook' && a.lastMove==='hook')move='sweep'
   if(move==='cannon' && (!sight || a.truck || a.cargo || a.lastMove==='cannon'))
     move=a.lastMove==='sweep' && !a.cargo && !a.truck?'hook':'sweep'
   a.lastMove=move
   if(move==='cannon'){
-    a.barrel={at:g.time,stowAt:g.time+3.04,angle:0,distance:199,fired:0}
-    mechanicalSound('winch',.33)
+    a.barrel={at:g.time,stowAt:g.time+gun.fire.at(-1)+.17,angle:0,distance:199,fired:0}
     next(g,e,'attack',move)
     mechanicalSound('winch',.37)
   } else if(move==='hook') {
@@ -184,7 +191,8 @@ function prepare(g,e) {
     next(g,e,'attack',move,{fast,lockAt:fast?1.24:1.5})
     mechanicalSound('lift',.28)
   } else if(move==='sweep') {
-    next(g,e,'attack',move,arc(g,p.hidden?roof:tier(p),bars===1))
+    const level=onRung ? post.y : p.hidden ? roof : tier(p)
+    next(g,e,'attack',move,arc(g,level,bars===1))
     play('doorAlarm')
   } else {
     a.loadShown=true
@@ -228,7 +236,7 @@ function salvo(g,e,age) {
   // empties, stop the remaining rounds and fold the gun away.
   if(!p || !barrel.tracking) {
     barrel.stowAt=g.time
-    recover(g,e,1.12)
+    recover(g,e,.78)
     return
   }
   if(!barrel.locked) {
@@ -243,9 +251,17 @@ function salvo(g,e,age) {
       vx:dx*gun.speed,vy:dy*gun.speed,enemy:true,bossShot:true,cannon:true,life:1.5})
     barrel.fired++
     mechanicalSound('autocannon',.09)
-    g.shake=2.1
+    g.shake=barrel.fired%3===1?2.1:1.1
   }
-  if(age>=gun.fire.at(-1)+.07)recover(g,e,1.93)
+  if(age<gun.fire.at(-1)+.07)return
+  const post=e.firingSpot
+  if((post && post.since<=barrel.at && insideCar(g,post)) || g.rail.torn){
+    // The carriage can also stop at the ladder tread. Commit the lit
+    // rail to the deck occupied throughout the burst, then let it sweep.
+    const level=post && insideCar(g,post)?post.y:floor
+    next(g,e,'attack','sweep',arc(g,level,true))
+    play('doorAlarm')
+  }else recover(g,e,1.06)
 }
 
 // Light up the actual contacts before discharging. A single visit starts
@@ -253,7 +269,9 @@ function salvo(g,e,age) {
 function servicePerch(g,e){
   const {rail:a,time:t}=g
   const near=p=>p.hp && p.x>=g.end+perch.x-5 && p.x<=g.end+perch.x+perch.w+5
-  const busy=e.combat.phase==='attack' && e.combat.move!=='cannon' || a.truck || a.brake
+  // The side step sits beyond both the rail sweep and the cargo lane.
+  // Its own contact strips may charge while the crane works overhead.
+  const busy=e.combat.move==='tear' || a.brake || g.pressureHits
   if(!a.shock && !busy && t>=a.perchReady && g.party.some(p=>near(p) && p.ground && p.y===perch.y)){
     a.shock={at:t}
     play('doorAlarm')
@@ -281,7 +299,14 @@ function advanceArc(g,e,c,dt) {
     play('beam')
     g.shake=2
   }
-  c.x-=dt*244
+  if(c.pulses<sweepGun.delays.length && g.time-c.at>=c.warn+sweepGun.delays[c.pulses]){
+    c.pulses++
+    c.flash=g.time
+    g.shots.push({x:g.end+sweepGun.x-12,y:c.y-sweepGun.offset,
+      vx:-232,vy:0,enemy:true,bossShot:true,cannon:true,life:1.53})
+    play('arcShot')
+  }
+  c.x-=dt*276
   for(const p of g.party) {
     if(!p.hp || Math.abs(p.x-c.x)>20 || p.y<c.y-29 || p.y>c.y+27)continue
     g.hurt(p,{source:e})
@@ -303,7 +328,7 @@ function load(g,e,c,t) {
   }
   if(t>=3.12) {
     g.rail.circuit=null
-    recover(g,e,1.9)
+    recover(g,e,1.07)
   }
 }
 
@@ -388,11 +413,16 @@ function hook(g,e,c,age,dt) {
     const p=target(g)
     gunTruck(g,p.hidden?d.base:tier(p))
   }
-  const spot=e.firingSpot
-  if(d && !c.flanked && !c.answered && hold>.18 && hold<.83 &&
-     d.base===roof && spot && spot.y===floor && g.time-spot.since>=1.35) {
+  // The crane stays out long enough for a second operator to sweep the
+  // exposed level. Pick a floor while the car is settling, then leave
+  // the marked deck alone, including when the shooter cloaks or jumps.
+  const followAt=c.flanked?1.74:.18
+  if(!c.answered && hold>followAt){
     c.answered=true
-    c.arc=arc(g,floor,false)
+    const p=target(g),spot=e.firingSpot
+    const locked=spot && insideCar(g,spot) && g.time-spot.since>=1.12
+    const level=locked ? spot.y : p.hidden ? roof : tier(p)
+    c.arc=arc(g,level,c.fast)
     play('doorAlarm')
   }
   if(c.arc && advanceArc(g,e,c.arc,dt))c.arc=null
@@ -413,7 +443,7 @@ function hook(g,e,c,age,dt) {
   if(d)a.returned={at:g.time,hp:d.hp}
   liftCargo(g)
   if(!a.torn && remainingBars(e)===1)tear(g,e)
-  else recover(g,e,1.82)
+  else recover(g,e,1.08)
 }
 
 export function dragonHit(g,element,cone) {
@@ -479,11 +509,11 @@ export function dragonStep(g,e,dt) {
   if(c.move!=='brake')servicePerch(g,e)
   if(c.phase==='windup') {
     if(g.pressureHits || a.shock)c.at=t
-    else if(age>.46)prepare(g,e)
+    else if(age>.29)prepare(g,e)
   } else if(c.phase==='recovery') {
     if(age>=c.length)next(g,e,'windup')
   } else if(c.move==='sweep') {
-    if(advanceArc(g,e,c,dt))recover(g,e,2)
+    if(advanceArc(g,e,c,dt))recover(g,e,1.09)
   }
   else if(c.move==='cannon')salvo(g,e,age)
   else if(c.move==='load')load(g,e,c,age)

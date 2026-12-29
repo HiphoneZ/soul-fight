@@ -1,7 +1,7 @@
 import { floor } from './sectors.js'
 import { beacon, limit, mountPart, oval, pieces, smooth } from './machine-parts.js'
 import { line, rect, glow } from './render.js'
-import { salvoNozzle, solveSuit } from './admiral.js'
+import { saberLength, salvoNozzle, solveSuit } from './admiral.js'
 
 export function fitArmor(art){
   art.suit={
@@ -57,22 +57,64 @@ function brace(c,art,arm,elbow,hand,hit){
   link(c,art.forearm,elbow,hand,0,1.273,hit)
 }
 
-function crescents(c,j,a,hot){
-  const [x,y]=j.wrist
-  const r=59
+// Stretch only the blade. The guard, gauntlet and pommel keep their
+// original dimensions at the wrist. The bright tip is the combat endpoint.
+function longSaber(c,part,j,hot,live,hit){
+  const image=hit?part.hit:part.normal
+  const scale=71.5/part.w
+  const h=part.h*scale
+  const y=-part.py*scale
+  const seam=642,point=12
+  const joint=(seam-part.px)*scale,grip=(part.w-seam)*scale
+  const top=(164-part.py)*scale
+  const width=Math.sqrt(saberLength*saberLength-top*top)
+  const sx=seam*image.width/part.w
+  const start=point*image.width/part.w
   c.save()
-  c.translate(x,y)
-  c.rotate(j.sword)
-  for(let i=0;i<5;i++){
-    const k=i/5
-    c.beginPath()
-    c.arc(0,0,r-i*2.2,Math.PI-.69-k*.22,Math.PI)
-    c.strokeStyle=hot?'#ff561f44':'#fc1f5059'
-    c.lineWidth=2.6
-    c.stroke()
+  c.translate(...j.wrist)
+  c.rotate(j.sword+Math.atan2(top,width))
+  c.drawImage(image,start,0,sx-start,image.height,-width,y-1.55,width+joint+.36,h+3.1)
+  c.drawImage(image,sx,0,image.width-sx,image.height,joint,y,grip,h)
+  if(live){
+    line(c,hot?'#ff9b48':'#ff6472',2.5,-width+.6,top,-82,5.1,-26,4.7)
+    line(c,'#fff7c5',.92,-width,top,-79,4.68,-25,4.31)
+    glow(c,hot?'#ff9922':'#ff2a49',-width,top,12,6,.83)
   }
-  c.rotate(-.07)
-  line(c,'#fff9bc',1,-r,1,-r*.36,1)
+  c.restore()
+}
+
+function crescents(c,a,hot,t){
+  const trail=a.trail
+  if(trail.length<2)return
+  const tint=hot?'#ff691c':'#f62257'
+  c.save()
+  const alpha=c.globalAlpha
+  c.lineCap='round'
+  for(let i=1;i<trail.length;i++){
+    const p=trail[i-1],q=trail[i]
+    const [x,y]=p.edge,[u,v]=q.edge
+    const k=limit(1-(t-q.t)/.14)
+    // A swept band, not a disk centred on a moving shoulder.
+    const ax=x+(p.wrist[0]-x)*.68*k,ay=y+(p.wrist[1]-y)*.68*k
+    const bx=u+(q.wrist[0]-u)*.68*k,by=v+(q.wrist[1]-v)*.68*k
+    const band=c.createLinearGradient(u,v,bx,by)
+    band.addColorStop(0,hot?'#ffdd76':'#fff4c4')
+    band.addColorStop(.19,tint)
+    band.addColorStop(1,tint+'00')
+    c.globalAlpha=alpha*.85*k
+    c.fillStyle=band
+    c.beginPath()
+    c.moveTo(x,y);c.lineTo(u,v);c.lineTo(bx,by);c.lineTo(ax,ay)
+    c.closePath()
+    c.fill()
+    c.globalAlpha=alpha*k
+    line(c,tint,6*k,x,y,u,v)
+    line(c,'#fff8cb',2.25*k,x,y,u,v)
+    if(i%4===0){
+      c.globalAlpha=alpha*k*.38
+      line(c,'#ffd9ac',.9,u,v,bx,by)
+    }
+  }
   c.restore()
 }
 
@@ -96,7 +138,7 @@ function slipstream(c,a,t,hot){
 
 function cloak(c,art,a,t,hot,reduced){
   const j=a.joints
-  const f=a.drag
+  const f=Math.max(a.drag,Math.min(1,Math.abs(a.lean)*.038))
   const gust=reduced?0:Math.sin(t*6)*.038+Math.sin(t*12)*.018
   const x=j.near[0]+1,y=j.near[1]-1
   c.save()
@@ -130,8 +172,7 @@ function armored(c,art,a,t,hot,hit,open,reduced){
   }
   leg(c,art,j.legs[1],hot,hit)
   brace(c,art,j.shoulder,j.farElbow,j.wrist,hit)
-  if(a.live&&!reduced)crescents(c,j,a,hot)
-  mountPart(c,art.saber,...j.wrist,71.5,j.sword+.055,hit)
+  longSaber(c,art.saber,j,hot,a.live,hit)
   const [hx,hy]=j.belt
   oval(c,hx,hy+3,15,10,'#271735')
   mountPart(c,art.sash,hx,hy,32,j.tilt*.3,hit)
@@ -244,25 +285,30 @@ function parry(c,e,t){
   for(const lane of e.suit.lanes.values()){
     if(lane.hits<3)continue
     const angle=Math.atan2(lane.y-17-e.y-38-y,(e.x-lane.x)*e.face-x)
-    const shut=lane.hits>=6 && lane.last-lane.at>=.85
-    const span=shut?.79:.12*(lane.hits-2)
-    c.save()
-    c.translate(x,y)
-    c.rotate(angle)
-    c.globalAlpha*=1-smooth((t-lane.last-.44)/.23)
-    for(const [color,w] of [[shut?'#fa235678':'#ffab38ab',5.4],[shut?'#ff3853':'#ffb54c',2.4],['#ffed9b',.82]]){
-      c.beginPath()
-      c.arc(0,0,31,-span,span)
-      c.strokeStyle=color
-      c.lineWidth=w
-      c.stroke()
-    }
-    if(shut) {
-      line(c,'#ffcc80',1.6,28,-4,34,0,28,4)
-      glow(c,'#ff5c28',32,0,11,15,.78)
-    }
-    c.restore()
+    guardArc(c,lane,t,x,y,31,angle)
   }
+}
+
+// The wheel carries the same guard. Match the arc to its larger radius.
+export function guardArc(c,lane,t,x,y,radius,angle){
+  const {shut}=lane
+  const span=(shut ? 25 : Math.min(20,3.7*(lane.hits-2)))/Math.max(31,radius)
+  c.save()
+  c.translate(x,y)
+  c.rotate(angle)
+  c.globalAlpha*=1-smooth((t-lane.last-.44)/.23)
+  for(const [color,w] of [[shut?'#fa235678':'#ffab38ab',5.4],[shut?'#ff3853':'#ffb54c',2.4],['#ffed9b',.82]]){
+    c.beginPath()
+    c.arc(0,0,radius,-span,span)
+    c.strokeStyle=color
+    c.lineWidth=w
+    c.stroke()
+  }
+  if(shut) {
+    line(c,'#ffcc80',1.6,radius-3,-4,radius+3,0,radius-3,4)
+    glow(c,'#ff5c28',radius+1,0,11,15,.78)
+  }
+  c.restore()
 }
 
 export function drawAdmiral(c,g,e,t,reduced) {
@@ -277,6 +323,7 @@ export function drawAdmiral(c,g,e,t,reduced) {
   const y=e.y+38+extra
   const open=e.combat && (['recovery','settle','pressure'].includes(e.combat.phase) || a.guide>.86)
   oval(c,e.x,floor-1,31+Math.max(0,y-198)*.41,3.9,'#080420cf')
+  if(!intro&&!reduced)crescents(c,a,hot,t)
   c.translate(e.x,y)
   c.scale(-e.face,1)
   if(y<floor-8&&!reduced){
@@ -288,7 +335,7 @@ export function drawAdmiral(c,g,e,t,reduced) {
     }
   }
   armored(c,g.image.extras.suit,a,t,hot,e.hit>.055,open,reduced)
-  if(hot && !intro)parry(c,e,t)
+  if(!intro)parry(c,e,t)
   if(intro && old && age<1.78){
     const [x,cy]=a.joints.upper
     const crack=smooth((age-.43)/.68)

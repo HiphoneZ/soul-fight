@@ -9,7 +9,7 @@ import { applyEnemyHit } from './combat.js'
 import { attacks, cleaverThrust, airStrike, groundStrike, isAirStrike, kickStart, punchStart,
   launchFrames, launchLift, launchTravel } from './martial-frames.js'
 import { pursuitTrack, queuePursuit, stepPursuit, releasePursuit, pursuitDamage, pursuitEnergy } from './pursuit.js'
-import { beginFlurry, advanceFlurry, flurryCooldown } from './flurry.js'
+import { flurryHit, beginFlurry, advanceFlurry, flurryCooldown } from './flurry.js'
 import { throwInput, throwTrack, sampleThrow } from './grapple.js'
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
@@ -316,7 +316,7 @@ function startFollow(g,a) {
   e.swing=null
   b.call=null
   p.safe=Math.max(p.safe,.58)
-  play(b.blade?'slash':'rush')
+  play(b.blade?b.lin?'twinAir':'daoAir':'rush')
 }
 
 function followStep(g,s) {
@@ -332,7 +332,7 @@ function followStep(g,s) {
       g.burst(s.e.x,s.e.y-8,12,b.lin?'#8affff':'#ffc36a')
       b.hitstop=.075
       g.shake=3
-      play(b.blade?'blade':'crossPunch')
+      play(b.blade?bladeHit(b,true):'punch')
     }
   }
   if (t-s.at>=.55) endExecution(g)
@@ -361,7 +361,7 @@ function stepExecution(g) {
     addRage(g,28)
     g.emit('execution',{variant:b.blade||p.pilot})
     g.burst(e.x,e.y-8,8,b.lin?'#7bffff':'#ffb332')
-    play(b.blade?'blade':'heavy')
+    play(b.blade?bladeHit(b,true):'boot')
     g.shake=2.3
     b.hitstop=.09
   }
@@ -418,6 +418,24 @@ function takeAction(g,keys,press,dx) {
   b.attack.driveFollow=continueDrive
 }
 
+function bladeHit(b,heavy,reverse=false) {
+  return b.lin ? heavy?'scissor':reverse?'backhand':'twin' : heavy||reverse?'cleave':'dao'
+}
+
+function impactSound(b,a,heavy){
+  const {name}=a
+  if(a.blade)return bladeHit(b,heavy,name==='hook')
+  if(kickStart(name) || name==='air' || name==='sweep')
+    return name==='recoil'?'boot':heavy?'heel':'kick'
+  return heavy?'punch':name==='hook'?'hook':'fist'
+}
+
+export function injurySound(e) {
+  if(e.kind==='captain'||e.kind==='baton')return 'boot'
+  if(e.armed)return e.kind==='scrapper'?'cleave':'backhand'
+  return e.swing && e.swing.leap?'heel':'punch'
+}
+
 function startStrike(g,name) {
   const {brawl:b,p,time:t}=g
   const attack = strikeSpec(name,b.lin,Boolean(b.blade))
@@ -429,7 +447,8 @@ function startStrike(g,name) {
   b.nextSwing = t+attack.duration
   b.chainUntil = b.nextSwing+0.28
   const blade=b.blade && !kickStart(name) && name!=='air' && name!=='sweep'
-  play(blade ? 'slash' : name==='recoil' ? 'rush' : 'swing')
+  b.attack.blade=Boolean(blade)
+  play(blade ? b.lin?'twinAir':'daoAir' : name==='recoil' ? 'rush' : 'swing')
 }
 
 function breakObject(g,prop) {
@@ -475,6 +494,9 @@ function resolveStrike(g,a) {
     const dy = p.y-16-e.y
     if (dy>(name==='rise'?66:low?12:28) || dy<(isAirStrike(name)?-42:-24)) continue
     a.contacts.add(e)
+    const heavy = name==='smash' || name==='heel' || low || name==='rise' || back ||
+      (name==='drive' && !a.forwardOpener) || name==='knee' || name==='recoil' || name==='plunge'
+    const sound=impactSound(b,a,heavy)
     if (e.blocking && e.stun<=0) {
       const breaks = e.crouchBlock ? isAirStrike(name) : low
       if (leg) e.kicks = (e.kicks||0) + 1
@@ -482,7 +504,8 @@ function resolveStrike(g,a) {
         e.guardHit = t
         if(e.duelist)officerParry(g,e)
         g.burst(e.x,e.y,6,'#63c7ff')
-        play('armorPing')
+        if(a.blade && e.armed)play(b.lin?'parry':'clash')
+        else play(sound,0,true)
         b.hitstop = 0.035
         continue
       }
@@ -497,8 +520,6 @@ function resolveStrike(g,a) {
       banner(g,'COUNTER!')
     }
     if (e.hidden) banner(g,'COUNTER!','#aaffff')
-    const heavy = name==='smash' || name==='heel' || low || name==='rise' || back ||
-      (name==='drive' && !a.forwardOpener) || name==='knee' || name==='recoil' || name==='plunge'
     const knock = leg || heavy || name==='air'
     const stunned = leg && b.lastBreak === t
     if (punchStart(name) && !e.hidden) a.opener={target:e,hp:e.hp}
@@ -537,7 +558,7 @@ function resolveStrike(g,a) {
     g.shake = power ? 3.2 : heavy ? 2.4 : 1.2
     const height=low?5:a.forwardOpener?29:name==='jab'&&!b.lin&&!b.blade?32:isAirStrike(name)?26:name==='rise'||name==='recoil'?30:back?26:22
     g.burst(e.x-6*(Math.sign(dx)||1)*a.face,e.y+14-height,6,b.blade?'#83faff':'#ffb942')
-    play(power ? 'hammerHit' : heavy || leg ? 'heavy' : 'jab')
+    play(sound)
     if (!heavy) b.nextSwing = Math.min(b.nextSwing,a.at+a.end+0.055)
     if (low && a.contacts.size>=2 || !low && !back && !b.blade) break
   }
@@ -604,7 +625,9 @@ function advancePursuit(g,dt,press) {
     b.hitstop=(last?5:s.sequence?1.5:3)/60
     g.shake=last?2.8:1
     g.burst(e.x-s.dx*7,e.y-(s.handFlurry?11:8),last?12:6,b.lin?'#b5ffff':'#ffb754')
-    play(s.armed && s.last==='j'?'blade':last?'hammerHit':s.last==='j'?'jab':'heavy')
+    if(s.armed && s.last==='j')play(bladeHit(b,last,s.count%2===0))
+    else if(s.sequence)play(flurryHit(s.last,s.count,last))
+    else play(s.last==='j'?last?'punch':'hook':last?'boot':'kick')
   }
   if (!s.done)return
   if(s.sequence && s.count)b.flurryReadyAt=t+flurryCooldown
@@ -635,7 +658,7 @@ function flurryBeat(g,e,damage,last) {
   g.burst(e.x-p.face*9,e.y-12,last?18:6,tone)
   b.hitstop=last?5/60:1/60
   g.shake=last?3.6:1.3
-  play(guarded?'armorPing':last?'hammerHit':form.button==='j'||count%2?'jab':'heavy')
+  play(flurryHit(form.button,count,last),0,guarded)
 }
 
 const singleLimit={captain:3,instructor:3,scrapper:2.6,baton:2.5,wardenGuard:2,shade:2}
@@ -711,14 +734,15 @@ function advanceSignature(g,dt) {
     e.guardHit=t
     b.hitstop=2/60
     g.burst(e.x-11*s.dx,floor-25,5,'#8fd9ff')
-    play('armorPing')
+    play(s.lin?'hook':'punch',0,true)
   } else if (beat) {
     hit(g,e,beat.damage,s.move.action)
     if (beat.first) banner(g,s.move.title,s.lin?'#8bf7ff':'#ffcd69')
     if (s.lin?beat.last:beat.first) g.emit(s.move.event,{})
     b.hitstop=beat.pause/60
     g.shake=beat.last?3.7:beat.first?2.4:.78
-    play(beat.cue)
+    if(s.lin)play(beat.last?'deckSlam':beat.first?'hook':'heel')
+    else play(beat.last?'boot':beat.first?'punch':s.count%2?'hook':'fist')
   }
   if (s.frame<s.end) return
   if (e.hp>0 && !s.blocked) {
@@ -792,7 +816,7 @@ function collideThrow(g,s) {
     other.y=floor-14
     hit(g,other,0.5,'collision')
     g.burst(other.x,other.y,10,'#ffdf87')
-    play('heavy')
+    play('punch')
   }
 }
 
@@ -819,7 +843,7 @@ function advanceThrow(g,dt) {
       b.hitstop=(b.lin?4:6)/60
       g.shake=b.lin?3.3:5
       g.burst(e.x,floor-4,b.lin?16:23,b.lin?'#68fff0':'#ffc856')
-      play(b.lin?'stomp':'hammerHit')
+      play(b.lin?'stomp':'boot')
     }
   }
   if (!done) return
@@ -1033,7 +1057,8 @@ function enemyStep(g,e,dt,tokens) {
       p.safe<=0 && p.dash<=0) {
       if (!s.red && p.guard && (!p.crouch || !s.leap)) {
         addRage(g,6)
-        play('armorPing')
+        if(b.blade && e.armed)play(b.lin?'parry':'clash')
+        else play(injurySound(e),0,true)
         g.burst(p.x+p.face*10,p.y-20,6,'#96eaff')
         b.blockAt=t
         e.slide=-e.face*16

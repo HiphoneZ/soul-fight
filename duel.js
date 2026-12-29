@@ -7,7 +7,7 @@ import { throwInput, throwTrack, sampleThrow } from './grapple.js'
 import { airStrike, groundStrike, isAirStrike, kickStart, punchStart,
   launchFrames, launchLift, launchTravel } from './martial-frames.js'
 import { pursuitTrack, queuePursuit, stepPursuit, releasePursuit, pursuitDamage, pursuitEnergy } from './pursuit.js'
-import { flurryForm, flurryOpener, flurryCooldown, flurryInput, kickLift, retreat } from './flurry.js'
+import { flurryHit, flurryForm, flurryOpener, flurryCooldown, flurryInput, kickLift, retreat } from './flurry.js'
 
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const ring=x=>clamp(x,36,476)
@@ -876,7 +876,8 @@ export class Duel {
     this.freeze=slam?6:last?5:1
     e.hit=last?6:3
     this.impact(e.x+(slam?0:e.face*15),slam?242:(name==='flurry'?187:198)-e.y,guarded?'#b6ecff':p.color,slam?19:last?12:5)
-    this.sound(guarded?'armorPing':last?'hammerHit':'jab')
+    if(slam)this.sound('hammerHit')
+    else this.sound(flurryHit(this.flurry.form.button,this.flurry.count,last),0,guarded)
     this.afterDamage(e,finale)
   }
 
@@ -979,7 +980,7 @@ export class Duel {
       e.hit=5
       this.freeze=s.release?5:s.sequence?1.5:3
       this.impact(e.x-s.dx*15,(s.handFlurry?187:207)-e.y,p.color,s.release?13:6)
-      this.sound(s.release?'hammerHit':'jab')
+      this.sound(s.sequence?flurryHit(s.last,s.count,s.release):s.last==='k'?'kick':'punch')
       if(this.afterDamage(e,finale))return
     }
     if (!s.done)return

@@ -30,6 +30,8 @@ export function createArchive(write, onConnection, onChange, onUnlock) {
   const playStats = createPlayStats(submit)
   const hooks = {
     ...tracker.hooks,
+    watchLearned:false,
+    watchPrompt(){hooks.watchLearned=true},
     heroDamaged(game,detail) {
       tracker.hooks.heroDamaged(game,detail)
       if (detail.hero.hp === 0) playStats.down()

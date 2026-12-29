@@ -224,6 +224,7 @@ export function touchesBoss(e, x, y, halfW, halfH) {
 export function bossContact(e, x, y, halfHeight) {
   const {model, shortRecovery} = e.info
   const c = e.combat
+  if(e.suit)return bladeContact(e,x,y,halfHeight)
   if (c.phase === 'recovery' || c.phase === 'counter') return false
   // A folded thunder node can overlap the shooter during the low
   // punish window. Lifting off must not turn that safe stance into a hit.
@@ -231,7 +232,6 @@ export function bossContact(e, x, y, halfHeight) {
   // electrified footboard, crane and vents own their individual hitboxes.
   if(model==='dragon')return false
   if(model==='kite' && c.phase==='windup')return false
-  if(e.suit)return bladeContact(e,x,y,halfHeight)
   if(e.sun)return sunContact(e,x,y,halfHeight)
   if(e.claws)return pincerContact(e,x,y,halfHeight)
   if(e.auger)return augerContact(e,x,y,halfHeight)
@@ -749,7 +749,7 @@ export function updateBoss(e, hero, dt, time, shots, spawnEscort, pressure, sign
     e.x = c.x + e.face * drift * (float ? 24 : 9)
     e.y = c.y + (float ? 3 : 1.5) * drift
     if (c.phase === 'recovery') {
-      if (age >= 1.55 && !c.interrupted && c.componentHp !== 0 && e.firingSpot && time - e.firingSpot.since >= 2.25) {
+      if (age >= Math.min(1.1, opening * .7) && !c.interrupted && c.componentHp !== 0 && e.firingSpot && time - e.firingSpot.since >= 1.9) {
         e.face = hero.x < e.x ? -1 : 1
         c.mark = [hero.x, hero.y - (hero.crouch ? 8 : 16)]
         enter(e, 'counter', time)

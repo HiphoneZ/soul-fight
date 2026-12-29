@@ -155,17 +155,7 @@ export function updateSoloUnit(e,g,dt) {
   const {p,time:t,room:r}=g
   const dx=p.x-e.x
   e.flash=Math.max(0,(e.flash||0)-dt)
-  if (e.kind==='searchlight') {
-    e.noContact=true
-    e.angle=Math.sin(t*1.54+e.origin)*0.59
-    if (!p.hidden && p.y>e.y && Math.abs(dx-(p.y-e.y-14)*Math.tan(e.angle))<8+(p.y-e.y)*0.19) {
-      if (!g.challenge.alarm) {
-        g.challenge.alarm=true
-        g.message('警报！  ·  警卫加速开火',1.6)
-        play('doorAlarm')
-      }
-    }
-  } else if (e.kind==='mine') {
+  if (e.kind==='mine') {
     e.noContact=true
     if (!p.hidden && !e.fuse) {
       e.face=Math.sign(dx)||e.face

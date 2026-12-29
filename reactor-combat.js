@@ -233,7 +233,7 @@ export function drawReactorOrdnance(c, game, cam, reducedMotion) {
     for (const b of shots) {
       if (Boolean(b.enemy) !== hostile || b.x < cam - 42 || b.x > cam + 554) continue
       if (game.info.duo && drawDuoShot(c,b,time,game)) continue
-      if (game.gunRoute && soloShot(c,b,time)) continue
+      if ((game.gunRoute || b.tracer) && soloShot(c,b,time)) continue
       drawReactorShot(c,b,time)
     }
   }
@@ -253,6 +253,15 @@ function soloShot(c,b,t) {
   }
   if(b.hoarfrost || b.frostFront) {
     drawIceVolley(c,b,t)
+    return true
+  }
+  if(b.tracer){
+    const v=Math.hypot(b.vx,b.vy),dx=b.vx/v,dy=b.vy/v
+    glow(c,'#ff381e',x,y,13,11,.69)
+    line(c,'#591627',4.6,x-dx*12,y-dy*12,x,y)
+    line(c,'#ff5e23',3.1,x-dx*11,y-dy*11,x,y)
+    line(c,'#ffeda0',1.6,x-dx*7,y-dy*7,x,y)
+    disc(c,'#fffbe1',x,y,2.2)
     return true
   }
   if(b.guardRound){

@@ -6,14 +6,14 @@ const arena = (width, left = 0) => ({
 const service = (x = 102) => port('supply', 'sideDoor', x)
 const barrier = (type, x = 494) => ({id:type, x, y:224, door:x+96})
 const caseFile = (id, x, y = 228) => ({ id, x, y })
-const core = (id, name, art, kind, support, weapon = true) => sector(id,name,576,{
+const core = (id, name, art, kind, support, weapon = true, escort = []) => sector(id,name,576,{
   kind:'elite', checkpoint:2, art, lock:arena(576),
   spawnPorts:weapon ? [service()] : [],
-  shelves:support, enemies:[unit(432,kind,kind === 'warden' ? 190 : 218,weapon && kind!=='warden'?'H':undefined)],
+  shelves:support, enemies:[unit(432,kind,kind === 'warden' ? 190 : 218,weapon && kind!=='warden'?'H':undefined),...escort],
   items:[supply(136,'H',support[0][1]-18)]
 })
 const cordon = (id, name, art, waves, grenades = true) => sector(id,name,816,{
-  checkpoint:grenades ? 2 : 1, art, kind:'arena', lock:{
+  checkpoint:grenades ? 2 : 1, section:id==='holdingArea'?1:0, art, kind:'arena', lock:{
     trigger:74, right:552, cameraLimit:40, enemyLeft:30,
     waves:waves.map((line) => line.map((kind,i) => {
       const previous = line[i-1]
@@ -48,7 +48,7 @@ export const jungleRooms = [
     items:[supply(480,'R',161),supply(829,'H',168)]}),
   sector('machinePost','履带哨所',640,{checkpoint:0,art:'p2-bunker',lock:arena(640),kind:'arena',
     shelves:[[87,184,115],[254,135,108],[448,181,122]],
-    enemies:[unit(470,'sentry',226,'H'),unit(535,'guard',167)]}),
+    enemies:[unit(470,'sentry',226,'H'),unit(535,'guard',167),unit(304,'guard',121)]}),
   sector('falls','瀑布观测站',1024,{checkpoint:1,art:'p2-falls',gaps:[[394,272]],
     shelves:[[127,182,127],[262,128,122],[388,181,115],[531,127,143],[726,179,112]],
     enemies:[unit(288,'tower'),unit(316,'guard',114),unit(770,'guard',165),unit(892,'tower'),unit(930,'guard')],
@@ -58,7 +58,8 @@ export const jungleRooms = [
     enemies:[unit(236,'guard'),unit(420,'guard'),unit(492,'guard',128),unit(603,'tower',177),
       unit(617,'guard'),unit(925,'guard',172),unit(1020,'tower')],items:[supply(441,'R',123),supply(967,'H')]}),
   cordon('greenGate','堡垒外墙','p2-cliffs',[['guard','guard','tower'],['guard','tower','guard','guard']],false),
-  core('guardianPost','航线指挥所','p2-bunker','guardian',[[85,187,112],[276,145,114],[449,181,91]],false)
+  core('guardianPost','航线指挥所','p2-bunker','guardian',[[85,187,112],[276,145,114],[449,181,91]],false,
+    [unit(329,'tower',131)])
 ]
 
 export const harborGunRooms = [
@@ -77,38 +78,39 @@ export const harborGunRooms = [
   sector('rollerShutter','断电货仓',1152,{checkpoint:1,art:'p2-shutters',kind:'arena',lock:arena(1152,612),
     shelves:[[140,187,108],[327,142,124],[668,184,105],[888,146,116]],spawnPorts:[service(260)],
     gimmicks:[barrier('shutter',398)],artifact:caseFile('C08',560),
-    enemies:[unit(281,'arc'),unit(1040,'breaker',235,'H')],items:[supply(728,'G',165)]}),
+    enemies:[unit(281,'arc'),unit(1040,'breaker',235,'H'),unit(817,'guard'),unit(932,'drone',94)],items:[supply(728,'G',165)]}),
   sector('coilBridge','吊板中转区',960,{checkpoint:1,art:'p2-channel',gaps:[[410,210]],
     shelves:[[142,179,103],[305,148,108],[534,193,81],[669,155,127]],
     enemies:[unit(245,'arc'),unit(352,'guard'),unit(540,'drone',106),unit(692,'shield'),unit(745,'sniper'),
       unit(829,'arc'),unit(912,'tower')],
     items:[supply(469,'R',121),supply(855,'H')],gimmicks:[{id:'lift',x:338,y:219}]}),
-  core('magnetCrane','船坞磁吊','p2-magnet','magnet',[[81,181,118],[256,137,113],[422,185,99]]),
+  core('magnetCrane','船坞磁吊','p2-magnet','magnet',[[81,181,118],[256,137,113],[422,185,99]],true,
+    [unit(174,'guard',167),unit(216,'drone',86)]),
   cordon('airfield','起飞禁区','p2-magnet',[['arc','shield','guard','sniper'],['guard','arc','tower','guard','drone']]),
   boss('skyline','空港天际线','p2-rooftop','towerTap',[151,366])
 ]
 
 export const polarRooms = [
-  sector('cellGates','冰封牢门',928,{checkpoint:0,art:'cells',
-    shelves:[[126,185,136],[387,145,120],[614,175,113]],
-    enemies:[unit(273,'guard'),unit(357,'ambush'),unit(461,'guard',131),unit(675,'tower',161),
-      unit(720,'ambush'),unit(854,'guard')],items:[supply(178,'S',166),supply(805,'H')]}),
+  // A flat firing corridor precedes the original frozen slope and patrol.
+  sector('cellGates','冰封牢门',1360,{checkpoint:0,art:'cells',
+    shelves:[[558,185,136],[819,145,120],[1046,175,113]],
+    enemies:[unit(705,'guard'),unit(789,'ambush'),unit(893,'guard',131),unit(1107,'tower',161),
+      unit(1152,'ambush'),unit(1286,'guard')],items:[supply(610,'S',166),supply(1237,'H')]}),
   sector('cryoLab','液氮实验室',1024,{checkpoint:0,art:'p2-lab',gaps:[[661,106]],
     shelves:[[163,182,117],[358,137,117],[610,176,122],[823,137,105]],
     enemies:[unit(257,'cryo'),unit(457,'ambush'),unit(535,'guard'),unit(601,'tower'),
       unit(696,'drone',99),unit(808,'cryo'),unit(937,'ambush')],items:[supply(400,'R',118),supply(884,'H')]}),
   sector('frostVan','低温防线',640,{checkpoint:0,art:'p2-vent',kind:'arena',lock:arena(640),
     shelves:[[95,187,119],[259,135,122],[456,178,112]],
-    enemies:[unit(466,'frostVan',226,'H'),unit(537,'guard',164)]}),
+    enemies:[unit(466,'frostVan',226,'H'),unit(537,'guard',164),unit(318,'guard',121)]}),
   sector('heatValve','地热泄压井',1120,{checkpoint:1,art:'p2-vent',gaps:[[687,238]],
     shelves:[[134,181,127],[307,148,110],[586,178,105],[776,157,103],[951,182,101]],
     gimmicks:[barrier('heatValve'),{id:'iceBridge',x:652,y:223}],spawnPorts:[service(334)],
     enemies:[unit(302,'cryo'),unit(390,'ambush'),unit(612,'cryo'),unit(842,'drone',98),unit(1022,'guard')],
     items:[supply(971,'H',163)]}),
-  sector('survey','探照监舍',1056,{checkpoint:1,art:'p2-prison',
-    shelves:[[101,174,137],[326,132,113],[538,186,122],[816,145,133]],
-    enemies:[unit(256,'searchlight',79),unit(367,'guard'),unit(477,'ambush'),unit(547,'guard'),
-      unit(699,'searchlight',89),unit(912,'sniper',131),unit(964,'cryo')],items:[supply(578,'S',167),supply(990,'H')]}),
+  sector('survey','探照监舍',1056,{checkpoint:1,section:1,art:'p2-prison',
+    shelves:[[88,177,128],[314,127,193],[659,158,129],[836,170,140]],
+    enemies:[unit(240,'searchlight',89),unit(277,'guard'),unit(603,'guard'),unit(640,'searchlight',89)]}),
   cordon('holdingArea','候押区','p2-prison',[['cryo','ambush','guard'],['guard','cryo','tower','guard']],false),
   core('release','典狱长吊轨','p2-hoist','warden',[[95,184,106],[242,135,101],[418,184,116]])
 ]
@@ -130,12 +132,14 @@ export const tidalRooms = [
   sector('seaWindow','观测长窗',1216,{checkpoint:1,art:'p2-reefglass',kind:'arena',lock:arena(1216,685),
     shelves:[[136,184,106],[330,139,102],[741,183,111],[967,140,112]],
     gimmicks:[barrier('chain',476)],artifact:caseFile('C13',635),spawnPorts:[service(332)],
-    enemies:[unit(274,'acid'),unit(1070,'driller',166,'H')],items:[supply(801,'S',164)]}),
+    enemies:[unit(274,'acid'),unit(1070,'driller',166,'H'),unit(398,'guard',125),
+      unit(813,'guard'),unit(1024,'tower',126),unit(1120,'drone',86)],items:[supply(801,'S',164)]}),
   sector('pressureLock','旧减压闸',992,{checkpoint:1,art:'p2-rust',gaps:[[384,174]],
     shelves:[[117,188,131],[295,142,124],[472,184,128],[707,144,124]],
-    enemies:[unit(268,'cryo'),unit(349,'mine'),unit(571,'drone',97),unit(632,'acid'),unit(770,'mine',130),
+    enemies:[unit(268,'cryo'),unit(349,'mine'),unit(394,'guard',128),unit(571,'drone',97),unit(632,'acid'),unit(770,'mine',130),
       unit(796,'guard'),unit(873,'acid')],items:[supply(349,'G',123),supply(938,'H')]}),
-  core('ballast','压舱绞盘','p2-ballast','diver',[[84,179,112],[245,146,110],[428,181,97]]),
+  core('ballast','压舱绞盘','p2-ballast','diver',[[84,179,112],[245,146,110],[428,181,97]],true,
+    [unit(476,'guard',167),unit(362,'drone',88)]),
   cordon('pumpGate','泵房闸门','p2-ballast',[['acid','mine','guard','lobber'],['shield','guard','acid','guard','drone']]),
   sector('sluice','紧急泄洪室',512,{
     art:'p2-sluice',checkpoint:3,kind:'boss',enterOffset:52,
@@ -148,10 +152,10 @@ export const tidalRooms = [
 ]
 
 export const stormRooms = [
-  sector('bridgehead','桥头校准台',1024,{checkpoint:0,art:'storm',gaps:[[696,106]],
-    shelves:[[549,184,121],[719,139,100],[862,177,109]],
-    enemies:[unit(662,'guard'),unit(788,'drone',95),unit(911,'sniper',163),unit(974,'tower')],
-    items:[supply(462,'G'),supply(595,'R',165)]}),
+  sector('bridgehead','风暴桥头',664,{checkpoint:0,art:'storm',gaps:[[336,106]],
+    shelves:[[189,184,121],[359,139,100],[502,177,109]],
+    enemies:[unit(302,'guard'),unit(428,'drone',95),unit(551,'sniper',163),unit(614,'tower')],
+    items:[supply(102,'G'),supply(235,'R',165)]}),
   sector('cableRun','斜拉索桥',1088,{checkpoint:0,art:'p2-cables',gaps:[[368,125],[773,98]],
     shelves:[[116,182,115],[299,140,134],[555,189,110],[707,137,103],[895,181,129]],
     enemies:[unit(250,'shield'),unit(339,'sniper',126),unit(567,'runner',236),unit(617,'sniper',175),
@@ -161,13 +165,15 @@ export const stormRooms = [
     enemies:[unit(231,'air'),unit(393,'guard'),unit(454,'tower'),unit(655,'air'),unit(710,'drone',98),
       unit(774,'guard'),unit(841,'tower'),unit(1080,'air')],items:[supply(473,'G',150),supply(1016,'H')]}),
   sector('arcDeck','磁暴塔台',672,{checkpoint:1,art:'p2-tesla',lock:arena(672),kind:'arena',
-    shelves:[[88,173,136],[290,136,113],[491,173,128]],enemies:[unit(523,'tesla',209,'H')]}),
+    shelves:[[88,173,136],[290,136,113],[491,173,128]],enemies:[unit(523,'tesla',209,'H'),
+      unit(339,'guard',122),unit(565,'tower',159),unit(430,'drone',86)]}),
   sector('shelter','桥头避风亭',1088,{checkpoint:1,art:'p2-relay',
     shelves:[[157,182,95],[356,143,128],[614,181,138],[889,145,117]],spawnPorts:[service(328)],
     gimmicks:[barrier('mirror'),{id:'box',x:779,y:225}],
-    enemies:[unit(247,'air'),unit(315,'runner',236),unit(693,'air'),unit(904,'sniper',131),unit(967,'guard')],
+    enemies:[unit(247,'air'),unit(315,'runner',236),unit(460,'guard',129),unit(691,'tower',167),unit(693,'air'),unit(904,'sniper',131),unit(967,'guard')],
     items:[supply(415,'S',124),supply(1012,'G')]}),
-  core('prism','棱镜发射台','p2-tesla','prism',[[81,178,117],[241,128,91],[381,181,113]]),
+  core('prism','棱镜发射台','p2-tesla','prism',[[81,178,117],[241,128,91],[381,181,113]],true,
+    [unit(281,'guard',114),unit(466,'tower',167)]),
   cordon('stormLock','锚索防线','p2-relay',[['air','guard','runner','sniper'],['shield','guard','air','lobber','drone']]),
   boss('thunder','风眼断桥','p2-thunder','groundRod',[149,369])
 ]

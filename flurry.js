@@ -11,6 +11,11 @@ export const handBeats=[9,16,24,31,40,53]
 const kicks={button:'k',gap:30,beats,label:'凌空连环踢'}
 const fists={button:'j',gap:29,beats:handBeats,label:'凌空连环拳'}
 const palms={button:'j',gap:27,beats:handBeats,label:'凌空连环掌'}
+export function flurryHit(button,count,last) {
+  if(button==='k')return last?'boot':'flurry'+count
+  return last?'punch':count%2?'fist':'hook'
+}
+
 export function flurryForm(button,lin) {
   return button==='k'?kicks:lin?palms:fists
 }

@@ -99,6 +99,8 @@ function contact(g,s,e,beat,percent,hit,slide=0,stun=.47) {
   const damage=(e.duelist?Math.min(8,e.max):e.max)*amount/100
   const wasHidden=e.hidden
   if (!hit(g,e,e.hp<=damage+1e-8?e.hp:damage,'ultimate'))return
+  if(s.kind==='wheel')play(beat===4?'cleave':'dao')
+  else if(!s.blade && beat<3)play(beat%2?'hook':'punch')
   spent.percent+=amount
   spent.mask|=1<<beat
   s.damaged.set(e,spent)
@@ -128,7 +130,7 @@ function wheel(g,s,keys,dt,hit) {
   if (i<0) return
   if (s.beat!==i) {
     s.beat=i
-    play(i===4?'hammerHit':'slash')
+    play('daoAir')
   }
   const u=s.phase=unit((age-wheelStart[i])/((wheelStart[i+1]||1.69)-wheelStart[i]))
   const end=i===4
@@ -167,7 +169,7 @@ function charge(g,s,hit) {
     if(t<at||s.beat>i)continue
     s.beat=i+1
     const slam=i===2
-    play(slam?'hammerHit':'crossPunch')
+    if(slam)play('deckSlam')
     g.shake=slam?4:1.8
     if(slam)g.burst(p.x,s.deck-1,20,'#f1ad56',70)
     for(const e of g.enemies) {
@@ -217,7 +219,7 @@ function linStep(g,s,hit) {
     if(s.beat!==i) {
       s.beat=i
       p.face=leg.dx
-      play(s.blade?'slash':'rush')
+      play(s.blade?'twinAir':'rush')
     }
     const u=s.phase=unit((t-.14-i*step)/step)
     p.x=leg.from+(leg.to-leg.from)*ease(unit(u*1.2))
@@ -226,6 +228,7 @@ function linStep(g,s,hit) {
     if(!leg.done && available(g,s,e) && (s.blade ? Math.abs(p.x-e.x)<=24 : u>=.73&&Math.abs(p.x-e.x)<42)){
       leg.done=true
       if(s.blade) {
+        play(i%2?'backhand':'twin')
         s.cuts.push({e,at:t,x:e.x,y:e.y,dx:p.face})
         if(e.hidden)s.revealed.add(e)
         e.swing=null
@@ -236,7 +239,7 @@ function linStep(g,s,hit) {
         g.burst(e.x,e.y-9,4,'#98eaff')
       } else {
         contact(g,s,e,i+1,17,hit,leg.dx*12,.6)
-        play('crossPunch')
+        if(i>=2)play('heel')
       }
     }
   } else if(t<end) {
@@ -257,7 +260,7 @@ function linStep(g,s,hit) {
       p.x=s.tailX+(s.landing-s.tailX)*ease(u)
       if(tail>=.17 && !s.landed) {
         s.landed=true
-        play('blade')
+        if(s.cuts.length)play('scissor')
         g.shake=3
         for(const {e,dx} of s.cuts)contact(g,s,e,0,50,hit,dx*16,.65)
       }
