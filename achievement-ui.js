@@ -448,6 +448,7 @@ function showGuide(archive,tab,focus,navigate,summary,[gunCount,gearCount,vehicl
 
 function showAwards(archive) {
   const { unlocked } = archive.state
+  const earnedCategories = categories.filter(category => ACHIEVEMENTS.some(item => item.category === category && unlocked[item.id]))
   const count = Object.keys(unlocked).length
   const chips = Object.keys(tiers).map((tier) => {
     const items = ACHIEVEMENTS.filter((item) => item.tier === tier)
@@ -461,7 +462,7 @@ function showAwards(archive) {
     </div>
     <div class="archive-filters">
       <select aria-label="成就分类" id="category"><option value="">全部分类</option>
-        ${categories.map((category) => `<option>${category}</option>`).join('')}</select>
+        ${earnedCategories.map((category) => `<option>${category}</option>`).join('')}</select>
       <select aria-label="解锁状态" id="availability">
         <option value="all">全部状态</option><option value="active">本期开放</option>
         <option value="unlocked">已解锁</option><option value="locked">未解锁</option></select>
@@ -490,7 +491,7 @@ function showAwards(archive) {
     if (read && entry) markRead()
     info.dataset.tier = item.tier
     info.innerHTML = `${badge(item, !entry)}
-      <div class="award-tag">${tiers[item.tier]} · ${item.category}</div>
+      <div class="award-tag">${tiers[item.tier]}${entry ? ' · ' + item.category : ''}</div>
       <h3>${entry ? item.name : '？？？'}</h3>`
     if (!entry) {
       info.insertAdjacentHTML('beforeend', `<p>${item.active ? '尚未解锁' : '后续开放'}</p>`)
@@ -514,10 +515,13 @@ function showAwards(archive) {
     }
   }
   function refresh() {
-    const category = $('category').value
     const filter = $('availability').value
+    const categorySelect = $('category')
+    categorySelect.disabled = filter === 'locked' || !earnedCategories.length
+    if (categorySelect.disabled) categorySelect.value = ''
+    const category = categorySelect.value
     const order = $('order').value
-    const items = ACHIEVEMENTS.filter((item) => (!category || category === item.category) &&
+    const items = ACHIEVEMENTS.filter((item) => (!category || (unlocked[item.id] && category === item.category)) &&
       (filter === 'all' || (filter === 'active' ? item.active : Boolean(unlocked[item.id]) === (filter === 'unlocked'))))
     if (order === 'latest') items.sort((a, b) => dateOf(unlocked, b) - dateOf(unlocked, a))
     if (order === 'earned') items.sort((a, b) => Number(Boolean(unlocked[b.id])) - Number(Boolean(unlocked[a.id])) ||
@@ -525,7 +529,7 @@ function showAwards(archive) {
     grid.innerHTML = items.map((item) => {
       const entry = unlocked[item.id]
       return `<button data-tier="${item.tier}" data-code="${item.code}" class="award-card${entry && !entry.seen ? ' unread' : ''}">
-        ${badge(item, !entry)}<span><b>${entry ? item.name : item.category}</b>
+        ${badge(item, !entry)}<span><b>${entry ? item.name : '？？？'}</b>
         <small>${tiers[item.tier]} · ${entry ? '<time>' + timeLabel(entry.at) + '</time>' : '未解锁'}</small></span></button>`
     }).join('')
     grid.scrollTop = 0
