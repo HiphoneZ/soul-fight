@@ -73,7 +73,7 @@ export function createNotices() {
       delay = 0.3
     } else if (!hold.hidden) hold.hidden = true
 
-    const blocked = cue || document.hidden || !['play','home','story','duelResult','chaseResult'].includes(mode) ||
+    const blocked = cue || document.hidden || !['play','home','story','duelResult','chaseResult','versusMenu'].includes(mode) ||
       mode === 'play' && game.info.mode==='chase' && (game.scene || game.run.m>=9120) ||
       mode === 'play' && (game.battlePrompt || game.showingFinale || game.entering && (game.info.finalBattle || game.director.silent(game)))
     if (blocked || delay > 0) {
@@ -497,7 +497,7 @@ function showAwards(archive) {
       info.insertAdjacentHTML('beforeend', `<p>${item.active ? '尚未解锁' : '后续开放'}</p>`)
       return
     }
-    const place = entry.stage === 'menu' ? '主菜单' : stagesById.get(entry.stage).name
+    const place = item.id === 'read_versus_plan' ? '独立格斗' : entry.stage === 'menu' ? '主菜单' : stagesById.get(entry.stage).name
     info.insertAdjacentHTML('beforeend', `<p>${item.desc}</p>
       <div class="award-note">${remarks[item.id]}</div>
       <div class="award-time">${fullDate(entry.at)} · ${place}</div>

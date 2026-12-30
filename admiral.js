@@ -36,7 +36,7 @@ function elbow([x,y],[u,v],side) {
   return [(x+u)*.5-dy*dyad,(y+v)*.5+dx*dyad]
 }
 
-export function solveSuit(e){
+export function solveSuit(e,length=saberLength){
   const a=e.suit,hot=!!e.info.overload
   const knee=a.hip,back=a.lean
   const belt=[back*.39,-54+(hot?3:0)+knee*9]
@@ -71,9 +71,9 @@ export function solveSuit(e){
   const k=Math.min(1,40/Math.max(1,vec(dx,dy)))
   wrist[0]=shoulder[0]+dx*k
   wrist[1]=shoulder[1]+dy*k
-  const low=-Math.asin(clamp((floor-floorGap-e.y-38-wrist[1])/saberLength,0,1))
+  const low=-Math.asin(clamp((floor-floorGap-e.y-38-wrist[1])/length,0,1))
   const sword=mix(Math.max(swing,low),low,plant)
-  const edge=extend(wrist,saberLength,sword)
+  const edge=extend(wrist,length,sword)
   // Counterbalance the weapon with the armoured cannon arm.
   const arm=a.cut?near[0]+15-back*.65:33+a.dash*5
   const hand=a.cut?near[1]+27-Math.abs(back)*.68:-40+3*knee
@@ -87,7 +87,7 @@ export function solveSuit(e){
   const vent=[near[0]+19,near[1]-3]
   a.joints={belt,tilt,upper,legs,shoulder,near,
     farElbow:elbow(shoulder,wrist,-1),nearElbow:elbow(near,butt,-1),
-    wrist,sword,edge,butt,barrel,bore,vent}
+    wrist,sword,edge,butt,barrel,bore,vent,length}
 }
 export function exhaust(e){return point(e,e.suit.joints.vent)}
 export function admiralCore(e){return point(e,e.suit.joints.upper)}

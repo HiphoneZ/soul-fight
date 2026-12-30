@@ -216,7 +216,9 @@ export const ACHIEVEMENTS = [
   ['siege_down','年轻人不要太气盛','铜',3,'skull','2',
     '在探照监舍叫来大队增援，放完狠话后在包围战中阵亡。'],
   ['siege_clear','敌人非但不投降，还胆敢向我还击','金',5,'blast','2',
-    '在探照监舍独自击退全部四波增援，活着走出包围圈。']
+    '在探照监舍独自击退全部四波增援，活着走出包围圈。'],
+  ['read_versus_plan','竟然不许','铜',3,'fist','独立格斗',
+    '在独立格斗的选人或对战设定界面打开「策划笔记」。']
 ].map(([id, name, tier, category, icon, phase, desc], index) => ({
   id, name, tier, category: categories[category], icon, phase, desc,
   code: 'A' + String(index + 1).padStart(2, '0'),

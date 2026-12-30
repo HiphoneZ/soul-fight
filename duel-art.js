@@ -905,3 +905,7 @@ export function drawEntrance(c,g) {
     words(c,'W + E   '+r.venue,x,y-82,9,color)
   }
 }
+
+// Shared arena painting and calibrated sprite pivots. The independent
+// matches have their own rules and never enter the story director.
+export { arena as ringScene, pose as ringPose, selectPose as ringFrame, chainHero }

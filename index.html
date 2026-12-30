@@ -4,18 +4,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>魂战突围 · SOUL FIGHT</title>
-    <meta name="description" content="赤手突围，缴获武器，双主角并肩作战。四章十六关，三场隐藏擂台。免登录，进度保存在当前浏览器。" />
+    <meta name="description" content="赤手突围，缴获武器，双主角并肩作战。四章十六关、三场隐藏擂台，另有八人可选的格斗模式。免登录，进度保存在当前浏览器。" />
     <meta name="theme-color" content="#081224" />
     <meta property="og:title" content="魂战突围 · SOUL FIGHT" />
-    <meta property="og:description" content="从码头打到逐浪长堤。用双拳夺回武器，在隐藏擂台挑战师父。" />
+    <meta property="og:description" content="从码头打到逐浪长堤。用双拳夺回武器，也能在格斗模式中挑选对手，切磋拳脚。" />
     <meta property="og:image" content="https://hiphonez.github.io/soul-fight/poster.jpg" />
     <meta property="og:url" content="https://hiphonez.github.io/soul-fight/" />
     <link rel="canonical" href="https://hiphonez.github.io/soul-fight/" />
     <link rel="preload" as="image" href="art/home-beacon.webp" fetchpriority="high" />
     <link rel="icon" href="logo.svg" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="versus.css" />
     <link rel="stylesheet" href="archive.css" />
     <link rel="stylesheet" href="armory.css" />
+    <link rel="stylesheet" href="home.css" />
   </head>
   <body>
     <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -33,6 +35,8 @@
         />
       </symbol>
       <symbol id="disk" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M2 2h16l4 4v16H2zM6 3v7h11V3zM5 13v7h14v-7zm8-9h2v5h-2z"/></symbol>
+      <symbol id="note" viewBox="0 0 24 24"><path fill="currentColor" d="M7 5l14-3v15h-2v2h-5v-5h4V8l-8 2v10H8v2H2v-5h5z"/></symbol>
+      <symbol id="play" viewBox="0 0 20 22"><path fill="currentColor" d="M2 1h3v2h4v2h3v2h3v2h3v4h-3v2h-3v2H9v2H5v2H2z"/></symbol>
       <symbol id="flag" viewBox="0 0 24 24">
         <path fill="currentColor" d="M3 2h3v2h8v2h8v11h-8v-2H6v7H3z" />
       </symbol>
@@ -47,12 +51,10 @@
     <main>
       <header>
         <div class="brand"><img src="logo.svg" alt="" /><div class="brand-title">SOUL<span>FIGHT</span></div><a class="lobby-return" href="/game-room/" aria-label="返回游戏大厅">‹ 大厅</a></div>
-        <div class="record">
-          <svg><use href="#trophy" /></svg>最高分 <strong id="best">000000</strong>
-        </div>
         <button id="openArchive" title="战地档案" aria-label="战地档案">
-          <svg aria-hidden="true"><use href="#trophy" /></svg><span id="awardCount"></span>
+          <svg aria-hidden="true"><use href="#trophy" /></svg><span class="book-title">战地档案</span><span id="awardCount"></span>
         </button>
+        <button id="gallery"><svg aria-hidden="true"><use href="#note" /></svg>艺术长廊</button>
         <div class="user">
           <canvas width="24" height="24" id="portrait"></canvas>
           <button id="rename" type="button" disabled>
@@ -75,21 +77,48 @@
             <img src="art/home-signal.webp" alt="" fetchpriority="low" decoding="async" />
           </div>
           <div id="embers"></div>
+          <div class="posters" role="group" aria-label="切换海报">
+            <button aria-label="海报 1" aria-pressed="true"></button>
+            <button aria-label="海报 2" aria-pressed="false"></button>
+            <button aria-label="海报 3" aria-pressed="false"></button>
+          </div>
           <div class="menu">
             <h1><img src="title.svg" alt="Soul Fight" /><span>魂战突围</span></h1>
-            <button class="primary" id="start" disabled><i></i><b>开始游戏</b></button>
-            <div class="pair">
-              <button id="select" disabled>
-                <svg><use href="#flag" /></svg>关卡选择
-              </button>
-              <button id="localSaves" disabled>
-                <svg aria-hidden="true"><use href="#disk" /></svg>本地存档
-              </button>
+            <div class="layers">
+              <nav id="modes" aria-label="主菜单">
+                <button class="mode story" id="chooseStory" aria-expanded="false" aria-controls="campaign">
+                  <span class="badge"><svg aria-hidden="true"><use href="#play"/></svg></span>
+                  <span class="mode-copy"><b>剧情模式</b><small id="progress">读取进度中…</small></span>
+                  <span class="vista" aria-hidden="true"></span>
+                </button>
+                <button class="mode versus" id="versusEntry">
+                  <span class="badge" aria-hidden="true">VS</span>
+                  <span class="mode-copy"><b>格斗模式</b><small>选择角色与擂台</small></span>
+                  <span class="duel" aria-hidden="true"><em></em><i></i></span>
+                </button>
+              </nav>
+              <nav id="campaign" aria-label="剧情模式" inert>
+                <button class="mode story" id="start" disabled>
+                  <span class="badge"><svg aria-hidden="true"><use href="#play"/></svg></span>
+                  <span class="mode-copy"><b>开始剧情</b><small>读取进度中…</small></span>
+                  <span class="vista" aria-hidden="true"></span>
+                </button>
+                <div class="pair">
+                  <button id="select" disabled>
+                    <svg><use href="#flag" /></svg>关卡选择
+                  </button>
+                  <button id="localSaves" disabled>
+                    <svg aria-hidden="true"><use href="#disk" /></svg>本地存档
+                  </button>
+                </div>
+                <button class="back" id="backToModes">返回主菜单</button>
+              </nav>
             </div>
             <div id="sessionLimit" role="status" hidden>临时游玩 · 离开前请导出存档</div>
           </div>
         </div>
         <canvas id="game" width="512" height="288" hidden></canvas>
+        <section id="versus" aria-label="独立格斗" tabindex="-1" hidden></section>
         <div id="reactorBubbles" hidden></div>
         <div id="reactorRadio" role="status" hidden><i aria-hidden="true">▂▅▃</i><div><b></b><span></span></div></div>
         <section id="reactorClear" aria-labelledby="reactorClearTitle" hidden>
@@ -148,6 +177,7 @@
         <button id="retry" hidden>本地存档写入失败，点击重试</button>
       </section>
       <footer>
+        <div class="home-keys"><kbd>↑</kbd><kbd>↓</kbd>选择　<kbd>Enter</kbd>确认　<kbd>Esc</kbd>返回</div>
         <button id="guide">
           <svg><use href="#pad" /></svg>操作说明
         </button>

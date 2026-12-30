@@ -103,6 +103,7 @@ export const remarks = {
   penta_kill: '林汐　刚好五个，一只手数得过来。',
   siege_down: '秦望　丫头，咱下回先数数人头再喊。',
   siege_clear: '林汐　说了包围你们，还不信。',
+  read_versus_plan: '林汐　翻了十条，倒是没说不许偷看策划笔记。',
   streak_8: '陆骁　林汐，借只手，数不过来了！',
   swallow_drop: '林汐　地砖都裂了，你管这叫奖励？'
 }

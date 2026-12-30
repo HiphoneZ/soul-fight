@@ -1,3 +1,4 @@
+import { storyProgress, switchMenu, menuKey, openGallery } from './home.js'
 import {readProfile, saveProgress, saveName, saveArchive, exportProfile, importProfile, temporarySession} from './storage.js'
 import { startTheater } from './theater.js'
 import { ChaseStage } from './chase-stage.js'
@@ -107,11 +108,11 @@ function canPlay(stage) {
   return stageOpen(id, profile.stages.some(row=>row.stageId===id),
     prev=>stageData(stages.indexOf(stagesById.get(prev))+1).cleared)
 }
+let bestScore
 function showProgress() {
   const done = cleared()
-  $('best').textContent = points(stages.reduce((sum, info, i) => sum + stageData(i+1).best, 0))
-  $('start').querySelector('b').textContent =
-    done === stages.length ? '再次挑战' : done || stageData(1).checkpoint ? '继续游戏' : '开始游戏'
+  bestScore = points(stages.reduce((sum, info, i) => sum + stageData(i+1).best, 0))
+  storyProgress(done, stageData(1).checkpoint)
 }
 function updateProfile(data) {
   profile = data
@@ -286,32 +287,35 @@ function show(next) {
     setMusic(next === 'home' ? score.menu : null)
   }
   const playing=next==='play' || next==='arena'
-  const dialog=!playing && next!=='home' && next!=='story'
+  const versus=next==='versus'
+  const dialog=!playing && !versus && next!=='home' && next!=='story'
+  $('versus').hidden=!versus
   $('openArchive').disabled = next !== 'home'
   document.querySelector('header').inert = dialog
   if (next !== 'archive' && $('awardPreview')) $('awardPreview').remove()
   $('rename').disabled = next !== 'home' || !profile
-  $('home').hidden = Boolean(game || duel) || next === 'story'
+  $('home').hidden = Boolean(game || duel) || versus || next === 'story'
   $('game').hidden = !game && !duel || next === 'story'
   $('story').hidden = next !== 'story'
   $('pause').hidden = $('touch').hidden = !playing
   $('pause').toggleAttribute('data-duo',next==='play' && Boolean(game.teammate))
   $('pause').toggleAttribute('data-chase',next==='play' && game.info.mode==='chase')
-  if (playing || next==='home') {
+  if (playing || next==='home' || versus) {
     $('moveKeys').innerHTML='<kbd>A</kbd><kbd>D</kbd>移动'
     $('dashTouch').dataset.key='l'
     $('skill').hidden=false
     $('weaponKeys').innerHTML='<kbd>Q</kbd>切枪'
     $('skill').dataset.key='i'
     $('aimKeys').hidden=$('fireKeys').hidden=$('jumpKeys').hidden=$('dashKeys').hidden=false
-    const fight = next==='arena' || next==='play' && game.brawl
+    const fight = versus || next==='arena' || next==='play' && game.brawl
     $('aimKeys').innerHTML = fight ? '<kbd>W</kbd>跳跃 <kbd>S</kbd>蹲' : '<kbd>W</kbd><kbd>S</kbd>瞄准'
-    $('fireKeys').innerHTML = duel ? '<kbd>J</kbd>拳' : fight ? '<kbd>J</kbd>拳 / 刃' : '<kbd>J</kbd>射击'
+    $('fireKeys').innerHTML = versus ? '<kbd>J</kbd>主攻' : duel ? '<kbd>J</kbd>拳' : fight ? '<kbd>J</kbd>拳 / 刃' : '<kbd>J</kbd>射击'
     $('jumpKeys').innerHTML = fight ? '<kbd>K</kbd>腿' : '<kbd>K</kbd>跳跃'
     $('dashKeys').innerHTML = fight ? '<kbd>L</kbd>闪避' : '<kbd>L</kbd>冲刺'
-    $('skillHint').textContent = duel?'必杀':fight?'大招':next==='home'?'技能':pilots[game.p.pilot].skill
+    $('skillHint').textContent = duel||versus?'必杀':fight?'大招':next==='home'?'技能':pilots[game.p.pilot].skill
     $('weaponKeys').hidden = next !== 'play' || !game.p.captured
-    for (const [key,label] of Object.entries(fight?{j:'拳',k:'腿',l:'闪避'}:{j:'射击',k:'跳跃',l:'冲刺'}))
+    $('skill').textContent=versus?'必杀':'技能'
+    for (const [key,label] of Object.entries(fight?{j:versus?'主攻':'拳',k:'腿',l:'闪避'}:{j:'射击',k:'跳跃',l:'冲刺'}))
       document.querySelector(`#touch [data-key="${key}"]`).textContent=label
   }
   $('skillKeys').hidden = !duel && Boolean(game && !game.hasSkill && !game.brawl)
@@ -321,7 +325,7 @@ function show(next) {
   $('pauseDisplay').hidden = next !== 'pause' || !document.fullscreenEnabled
   $('overlay').hidden = !dialog
   $('home').inert = dialog
-  document.querySelector('footer').inert = next !== 'home' && !playing
+  document.querySelector('footer').inert = next !== 'home' && !playing && !versus
   if (playing) fitViewport()
   if (!dialog && previousFocus) {
     if (next === 'home') previousFocus.focus({ preventScroll: true })
@@ -339,16 +343,19 @@ function panel(next, title, html) {
   button.focus({ preventScroll: true })
 }
 function home() {
+  const leaving = $('home').hidden
   duel=duelArt=null
   game = null
   $('skillHint').textContent = '技能'
   portrait($('portrait'), 'lu')
   displayedPilot = 'lu'
   show('home')
+  if (leaving) switchMenu(false)
   if (!unsaved.size) load()
 }
 function closePanel() {
   if ($('close').disabled) return
+  if (mode === 'gallery' && !$('viewPrint').hidden) return $('viewPrint').click()
   if (mode === 'archive' && document.querySelector('#artifactCard.enlarged')) {
     $('zoomArtifact').click()
     $('zoomArtifact').focus()
@@ -794,6 +801,9 @@ function launch(stage, progress = { checkpoint: 0, bank: 0, section: 0 }) {
   if (!checkpoint && opening) story(chapter, deploy)
   else deploy()
 }
+$('chooseStory').onclick = () => switchMenu(true)
+$('backToModes').onclick = () => switchMenu(false)
+$('gallery').onclick = () => openGallery(panel)
 $('start').onclick = () => {
   if (cleared() === stages.length) return launch(1)
   const row = stageData(cleared() + 1)
@@ -848,7 +858,7 @@ function choose(index) {
       <button id="review" ${!canPlay(first) ? 'disabled' : ''}>回看${index === 0 ? '序章' : '本章剧情'}</button>
       ${showMeeting ? '<button id="meeting">南堤会面</button>' : ''}
       ${endingUnlocked ? '<button id="finale">回看终章</button>' : ''}
-      <small>已通关 ${finished} / ${stages.length}</small>
+      <small>最高分 ${bestScore}　已通关 ${finished} / ${stages.length}</small>
     </div>`
   )
   if ((paging==='prev' || paging==='nextChapter') && !$(paging).disabled)
@@ -926,7 +936,7 @@ $('localSaves').onclick = () => {
     $('localDeaths').textContent=deaths+' 次'
     $('localTime').textContent=playDuration(ms)
     $('campaignCount').textContent=completedCount()+' / '+stages.length
-    $('localScore').textContent=$('best').textContent
+    $('localScore').textContent=bestScore
     $('localAwards').textContent=Object.keys(archive.state.unlocked).length+' / '+ACHIEVEMENTS.length
   }
   refresh()
@@ -972,7 +982,32 @@ $('localSaves').onclick = () => {
   }
 }
 
+let exhibition
+$('versusEntry').onclick=async()=>{
+  unlock()
+  panel('loading','独立格斗','选手入场中…')
+  try{
+    if(!exhibition){
+      const {Versus}=await import('./versus.js')
+      exhibition=new Versus($('versus'),()=>{
+        show('home')
+        $('versusEntry').focus({preventScroll:true})
+      },active=>{
+        $('pause').hidden=$('touch').hidden=!active
+      },()=>archive.tracker.unlock('read_versus_plan','menu'))
+    }
+    await exhibition.prepare()
+    show('versus')
+    exhibition.open()
+  }catch(error){
+    console.error(error)
+    panel('error','格斗资源载入失败','<button id="versusBack">返回主菜单</button>')
+    $('versusBack').onclick=home
+  }
+}
+
 function help() {
+  if(mode==='versus')return exhibition.help()
   if (mode==='arena') return arenaPause()
   if (mode === 'play' && game.result) return
   if (mode === 'play') pause()
@@ -1018,6 +1053,7 @@ function volumeControl() {
   }
 }
 function pause() {
+  if(mode==='versus')return exhibition.pause()
   if (duel) return arenaPause()
   if (game.result) return
   game.save()
@@ -1123,8 +1159,10 @@ function push(key) {
   keys.add(key)
 }
 window.addEventListener('keydown', (event) => {
+  if(mode==='versus')return exhibition.key(event)
   const { code } = event
   if (event.ctrlKey || event.metaKey || event.altKey || (event.target.id === 'streakMode' && code !== 'Tab')) return
+  if (mode === 'home') return menuKey(event)
   if (code === 'Tab' && !$('overlay').hidden) {
     const controls = [...$('panel').querySelectorAll('button:enabled, input:enabled, select:enabled')]
       .filter((node) => node.tabIndex >= 0 && node.getClientRects().length)
@@ -1210,11 +1248,7 @@ window.addEventListener('keydown', (event) => {
     }
     return
   }
-  if (mode !== 'play') {
-    if (mode === 'home' && code === 'Enter' && document.activeElement.tagName !== 'BUTTON' && !event.repeat)
-      $('start').click()
-    return
-  }
+  if (mode !== 'play') return
   if ((code === 'Tab' || code === 'KeyU') && (!game.info.duo && game.info.mode!=='chase' || game.result || event.shiftKey)) return
   if (game.brawl && code === 'Space') {
     event.preventDefault()
@@ -1228,6 +1262,7 @@ window.addEventListener('keydown', (event) => {
   }
 })
 window.addEventListener('keyup', (event) => {
+  if(mode==='versus')return exhibition.key(event)
   if (mode === 'story') return theater.keyUp(event)
   if (event.code==='Enter') keys.delete('confirm')
   else if (event.code==='Space' && (duel || game && game.brawl)) keys.delete('w')
@@ -1237,19 +1272,23 @@ for (const button of document.querySelectorAll('[data-key]')) {
   button.onpointerdown = (event) => {
     event.preventDefault()
     button.setPointerCapture(event.pointerId)
+    if(mode==='versus')return exhibition.button(event.pointerId,button.dataset.key,true)
     if (!duel && button.dataset.key==='i' && game.watch?.target) press.add('e')
     else if (!duel && button.dataset.key==='i' && game.battlePrompt?.key==='U') press.add('u')
     else push(button.dataset.key)
   }
-  button.onlostpointercapture = () => keys.delete(button.dataset.key)
+  button.onlostpointercapture = event => {
+    if(mode==='versus')exhibition.button(event.pointerId,button.dataset.key,false)
+    else keys.delete(button.dataset.key)
+  }
   button.oncontextmenu = (event) => event.preventDefault()
 }
 window.addEventListener('blur', () => {
   if (mode==='story') theater.release()
-  if (mode === 'play' || mode==='arena') pause()
+  if (mode === 'play' || mode==='arena' || mode==='versus') pause()
 })
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && (mode === 'play' || mode==='arena')) pause()
+  if (document.hidden && (mode === 'play' || mode==='arena' || mode==='versus')) pause()
 })
 window.addEventListener('pagehide', () => {
   if (mode === 'play') game.save()
@@ -1294,6 +1333,18 @@ function showPersonalSkill(actor,visible,onRoof=false) {
 }
 const homePosters = [...$('homeArt').children]
 let posterIndex = 0, posterTime = 0
+const posterButtons = [...document.querySelectorAll('.posters button')]
+function selectPoster(index) {
+  homePosters[posterIndex].classList.remove('current')
+  posterButtons[posterIndex].setAttribute('aria-pressed','false')
+  homePosters[index].classList.add('current')
+  posterButtons[index].setAttribute('aria-pressed','true')
+  posterIndex = index
+  posterTime = 0
+}
+posterButtons.forEach((button, index) => {
+  button.onclick = () => selectPoster(index)
+})
 function rotateHomeArt(delta) {
   const current = homePosters[posterIndex]
   posterTime += delta
@@ -1302,10 +1353,7 @@ function rotateHomeArt(delta) {
     const index = (posterIndex + offset) % homePosters.length
     const next = homePosters[index]
     if (!next.complete || !next.naturalWidth) continue
-    current.classList.remove('current')
-    next.classList.add('current')
-    posterIndex = index
-    posterTime = 0
+    selectPoster(index)
     return
   }
 }
@@ -1316,6 +1364,7 @@ function loop(now) {
   if (mode==='play' || mode==='arena') stageAmbience()
   else if (mode==='story') theater.tick(delta,motionPreference.matches)
   if (mode==='arena') arenaFrame(delta)
+  else if(mode==='versus')exhibition.frame(delta,motionPreference.matches)
   else if (mode==='play' && game.info.mode==='chase') chaseFrame(delta)
   else if (mode === 'play') {
     // Moving between displays can change the pixel ratio without firing resize.
@@ -1371,7 +1420,7 @@ function loop(now) {
       }
     }
   }
-  notices.update(mode, game, delta)
+  notices.update(mode==='versus' && exhibition.phase==='pick' ? 'versusMenu' : mode, game, delta)
   requestAnimationFrame(loop)
 }
 requestAnimationFrame(loop)

@@ -1,7 +1,7 @@
 import { floor } from './sectors.js'
 import { beacon, limit, mountPart, oval, pieces, smooth } from './machine-parts.js'
 import { line, rect, glow } from './render.js'
-import { saberLength, salvoNozzle, solveSuit } from './admiral.js'
+import { salvoNozzle, solveSuit } from './admiral.js'
 
 export function fitArmor(art){
   art.suit={
@@ -67,7 +67,7 @@ function longSaber(c,part,j,hot,live,hit){
   const seam=642,point=12
   const joint=(seam-part.px)*scale,grip=(part.w-seam)*scale
   const top=(164-part.py)*scale
-  const width=Math.sqrt(saberLength*saberLength-top*top)
+  const width=Math.sqrt(j.length*j.length-top*top)
   const sx=seam*image.width/part.w
   const start=point*image.width/part.w
   c.save()
@@ -76,8 +76,8 @@ function longSaber(c,part,j,hot,live,hit){
   c.drawImage(image,start,0,sx-start,image.height,-width,y-1.55,width+joint+.36,h+3.1)
   c.drawImage(image,sx,0,image.width-sx,image.height,joint,y,grip,h)
   if(live){
-    line(c,hot?'#ff9b48':'#ff6472',2.5,-width+.6,top,-82,5.1,-26,4.7)
-    line(c,'#fff7c5',.92,-width,top,-79,4.68,-25,4.31)
+    line(c,hot?'#ff9b48':'#ff6472',2.5,-width+.6,top,-Math.min(82,width*.74),5.1,-26,4.7)
+    line(c,'#fff7c5',.92,-width,top,-Math.min(79,width*.70),4.68,-25,4.31)
     glow(c,hot?'#ff9922':'#ff2a49',-width,top,12,6,.83)
   }
   c.restore()
@@ -157,7 +157,7 @@ function cloak(c,art,a,t,hot,reduced){
 
 // The two shoulder points rotate with the chest. Hands, hit shape and actual
 // projectile sockets come from the same pose; there is no screen-space cut.
-function armored(c,art,a,t,hot,hit,open,reduced){
+export function armored(c,art,a,t,hot,hit,open,reduced){
   const j=a.joints
   cloak(c,art,a,t,hot,reduced)
   mountPart(c,art.pack,j.near[0]-3,j.near[1]+4,32,-.15-.16*a.dash)

@@ -597,3 +597,7 @@ export function drawSignature(c,s,kind,ground,stand,carry,reduced) {
   const draw=s.lin?drawSwallow:drawChainPunch
   draw(c,s,kind,ground,stand,carry,reduced)
 }
+
+// The versus cast can also be thrown by either hero. Reuse the original
+// shoulder, wrist and boot pivots when composing new target pairings.
+export { liftPose, turnPose, spins, mountedPose, vaultFrames, mountFrames, reverseFrames, swallowPoses }
