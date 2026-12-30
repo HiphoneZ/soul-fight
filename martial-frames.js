@@ -15,6 +15,14 @@ export const attacks = {
   plunge:[[9,10,7], [8,10,7]]
 }
 
+// Both combat modes use the same contact for a given unarmed move.
+// Weapon strikes are resolved separately. A kick stays a kick while armed.
+export const unarmedHit={
+  jab:'fist', hook:'hook', smash:'punch', drive:'fist', back:'punch',
+  rise:'punch', plunge:'punch', kick:'kick', heel:'heel', knee:'heel',
+  recoil:'boot', sweep:'heel', air:'kick'
+}
+
 // Lu keeps the slower two-handed sword thrust after picking up the blade.
 export const cleaverThrust = [8,5,14]
 

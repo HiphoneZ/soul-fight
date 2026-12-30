@@ -33,9 +33,10 @@ export function holdOpener(lin,move,keys,face,step) {
 }
 
 const punch={action:'chainPunch',title:'日字冲拳',event:'chainPunchLanded',
-  damage:[6,3,3,3,3,3,3,3,3,10]}
+  damage:[6,3,3,3,3,3,3,3,3,10],
+  cues:['boot','fist','hook','fist','hook','fist','hook','fist','hook','punch']}
 const swallow={action:'swallowDrop',title:'燕落千钧',event:'swallowLanded',
-  damage:[6,6,10,18],pauses:[4,4,4,8],cues:['heavy','hammerHit','heavy','deckSlam']}
+  damage:[6,6,10,18],pauses:[4,4,4,8],cues:['kick','heel','boot','slam']}
 
 export function signatureTrack(lin,dx,px,ex,left,right,scale,lift,hp,limit,blocked,minHp=0) {
   const path=lin?swallowPath(dx,px,ex,left,right,scale,lift,blocked):
@@ -52,7 +53,7 @@ export function stepSignature(s,frames,hp) {
   s.frame+=frames
   if (s.lin) sampleSwallow(s)
   else samplePunch(s)
-  if (s.blocked) return prev<10 && s.frame>=10?{blocked:true}:null
+  if (s.blocked) return prev<10 && s.frame>=10?{blocked:true,cue:s.move.cues[0]}:null
   if (s.count===s.beats.length || s.frame<s.beats[s.count]) return null
   const i=s.count++
   const first=i===0,last=s.count===s.beats.length
@@ -61,5 +62,5 @@ export function stepSignature(s,frames,hp) {
   const left=last?s.initial-s.budget:Math.round(remaining*1e6)/1e6
   return {first,last,damage:hp-left,prior:s.initial-hp,
     pause:s.lin?s.move.pauses[i]:first?3:last?6:1,
-    cue:s.lin?s.move.cues[i]:first?'heavy':last?'hammerHit':s.count%2?'crossPunch':'jab'}
+    cue:s.move.cues[i]}
 }

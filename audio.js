@@ -266,7 +266,7 @@ export function setStageAudio(stageId = '', room = 0, quiet = false, dark = fals
   if (stageId!=='breakwater_chase') chaseMotor(0)
   if (announcer && activeStage !== stageId) announcer.stop()
   activeStage = stageId
-  if (enabled) prepareMelee(audio,stageId)
+  if (enabled) prepareMelee(audio || preparedContext,stageId)
   prepareStreak()
   const core = stageId === 'reactor_core'
   const [cutoff, level] = core ? [95 + room * 12, 0.36 + room * 0.045] : roomTone[stageId] || [126, 0]
@@ -538,13 +538,12 @@ export function play(cue, delay = 0, guarded = false) {
   if (!enabled || !audio || silence || document.hidden) return
   // The recorded opening accent doubles as the boss entrance cue.
   if(cue==='arrival' && active && active.recorded && musicVolume>=25)return
-  const strike=meleeCues[cue]
-  if (strike) {
+  if (meleeCues[cue]) {
     if (paused) return
-    field.fight(strike[3])
-    if (meleeSound(audio,sfxGain,cue,delay,guarded)) return
-    cue=strike[3]
-  } else field.fight(cue)
+    field.fight('melee')
+    return meleeSound(audio,sfxGain,cue,delay,guarded,noise)
+  }
+  field.fight(cue)
   const [a, b, duration, type, volume] = cues[cue]
   const osc = audio.createOscillator()
   const gain = audio.createGain()

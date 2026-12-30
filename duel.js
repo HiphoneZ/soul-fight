@@ -4,7 +4,7 @@ import { lines } from './duel-lines.js'
 import { playerMoves, opponentMoves, chooseAction, readPattern } from './duel-moves.js'
 import { finisherTrack, sampleFinisher } from './duel-finisher.js'
 import { throwInput, throwTrack, sampleThrow } from './grapple.js'
-import { airStrike, groundStrike, isAirStrike, kickStart, punchStart,
+import { unarmedHit, airStrike, groundStrike, isAirStrike, kickStart, punchStart,
   launchFrames, launchLift, launchTravel } from './martial-frames.js'
 import { pursuitTrack, queuePursuit, stepPursuit, releasePursuit, pursuitDamage, pursuitEnergy } from './pursuit.js'
 import { flurryHit, flurryForm, flurryOpener, flurryCooldown, flurryInput, kickLift, retreat } from './flurry.js'
@@ -16,6 +16,14 @@ const ringScale=2.1
 const decay=(x,n=tick)=>Math.max(0,x-n)
 const axis=keys=>Number(keys.has('d'))-Number(keys.has('a'))
 const color={lu:'#ffcf57',lin:'#72fff8',anchor:'#ff884f',mist:'#bd9aff',pilot:'#9ef0a2',staff:'#9ef0a2'}
+
+// Weapon contacts belong to Ling's blades. Her descending kick is a leg strike.
+const opponentHit={
+  steel:'fist', cross:'punch', slide:'heel', anchor:'punch', reverse:'hook',
+  edge:'twin', slash:'backhand', cut:'scissor', dive:'boot', pierce:'twin', mist:'scissor',
+  old:'fist', palm:'punch', shoulder:'boot', mountain:'punch',
+  dot:'fist', echo:'hook', dash:'punch', staff:'heel', prism:'punch', columns:'slam'
+}
 
 function fighter(skin, hp, hero) {
   return {
@@ -174,7 +182,7 @@ export class Duel {
           p.face=Math.sign(e.x-p.x)
           e.face=-p.face
           this.impact(p.x,243,'#ffb980',15)
-          this.sound('stomp')
+          this.sound('slam')
         }
       } else if (age===138) {
         e.face=p.face
@@ -188,6 +196,7 @@ export class Duel {
           e.hp=0
           e.hit=12
           this.impact(e.x,187,p.color,22)
+          this.sound('boot')
           this.freeze=10
           this.scene('ko')
         }
@@ -198,8 +207,8 @@ export class Duel {
       const text=this.line[1]
       this.lineAge+=tick
       if (phase==='switch') {
-        if (!this.lineIndex && (this.lineAge===20 || this.lineAge===52)) this.sound('swing')
-        if (this.lineIndex===1 && this.lineAge===51) this.sound('rush')
+        if (!this.lineIndex && (this.lineAge===20 || this.lineAge===52)) this.sound('swish')
+        if (this.lineIndex===1 && this.lineAge===51) this.sound('lunge')
         if (this.lineIndex===1 && this.lineAge===79) this.sound('latch')
         if (this.lineIndex===1 && this.lineAge===155) this.sound('ready')
         if (this.lineIndex===2 && this.lineAge===35) this.sound('latch')
@@ -317,7 +326,7 @@ export class Duel {
           f.skin==='lin',false,f.x,64,448,ringScale,Math.min(3,4-f.combo))
         this.e.launch=null
         this.lockPair(f.face)
-        this.sound('jump')
+        this.sound('takeoff')
         return
       } else if (!m || jumpAttack && m.age<m.start && !m.contact &&
           (jumpAttack==='air'?kickStart(m.name):punchStart(m.name))) {
@@ -326,7 +335,7 @@ export class Duel {
           this.jumpAt=this.age
           f.vertical=jumpAttack?5.2:6.6
           f.speed=f.walk=dir*2.26
-          this.sound('jump')
+          this.sound('takeoff')
           this.buffer=null
           if (jumpAttack) this.attack(f,moves[jumpAttack])
           return
@@ -399,7 +408,7 @@ export class Duel {
       f.down=16
       f.stun=0
       this.impact(f.x,247,'#c1b4a3',4)
-      this.sound('stomp')
+      this.sound('landing')
     }
   }
 
@@ -433,10 +442,12 @@ export class Duel {
         const distance=m.advance || (m.heavy || m.level==='break'?11:6)
         f.x+=m.direction*distance*tick/m.start
       }
-      if (m.age===m.start && m.name!=='step' && m.name!=='columns') {
-        this.sound(m.light?'swing':f.skin==='mist'?'slash':'blade')
-        if (m.name==='super' && f.skin==='lin') f.face=Math.sign(target.x-f.x)||f.face
+      // The cloth or blade leads contact. Facing and hit timing stay on the active frame.
+      if (m.name!=='step' && m.name!=='columns' && m.age===Math.max(tick,m.start-(m.light?4:7))) {
+        const blade=f.skin==='mist' && m.name!=='dive'
+        this.sound(blade?'twinAir':m.light?'swish':'lunge')
       }
+      if (m.age===m.start && m.name==='super' && f.skin==='lin') f.face=Math.sign(target.x-f.x)||f.face
       if (m.next && m.age>=m.end+3) this.attack(f,opponentMoves[m.next])
       else if (m.name==='anchor' && f.half && m.age===m.end+3) this.attack(f,opponentMoves.reverse)
       else if (m.age>=m.duration && !isAirStrike(m.name)) {
@@ -532,6 +543,7 @@ export class Duel {
     if (m.name==='super') return this.beginFinisher()
     const counter=t.move && t.move.age<t.move.start || f.backHit ||
       (m.name==='back'||m.name==='recoil') && t.move && (t.move.travel || t.move.aerial) && active(t.move)
+    const cue=(f.hero?unarmedHit:opponentHit)[m.name]
     const canGuard=m.level==='mid' || m.level==='high' && !t.low || m.level==='low' && t.low
     const front=(f.x-t.x)*t.face>=0
     this.idle=0
@@ -552,7 +564,7 @@ export class Duel {
       if (t.hero) this.stats.guard++
       this.gain(t,6)
       this.impact(x,y,'#e3f8ff',4)
-      this.sound('armorPing')
+      this.sound(cue,0,true)
       this.onEvent('block',m.name)
       this.freeze=3
       if (m.heavy) {
@@ -598,8 +610,8 @@ export class Duel {
     t.hit=m.light?5:7
     this.freeze=m.light?3:power?7:5
     this.impact(x,y,f.color,m.light?6:power?13:11)
-    this.sound(m.light?'jab':'hammerHit')
     const armored=t.move && t.move.armor && t.move.age<t.move.end
+    this.sound(cue,0,Boolean(armored))
     if (m.name==='recoil' && !armored && !finale && f.combo<4) {
       t.launch={frame:0,initial:t.y,dx:f.face}
       f.comboTime=launchFrames+2
@@ -607,7 +619,6 @@ export class Duel {
     if (this.afterDamage(t,finale)) return
     if (armored) {
       t.move.armor--
-      this.sound('armorPing')
       return
     }
     if (f.hero && punchStart(m.name)) m.openerDamage=damage
@@ -649,7 +660,7 @@ export class Duel {
     this.stats.perfect=false
     this.impact(t.x-dir*9,198,f.color,4)
     this.freeze=3
-    this.sound('armorPing')
+    this.sound('grip')
   }
 
   stepClinch(){
@@ -667,7 +678,7 @@ export class Duel {
     p.x=ring(e.x+swing)
     const high=g.qin?66:89
     p.y=high*Math.sin(lift*Math.PI*.5)*(1-slam*slam)
-    if(a===10)this.sound('rush')
+    if(a===10)this.sound('lunge')
     if(a===14)e.face=g.end
     if(a<23)return
     this.clinch=null
@@ -679,7 +690,7 @@ export class Duel {
     this.gain(e,8)
     this.impact(p.x,244,e.color,15)
     this.freeze=6
-    this.sound('stomp')
+    this.sound('slam')
     this.afterDamage(p,this.deduct(e,p,m.name,m.damage))
   }
 
@@ -782,7 +793,7 @@ export class Duel {
         (!m || signatureOpener(lin,m.name) && !m.contact && m.age<m.start)) {
       const blocked=(e.guard || e.block>0) && !e.low && (p.x-e.x)*e.face>=0
       this.signatureMove=signatureTrack(lin,p.face,p.x,e.x,66,446,2.1,p.y,e.hp,40,blocked,e.skin==='staff'?7:0)
-      this.sound('rush')
+      this.sound('lunge')
       this.onEvent('attack',this.signatureMove.move.action)
       this.lockPair(p.face)
       if (blocked) e.guard=true
@@ -798,7 +809,7 @@ export class Duel {
       const start=Math.min(freeSpace,Math.max(0,(e.x-p.x)*dx-gap))
       this.flurry={dx,form,from:p.x,tx:e.x,fromY:p.y,start,travel:Math.min(202,freeSpace-start),
         guarded:e.guard || e.block>0,count:0,age:0,frame:0,release:false}
-      this.sound('rush')
+      this.sound('lunge')
       this.onEvent('attack','flurry')
     } else if (throwIntent && !p.y && (!m || punchStart(m.name) && m.age<=6 && (!m.contact || m.openerDamage)) &&
         !e.guard && !e.block && this.inReach(p.face,62)) {
@@ -806,7 +817,7 @@ export class Duel {
       this.toss.damage=19-(m && m.contact?m.openerDamage:0)
       this.toss.energy=12-(m && m.contact?m.energy:0)
       this.banner(this.toss.name,p.color)
-      this.sound('swing')
+      this.sound('swish')
       this.onEvent('attack','backThrow')
     } else return
     this.lockPair((this.toss || this.flurry).dx)
@@ -876,7 +887,7 @@ export class Duel {
     this.freeze=slam?6:last?5:1
     e.hit=last?6:3
     this.impact(e.x+(slam?0:e.face*15),slam?242:(name==='flurry'?187:198)-e.y,guarded?'#b6ecff':p.color,slam?19:last?12:5)
-    if(slam)this.sound('hammerHit')
+    if(slam)this.sound('slam')
     else this.sound(flurryHit(this.flurry.form.button,this.flurry.count,last),0,guarded)
     this.afterDamage(e,finale)
   }
@@ -910,7 +921,7 @@ export class Duel {
     if (beat && beat.blocked) {
       this.freeze=2
       this.impact(e.x-24*s.dx,193,'#87e4ff',6)
-      this.sound('armorPing')
+      this.sound(beat.cue,0,true)
     } else if (beat) {
       if (beat.first) {
         this.banner(s.move.title,p.color)
@@ -937,14 +948,14 @@ export class Duel {
   stepThrow() {
     const {p,e,toss:s}=this
     const done=sampleThrow(s,s.frame+tick)
-    if (s.whoosh) this.sound('swing')
+    if (s.whoosh) this.sound('swish')
     p.x=s.px
     e.x=s.ex
     e.y=Math.max(0,s.height-38)
     if (s.frame===s.release) {
       p.face=-s.dx
       e.face=s.dx
-      this.sound('rush')
+      this.sound('lunge')
     }
     if (s.frame===s.impact) {
       this.onEvent('throwLanded')

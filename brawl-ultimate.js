@@ -100,7 +100,8 @@ function contact(g,s,e,beat,percent,hit,slide=0,stun=.47) {
   const wasHidden=e.hidden
   if (!hit(g,e,e.hp<=damage+1e-8?e.hp:damage,'ultimate'))return
   if(s.kind==='wheel')play(beat===4?'cleave':'dao')
-  else if(!s.blade && beat<3)play(beat%2?'hook':'punch')
+  else if(s.kind==='vault')play(beat===5?'boot':beat%2?'kick':'heel')
+  else if(s.kind==='charge' && beat<3)play(beat%2?'hook':'punch')
   spent.percent+=amount
   spent.mask|=1<<beat
   s.damaged.set(e,spent)
@@ -155,7 +156,7 @@ function charge(g,s,hit) {
   const u=unit((t-.15)/.48)
   p.x=clamp(s.start+s.dx*140*u*(2-u),s.min,s.max)
   if(t<.15)return
-  if(s.beat<0){s.beat=0;play('rush')}
+  if(s.beat<0){s.beat=0;play('lunge')}
   for(const e of g.enemies){
     if(!available(g,s,e))continue
     const ahead=(e.x-p.x)*s.dx
@@ -169,7 +170,7 @@ function charge(g,s,hit) {
     if(t<at||s.beat>i)continue
     s.beat=i+1
     const slam=i===2
-    if(slam)play('deckSlam')
+    if(slam)play('slam')
     g.shake=slam?4:1.8
     if(slam)g.burst(p.x,s.deck-1,20,'#f1ad56',70)
     for(const e of g.enemies) {
@@ -192,7 +193,7 @@ function linStep(g,s,hit) {
   let end=.14+Math.max(1,s.route.length)*step
   if(!s.blade && t>=.09 && !s.swept) {
     s.swept=true
-    play('swing')
+    play('swish')
     for(const e of g.enemies)if(available(g,s,e) && Math.abs(p.x-e.x)<42)
       contact(g,s,e,0,5,hit,0,.43)
   }
@@ -219,7 +220,7 @@ function linStep(g,s,hit) {
     if(s.beat!==i) {
       s.beat=i
       p.face=leg.dx
-      play(s.blade?'twinAir':'rush')
+      play(s.blade?'twinAir':'lunge')
     }
     const u=s.phase=unit((t-.14-i*step)/step)
     p.x=leg.from+(leg.to-leg.from)*ease(unit(u*1.2))
@@ -239,7 +240,6 @@ function linStep(g,s,hit) {
         g.burst(e.x,e.y-9,4,'#98eaff')
       } else {
         contact(g,s,e,i+1,17,hit,leg.dx*12,.6)
-        if(i>=2)play('heel')
       }
     }
   } else if(t<end) {
@@ -270,7 +270,7 @@ function linStep(g,s,hit) {
       p.x=s.tailX+(s.landing-s.tailX)*ease(u)
       if(u===1 && !s.landed) {
         s.landed=true
-        play('stomp')
+        play('landing')
         g.shake=3
         g.brawl.iceImpact={x:clamp(p.x+8*p.face,s.min,s.max),y:s.deck,at:g.time}
         for(const e of g.enemies)if(available(g,s,e)&&Math.abs(p.x-e.x)<61)

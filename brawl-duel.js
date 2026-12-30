@@ -179,7 +179,7 @@ function windup(g,e,move) {
   e.swing={move,at:t,due:t+delay,duration:delay,drive,from:e.x,to,end:to+e.face*reach,height}
   e.blocking=e.crouchBlock=false
   e.duelPose=move==='smash'?16:move==='thrust'?18:4
-  play(move==='smash'?'hammerWind':e.kind==='instructor'?'twinAir':'swing')
+  play(move==='smash'?'hammerWind':e.kind==='instructor'?'twinAir':'swish')
 }
 
 function chargePose(s,left) {
@@ -199,13 +199,14 @@ function resolveSwing(g,e,s,addRage) {
     g.shake=3
   }
   e.duelPose=heavy||last?7:5
-  if(heavy && !contact)play('hammerHit')
+  if(heavy && !contact)play('slam')
   let counterHit=false
   if(contact && p.safe<=0 && !p.dash) {
     if(p.guard && p.face===-e.face) {
       b.blockAt=t
       addRage(g,7)
-      play(b.blade ? e.kind==='instructor'?'parry':'clash' : 'armorPing')
+      if(b.blade)play(e.kind==='instructor'?'parry':'clash')
+      else play(e.kind==='instructor'?'backhand':'boot',0,true)
       g.burst(p.x+p.face*9,p.y-22,8,'#a1eaff')
     } else {
       g.hurt(p,{source:e,damage:heavy?18:last?17:first?10:12})

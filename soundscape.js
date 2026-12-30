@@ -1,5 +1,5 @@
 // Ambient ducking is independent of the battle score's scripted dynamics.
-const fighting = new Set(['shoot','chaseShot','deckGun','grenade','hit','boom','jab','crossPunch',
+const fighting = new Set(['shoot','chaseShot','deckGun','grenade','hit','boom','melee','jab','crossPunch',
   'slash','heavy','volley','hammerHit','barrelBurst','deckSlam','beam','arcShot','backfire','barrageImpact'])
 const locations = {
   harbor_breakout:['spray','gull'],neon_harbor:['hull','gull'],tidal_tunnel:['drip','hull'],
