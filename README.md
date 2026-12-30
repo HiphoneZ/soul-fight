@@ -6,7 +6,7 @@
 
 开局一双拳，刀枪全靠抢。四章十六关，三场隐藏擂台。
 
-在[游戏大厅](https://hiphonez.github.io/game-room/)打开「预告片」，观看[《这一枪，开不开？》](https://hiphonez.github.io/soul-fight/lobby/one-shot.mp4)（1 分 43 秒）或[《到站叫我》](https://hiphonez.github.io/soul-fight/lobby/arrival.mp4)（1 分 33 秒）。
+在[游戏大厅](https://hiphonez.github.io/game-room/)打开「预告片」，观看[《这一枪，开不开？》](https://hiphonez.github.io/soul-fight/lobby/one-shot.mp4)（1 分 43 秒）。
 
 点击「出招表」查基础招式，或切到「浮空连段」「隐藏招式」观看实机原速和慢放演示。也可[下载五页打印版出招表](https://hiphonez.github.io/soul-fight/lobby/moves/guide.pdf)。
 

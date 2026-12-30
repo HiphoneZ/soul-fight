@@ -100,8 +100,7 @@ export const games = [
       }
     ],
     trailers: [
-      {name:'这一枪，开不开？',type:'新版预告',duration:'01:43',video:'lobby/one-shot.mp4',cover:'lobby/one-shot.jpg',note:'两盏探照灯，两个哨兵。林汐手里的枪，响还是不响？'},
-      {name:'到站叫我',type:'正式预告',duration:'01:33',video:'lobby/arrival.mp4',cover:'poster.jpg',note:'魂战突围 · 四章十六关 · 三场隐藏擂台'}
+      {name:'这一枪，开不开？',type:'新版预告',duration:'01:43',video:'lobby/one-shot.mp4',cover:'lobby/one-shot.jpg',note:'两盏探照灯，两个哨兵。林汐手里的枪，响还是不响？'}
     ]
   }
 ]
