@@ -188,12 +188,11 @@ export class Chase {
       this.unlock(id)
     }
   }
-  credit(id,by,x,y) {
+  credit(id,by) {
     const amount=chasePoints(id,by)
     if (!amount) return
     this.events.push({id,by})
     this.totals[by]+=amount
-    if (by==='lu') this.effect('points',x,y,.82,{amount,by})
     const last=this.lastScore
     if (last && by!==last.by && this.frame-last.frame<=720 && this.switches>last.switches) this.award(5)
     this.lastScore={by,frame:this.frame,switches:this.switches}
@@ -436,7 +435,7 @@ export class Chase {
     this.passGain=Math.min(45,this.passGain+22)
     this.effect('load',wheelX,this.ground-15,.34,{item:kind})
     if (this.driver) {
-      this.credit(t.id,'lin',wheelX+24,this.ground-27)
+      this.credit(t.id,'lin')
       this.collected.add(kind)
       if (this.collected.has('engine') && this.collected.has('fuel')) this.award(1)
     }
@@ -733,7 +732,7 @@ export class Chase {
       if (this.disabled===3) this.say('clear',4,['lu','三辆全趴下了！'],['lin','前面只剩赫岚。'])
     }
     if (manual) {
-      this.credit(e.id,'lu',e.x,Math.max(68,e.y-8))
+      this.credit(e.id,'lu')
       if (reloaded && e.kind!=='carrier') this.award(4)
       if (this.landing) this.say('airKill',0,['lu','你再飞一次，我还能打一个！'],['lin','合着我给你当准星呢？'])
     }

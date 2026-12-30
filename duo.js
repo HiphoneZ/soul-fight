@@ -123,7 +123,7 @@ export function finishDuoElite(g,e) {
   g.emit('eliteDefeated',{enemy:e,broughtFuel:s.prepared,resupplied:s.resupplied})
   if (s.prepared && !s.resupplied) {
     g.score+=1500
-    g.say(g.p.pilot,'战术智取  +1500',g.p,1.7,true)
+    g.say(g.p.pilot,'战术智取',g.p,1.7,true)
   }
   g.stageMusic()
 }

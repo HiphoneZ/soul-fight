@@ -295,6 +295,8 @@ function show(next) {
   $('game').hidden = !game && !duel || next === 'story'
   $('story').hidden = next !== 'story'
   $('pause').hidden = $('touch').hidden = !playing
+  $('pause').toggleAttribute('data-duo',next==='play' && Boolean(game.teammate))
+  $('pause').toggleAttribute('data-chase',next==='play' && game.info.mode==='chase')
   if (playing || next==='home') {
     $('moveKeys').innerHTML='<kbd>A</kbd><kbd>D</kbd>移动'
     $('dashTouch').dataset.key='l'
@@ -1022,7 +1024,7 @@ function pause() {
   panel(
     'pause',
     '游戏暂停',
-    `<p>${number(game.stage)}　${game.info.name}　${pilots[game.p.pilot].name}　<strong>${points(game.score)}</strong></p>
+    `<p>${number(game.stage)}　${game.info.name}　${pilots[game.p.pilot].name}</p>
      <label class="volume">♫  ${game.music.name}
        <input type="range" aria-label="背景音乐音量" id="volume" min="0" max="100" value="${musicVolume}">
        <output for="volume" id="percent">${musicVolume}%</output>

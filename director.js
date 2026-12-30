@@ -336,7 +336,10 @@ export function createStageOverlay(canvas, layer, radio, clear) {
       node.toggleAttribute('data-below', below)
     }
     const transmission = director.transmission
-    if(transmission && transmission.until>time)transmit(transmission.speaker,transmission.line)
+    if(transmission && transmission.until>time){
+      radio.toggleAttribute('data-tall-hud',Boolean(game.brawl || game.hasSkill && game.p.captured))
+      transmit(transmission.speaker,transmission.line)
+    }
     else radio.hidden=true
     const breach=game.info.model==='welder'?1.24:0
     clear.hidden = game.result !== 'win' || game.showingFinale || time-director.clearAt<breach

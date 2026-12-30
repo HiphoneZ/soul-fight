@@ -18,7 +18,8 @@ import { drawPartAssembly } from './rail-yard.js'
 import { newRailRun, enterRail, downThrough, steelCeiling, railIntent, rollTrain, railStep, roofStops, releasePart } from './rail.js'
 import { stepFeet, gunScale, footCycle, patrolSteps } from './stride.js'
 import { drawHero, drawRobot } from './sprites.js'
-import { drawHealth, glow } from './render.js'
+import { prop } from './reactor-art.js'
+import { drawHealth, glow, hudText, hudPlate, hudRole, hudMeter, rect } from './render.js'
 import { drawEntrance } from './duel-art.js'
 import { enterDeck } from './entry-art.js'
 import { play, setMusic, setStageAudio, setTorch, announceStreak, battleSection } from './audio.js'
@@ -47,12 +48,12 @@ import { injurySound, brawlHealth, createBrawl, enterBrawlRoom, stepBrawl, execu
 import { enterSoloEncounter, stepSoloEncounter, blockByDoor, toolInteraction, hitScenery, soloBoss, shotEffect } from './solo.js'
 import { enterDuoEncounter, stepDuoEncounter, duoElement, duoShot, duoSupply, finishDuoElite } from './duo.js'
 import { updateDuoBoss } from './duo-boss.js'
-import { deckCannon, drawDuoDevice, drawPartnerGear, drawDuoOverlay, drawGrowth } from './duo-art.js'
+import { deckCannon, drawDuoDevice, drawDuoOverlay, drawGrowth } from './duo-art.js'
 import { lessonTrigger, fireField, moveField, meetField, fieldGone, drawTraining } from './lesson.js'
 import { drawSoloDistance, drawSoloRoom, drawSoloForeground, drawSceneUnit, drawTools, drawToolBadge } from './solo-scene.js'
-import { brawlView, drawBrawl, drawBrawlHealth, drawBrawlHud } from './brawl-art.js'
+import { brawlView, drawBrawl, drawBrawlHud } from './brawl-art.js'
 import { drawReactorDistance, drawReactorForeground, drawReactorRoom, drawReactorEffects,
-  drawReactorMarker, drawPickup, drawWeaponBadge, pickupPalette as palette } from './scene-reactor.js'
+  drawReactorMarker, drawPickup, pickupPalette as palette } from './scene-reactor.js'
 
 export const tickRate = 120
 const cooldownTicks = 10 * tickRate
@@ -165,6 +166,7 @@ export class Game {
     this.shots = []
     this.sparks = []
     this.time = 0
+    this.until = 0
     this.entering = this.room.kind === 'boss'
     this.shake = 0
     this.savedScore = bank
@@ -194,7 +196,6 @@ export class Game {
     if(this.info.skillCharged)this.primeSkill()
     this.checkpointSnapshot()
     if (this.entering) this.director.intro(this, retry)
-    this.message('STAGE ' + number(stage) + '   ' + this.info.name, 1.8)
     this.emit('runStarted', { checkpoint, demoRoom, retry })
     this.emit('readSnapshot', this.snapshot)
     this.emit('roomChanged', { room: this.room, previous: null })
@@ -1365,7 +1366,10 @@ export class Game {
       const onTop=this.rail && this.room.cars.length && target.y<=roof
       const support = this.room.platforms.filter(s=>onTop?s.y===roof:s.ground).reduce((a,s) =>
         Math.abs(x-clamp(x,s.x,s.x+s.w)) < Math.abs(x-clamp(x,a.x,a.x+a.w)) ? s : a)
-      const onBank=clamp(x,support.x+15,support.x+support.w-15)
+      // The battery car's lower deck doubles as the shield and lock-pin lane.
+      // Use the service-door pickup spot for both drawing and E swaps.
+      const onBank=support.weaponSlot===undefined ? clamp(x,support.x+15,support.x+support.w-15)
+        : this.room.x0+support.weaponSlot
       dropWeapon(this,target.kind,onBank,deckY(support,onBank)-19)
     }
     if (target.kind === 'insulator') this.stageMusic()
@@ -1385,7 +1389,7 @@ export class Game {
       this.emit('eliteDefeated', { enemy:target, broughtFuel:this.challenge.prepared, resupplied:this.challenge.resupplied })
       if (this.challenge.prepared && !this.challenge.resupplied) {
         this.score += 1500
-        this.say(this.p.pilot,'战术智取  +1500',this.p,1.6,true)
+        this.say(this.p.pilot,'战术智取',this.p,1.6,true)
       }
       if (this.room === this.bossRoom) this.finish(true)
       else this.stageMusic()
@@ -1571,7 +1575,7 @@ export class Game {
     item.taken = true
     if (this.artifacts[item.id]) {
       this.score += 500
-      this.say(p.pilot, '探索  +500', p, 1.3, true)
+      this.say(p.pilot, '探索奖励', p, 1.3, true)
       play('bonus')
       return
     }
@@ -2035,12 +2039,7 @@ export class Game {
     if (this.isReactor) drawReactorForeground(c, this, cam, t)
     else drawSoloForeground(c,this,cam,reducedMotion)
     if (!this.entering && this.result !== 'win') {
-      if(this.rail && this.room.cars.length && this.p.y<95) {
-        c.save()
-        c.globalAlpha=.34+.66*clamp((this.p.y-39)/56,0,1)
-        this.hud(c,reducedMotion)
-        c.restore()
-      }else this.hud(c,reducedMotion)
+      this.hud(c,reducedMotion)
       if (this.brawl) drawStreak(c, this, reducedMotion)
     }
     else if (this.director.growthCue) drawGrowth(c,this,reducedMotion)
@@ -2075,140 +2074,61 @@ export class Game {
     c.restore()
   }
 
+  heroPanel(c,hero,x) {
+    const pilot=pilots[hero.pilot]
+    const color=hero.hp?pilot.color:'#a1afc3'
+    const gun=hero.hp && hero.captured && !this.signaling
+    const skill=this.hasSkill && !this.signaling
+    const height=18 + (skill || !hero.hp ? 14 : 0) + (gun ? 14 : 0)
+    hudPlate(c,x,7,140,height,color)
+    const lifeY=15.5
+    hudText(c,pilot.name,x+6,lifeY,8.8,color)
+    drawHealth(c,hero.hp,hero.maxHp,x+29,lifeY,this.solo?106:81)
+    const partner=hero!==this.p
+    if(!this.solo)hudRole(c,x+124.5,lifeY,color,partner)
+    if(!hero.hp){
+      hudText(c,'倒地',x+6,30,8.5,color)
+      return
+    }
+    if(skill){
+      const midY=30
+      let status=hero.ready?'就绪':hero.charge+' / '+hitGoal
+      if(!partner && this.pressureHits)status='用 U'
+      else if(hero.protected){
+        const remaining=(hero.cooldown-cooldownTicks+hero.skillTicks)/tickRate
+        status=partner?'免伤 '+Math.ceil(remaining)+'s':(Math.ceil(remaining*10)/10).toFixed(1)+'s'
+      }else if(hero.cooldown)status='冷却 '+Math.ceil(hero.cooldown/tickRate)+'s'
+      hudText(c,partner && this.comboAssault?'强攻':pilot.skill,x+6,midY,8.5,color)
+      hudMeter(c,x+29,midY,65,hero.charge/hitGoal,color)
+      hudText(c,status,x+135.5,midY,8.3,color,'right',39)
+    }
+    if(gun)drawToolBadge(c,hero,x,skill?45.5:30,this.time,color)
+  }
+
   hud(c,reducedMotion) {
-    const p = this.p
-    c.fillStyle = '#051020df'
-    c.fillRect(8, 7, 115, 31)
-    c.fillRect(370, 7, 105, 23)
-    c.fillRect(184, 7, 144, 23)
-    c.fillStyle = '#fff'
-    c.font = 'bold 12px monospace'
-    c.fillText('1P', 14, 22)
-    if (this.brawl) drawBrawlHealth(c,this)
-    else drawHealth(c,p.hp,p.maxHp,35,13,82)
-    c.font = 'bold 8px monospace'
-    c.fillStyle = '#6ce7ff'
-    c.fillText('DASH', 14, 33)
-    const recharge = this.brawl ? 1.2 : 1.1
-    c.fillRect(37, 28, Math.floor(79 * (1 - Math.max(0, p.recharge) / recharge)), 4)
-    // The left ledge is a real escape route. During giant encounters
-    // keep consumables below the floor, away from a jumping player's face.
-    const leavingStation=(this.room.id==='departure'||this.room.id==='escortGate') && !this.gate
-    const wide=this.room.kind==='boss' && (this.bossInfo.giant || this.bossInfo.model==='angel') ||
-      leavingStation || this.rail && this.room.cars.length>0
-    let y=wide?258:40
-    if(wide)c.save()
-    if (this.hasSkill) {
-      const pilot = pilots[p.pilot]
-      c.fillStyle = '#051020df'
-      c.fillRect(8, y, 115, 22)
-      c.font = 'bold 10px "Microsoft YaHei",sans-serif'
-      c.fillStyle = pilot.color
-      c.fillText('I  ' + (this.info.duo ? pilot.name + ' ' : '') + pilot.skill, 14, y + 11)
-      c.textAlign = 'right'
-      const remainingTicks = p.cooldown - cooldownTicks + p.skillTicks
-      const status = this.pressureHits ? '用 U' : p.protected
-        ? (Math.ceil(remainingTicks / (tickRate / 10)) / 10).toFixed(1) + 's'
-        : p.cooldown
-          ? '冷却 ' + Math.ceil(p.cooldown / tickRate) + 's'
-          : p.ready
-            ? '就绪'
-            : p.charge + ' / ' + hitGoal
-      c.fillText(status, 116, y + 11)
-      c.textAlign = 'start'
-      for (let n = 0; n < hitGoal; n++) {
-        c.fillStyle = n < p.charge ? pilot.color : '#44516a'
-        c.fillRect(14 + n * 10.5, y + 15, 9, 4)
-      }
-      if(wide)c.translate(124,3)
-      else y += 24
+    const p=this.p
+    c.save()
+    // Fade the whole top row when a roof jump crosses it.
+    if(this.rail && this.room.cars.length && p.y<95)c.globalAlpha*=.34+.66*clamp((p.y-39)/56,0,1)
+    const teammate=this.teammate
+    if(!this.brawl){
+      this.heroPanel(c,p,8)
+      if(teammate)this.heroPanel(c,teammate,364)
     }
-    // During the scripted run-in shots cannot be fired. Leave the ridge
-    // below the skill meter clear for the rider approaching from the left.
-    const signaling=this.signaling
-    if (this.hasGrenades && !signaling) {
-      c.fillStyle = '#051020df'
-      c.fillRect(8, y, 115, 16)
-      c.fillStyle = this.grenades ? palette.G : '#ff8b74'
-      c.font = 'bold 10px "Microsoft YaHei",sans-serif'
-      c.fillText('H  追踪榴弹　' + this.grenades + ' / ' + grenadeCapacity, 14, y + 12)
-      if(!wide)y += 18
+    hudPlate(c,184,7,144,23)
+    rect(c,'#40536bbf',184,27,144,3)
+    const grenades=this.hasGrenades && !this.signaling
+    let nextY=grenades?50:33
+    if(grenades){
+      const ink=this.grenades?palette.G:'#ff8b74'
+      hudPlate(c,200,30,112,17)
+      prop(c,'G',210,38.5,10.5,13)
+      hudText(c,'追踪榴弹',220,38.5,8.5,ink)
+      hudText(c,this.grenades+' / '+grenadeCapacity,305,38.5,9.4,ink,'right')
     }
-    if (p.power && !signaling) {
-      if(wide)c.translate(248,0)
-      c.fillStyle = '#051020df'
-      c.fillRect(8, y, 53, 16)
-      c.fillStyle = palette[p.power]
-      c.font = 'bold 11px monospace'
-      c.fillText(p.power + '  ' + Math.ceil(p.timer) + 's', 14, y + 12)
-      if(wide)c.translate(-248,0)
-      else y += 18
-    }
-    if(wide)c.translate(124,-3)
-    if (this.isReactor && this.room.index >= 2) drawWeaponBadge(c, p, y, this.time)
-    else if (this.gunRoute && p.captured && !signaling) drawToolBadge(c,this,y)
-    if(wide)c.restore()
-    if (this.brawl) drawBrawlHud(c,this,reducedMotion)
-    c.font = 'bold 12px monospace'
-    c.fillStyle = '#ffbf31'
-    c.fillText('SCORE', 376, 23)
-    c.fillStyle = '#fff'
-    c.fillText(points(this.score), 425, 23)
-    const teammate = this.teammate
-    if (teammate) {
-      const partner = pilots[teammate.pilot]
-      c.fillStyle = '#051020df'
-      c.fillRect(370, 32, 105, 30)
-      c.fillStyle = teammate.hp ? partner.color : '#9aa7b9'
-      c.font = 'bold 10px "Microsoft YaHei",sans-serif'
-      c.fillText(partner.name + (this.comboAssault ? ' · 强攻' : teammate.hp ? ' · 队友' : ' · 倒地'), 376, 44)
-      if (teammate.hp) {
-        if (teammate.power) {
-          c.textAlign = 'right'
-          c.fillStyle = palette[teammate.power]
-          c.fillText(teammate.power + ' ' + Math.ceil(teammate.timer) + 's', 469, 44)
-          c.textAlign = 'start'
-        }
-        const step = teammate.maxHp > 5 ? 4.5 : 7
-        for (let i = 0; i < teammate.maxHp; i++) {
-          c.fillStyle = i < teammate.hp ? '#ff575b' : '#44516a'
-          c.fillRect(376 + i * step, 51, step - 1, 5)
-        }
-        c.textAlign = 'right'
-        c.fillStyle = partner.color
-        c.fillText(
-          teammate.cooldown
-            ? teammate.protected ? '免伤 ' + Math.ceil((teammate.cooldown - cooldownTicks + teammate.skillTicks) / tickRate) + 's'
-              : '冷却 ' + Math.ceil(teammate.cooldown / tickRate) + 's'
-            : teammate.ready
-              ? '就绪'
-              : teammate.charge + ' / ' + hitGoal,
-          469,
-          56
-        )
-        c.textAlign = 'start'
-        if (teammate.captured) {
-          c.save()
-          if(this.rail && this.room.cars.length)c.translate(-362,-23)
-          drawPartnerGear(c,teammate)
-          c.restore()
-        }
-      }
-      c.fillStyle = this.comboReady ? '#143d42' : '#051020df'
-      c.fillRect(184, 33, 144, 15)
-      c.fillStyle = this.comboReady ? '#a8fff1' : '#9aa7b9'
-      c.textAlign = 'center'
-      const teamStatus = signaling && this.finale.phase==='fire' ? '引航灯信号' : this.comboReady
-        ? this.pressureHits ? 'U 双灯回响　·　清弹' : 'U 双灯回响'
-        : !teammate.hp
-          ? '单人接管'
-          : this.comboAssault
-            ? '双灯回响　·　双人强攻'
-            : 'TAB 切换'
-      c.fillText(teamStatus, 256, 44)
-    }
-    c.textAlign = 'center'
-    c.font = 'bold 11px "Microsoft YaHei",sans-serif'
+    c.textAlign='center'
+    c.font='bold 10.5px "Microsoft YaHei",sans-serif'
+    c.fillStyle='#ffd16b'
     const boss = this.enemies.find((e) => e.kind === 'boss')
     const fight = boss && this.room.kind === 'boss'
     const bars = fight ? remainingBars(boss) : 0
@@ -2223,10 +2143,11 @@ export class Game {
       if (boss.info.model === 'guard') {
         const open = bossExposed(boss)
         c.fillStyle = '#061124dc'
-        c.fillRect(217, 33, 78, 15)
+        c.fillRect(217, nextY, 78, 15)
         c.fillStyle = open ? '#ffdf6b' : '#86edff'
         c.font = 'bold 10px "Microsoft YaHei",sans-serif'
-        c.fillText(open ? '撤盾 · 反击' : '举盾 · 免伤', 256, 44)
+        c.fillText(open ? '撤盾 · 反击' : '举盾 · 免伤', 256, nextY+11)
+        nextY+=18
       }
     } else {
       c.fillText(number(this.stage) + '   ' + this.info.name, 256, 21)
@@ -2235,7 +2156,8 @@ export class Game {
       const gate = this.gate
       if (gate?.alive && gate.waves.length && (!this.watch || this.watch.phase==='fight' && !this.watch.battle.intro && !this.watch.battle.exitAt)) {
         c.fillStyle = '#051020df'
-        const waveY = this.solo ? 34 : 51
+        const waveY = nextY
+        nextY+=18
         c.fillRect(184, waveY, 144, 15)
         c.fillStyle = '#ffd895'
         const left = gate.alive.size+(this.watch?this.watch.pending.length:0)
@@ -2244,15 +2166,18 @@ export class Game {
         c.fillText(status, 256, waveY + 11)
       }
     }
+    c.restore()
+    if(this.brawl)drawBrawlHud(c,this,reducedMotion,pilots[p.pilot])
+    c.textAlign='center'
     if (this.rail && this.rail.assembled && this.time-this.rail.assembled<1.89) drawPartAssembly(c,this.image.extras)
     else if (this.time < this.until && !this.result && !this.finale && !this.artifactHold) {
-      const row=this.rail && fight?87:wide&&!this.info.duo?33:this.info.duo && this.gate?.waves.length && this.gate.alive ? 68 : 52
-      c.font = (wide?'bold 11px':'bold 14px')+' "Microsoft YaHei",sans-serif'
+      const row=this.rail && fight?87:Math.max(this.brawl && this.brawl.showdown?62:52,nextY)
+      c.font = 'bold 11px "Microsoft YaHei",sans-serif'
       const w = Math.ceil(c.measureText(this.notice).width / 2) + 16
       c.fillStyle = '#031224d9'
-      c.fillRect(256 - w, row, w * 2, wide?20:29)
+      c.fillRect(256 - w, row, w * 2, 20)
       c.fillStyle = '#ffcd44'
-      c.fillText(this.notice, 256, row+(wide?14:20))
+      c.fillText(this.notice, 256, row+14)
     }
     c.textAlign = 'start'
   }

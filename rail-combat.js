@@ -1,6 +1,6 @@
 import { play,mechanicalSound } from './audio.js'
 import { flameTouches } from './weapons.js'
-import { roof, antennaX, guardBase } from './rail-route.js'
+import { roof, antennaX, guardBase, guardStop, serviceDrop } from './rail-route.js'
 import { floor } from './sectors.js'
 import { bulkhead } from './rail-hold.js'
 
@@ -62,7 +62,7 @@ export function hitTruck(g,b) {
     play('boom')
     g.score+=300
     g.emit('partBroken',{enemy:j})
-    g.message('驱动轴破坏　+300',1.08)
+    g.message('驱动轴破坏',1.08)
   } else play('armorPing')
   return true
 }
@@ -158,11 +158,14 @@ export function guardAction(e,g,dt) {
   if(age<1.38)return false
   const target=focus(g)
   if(!s.broken && s.pins) {
-    e.x=Math.max(r.x0+guardBase+248,e.x-dt*11.5)
+    e.x=Math.max(r.x0+guardStop,e.x-dt*11.5)
     e.face=-1
   } else if(s.broken) {
     e.face=target.x>e.x?1:-1
-    if(Math.abs(target.x-e.x)>85)e.x=clamp(e.x+e.face*20*dt,r.x0+343,r.x1-42)
+    if(Math.abs(target.x-e.x)>85){
+      const atDoor=g.weaponDrops.some(d=>d.x===r.x0+serviceDrop && d.y>roof)
+      e.x=clamp(e.x+e.face*20*dt,r.x0+(atDoor?guardStop:343),r.x1-42)
+    }
   }
   e.cycle+=dt
   if(e.cycle>4.15) {

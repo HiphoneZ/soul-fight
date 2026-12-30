@@ -9,6 +9,10 @@ export const roof=141
 export const railLine=279, platformRail=230
 export const pitch=336, wagonShift=32
 export const guardBase=160, antennaX=584
+// Car 11: keep the lower service door clear of the deployed shield.
+// The gun is 39 wide, and the shield reaches 41 to the left of its bearer.
+export const serviceDrop=380
+export const guardStop=serviceDrop+68
 export const engineWidth=398, coreX=445
 export const perch={x:353,y:213,w:55}
 // The service van ends before the locomotive's receding rear wall.
@@ -110,7 +114,7 @@ export const railRooms=[
   }),
   train('relayCar','装甲厢与蓄能机组',2*pitch,{
     enterOffset:40,kind:'elite',lock:lock(2*pitch,[],616),cars:[freight(12,0,'armor'),freight(11,1,'battery')],
-    platforms:[...armor(0),deck(357,259,248),grate(357,68),rack(425,137),grate(562,54),
+    platforms:[...armor(0),{...deck(357,259,248),weaponSlot:serviceDrop},grate(357,68),rack(425,137),grate(562,54),
       {x:362,y:199,w:39,rung:true},{x:578,y:199,w:36,rung:true}],
     enemies:[unit(guardBase+358,'railGuard',218,'H'),onTop(231,'guard'),onTop(589,'sniper'),
       onTop(391,'air')],

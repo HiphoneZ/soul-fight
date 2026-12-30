@@ -4,7 +4,6 @@ import { crateFlight } from './dune-surface.js'
 import { floor } from './sectors.js'
 import { glow, line, rect } from './render.js'
 import { prop } from './reactor-art.js'
-import { drawMainGun } from './solo-art.js'
 
 const W = 512
 
@@ -244,29 +243,5 @@ export function drawReactorForeground(c, game, cam, time) {
       glow(c, '#86fff4', game.p.x - cam + game.p.face * 6, game.p.y - 15, 13, 13, 0.72)
       rect(c, '#bafff2', game.p.x - cam + game.p.face * 6, game.p.y - 15, 2, 2)
     }
-  }
-}
-
-export function drawWeaponBadge(c, hero, y, time) {
-  const ammo = hero.captured
-  const active = hero.useCaptured
-  const low = ammo && ammo.ammo < ammo.maxAmmo / 4
-  const tint = active ? '#ffb26f' : '#a3e7fd'
-  rect(c, '#1c1625ee', 8, y, 115, 23)
-  rect(c, tint, 8, y, 2, 23)
-  if (active) prop(c, 'tank', 19, y + 9, 14, 14)
-  else drawMainGun(c,hero.pilot,19,y+10,16)
-  c.fillStyle = tint
-  c.font = 'bold 10px "Microsoft YaHei", sans-serif'
-  c.fillText(active ? '喷火枪' : '主枪', 29, y + 13)
-  if (ammo) {
-    rect(c, '#484659', 11, y + 18, 109, 3)
-    rect(c, low ? Math.sin(time * 17) > 0 ? '#ff453a' : '#a73d40' : '#f7a052', 11, y + 18, 109 * ammo.ammo / ammo.maxAmmo, 3)
-    rect(c, '#423a49', 103, y + 3, 15, 13)
-    c.fillStyle = '#f9e5d3'
-    c.font = 'bold 10px monospace'
-    c.fillText('Q', 107, y + 13)
-    c.font = 'bold 9px monospace'
-    c.fillText(String(Math.ceil(ammo.ammo - 1e-8)) + '/30', 70, y + 12)
   }
 }

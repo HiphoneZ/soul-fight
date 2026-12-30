@@ -192,7 +192,7 @@ export function updateReactorEncounter(game, dt) {
     if (elite.moisture + 1e-8 < 100) continue
     if (state.broughtFuel && !state.resupplied) {
       game.score += 1500
-      game.say('lu', '战术智取  +1500', elite, 2.1, true)
+      game.say('lu', '战术智取', elite, 2.1, true)
     }
     game.shots = game.shots.filter((shot) => !shot.electric)
     game.burst(elite.x, elite.y, 65, '#7ddfff')

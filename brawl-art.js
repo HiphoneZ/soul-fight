@@ -2,7 +2,7 @@ import { drawOfficer, officerPose, officerBar } from './officer-art.js'
 import { drawDisarm, disarmInsert } from './disarm.js'
 import { piece, fighterFrame, drawMainGun } from './solo-art.js'
 import { enterDeck } from './entry-art.js'
-import { glow, rect, line, ramp } from './render.js'
+import { glow, rect, line, ramp, hudText, hudPlate, hudMeter } from './render.js'
 import { drawLeap } from './sprites.js'
 import { runFighter } from './footwork.js'
 import { floor } from './sectors.js'
@@ -555,77 +555,56 @@ export function drawBrawl(c,g,cam,reduced) {
   if (b.execution) followPrompt(c,g)
 }
 
-export function drawBrawlHealth(c,g) {
+export function drawBrawlHud(c,g,reduced,pilot) {
   const {p,brawl:b,time:t}=g
-  const x=35,y=11,w=82,h=13
-  const critical=brawlHealth.heavy[g.stageId]+brawlHealth.redBonus
-  const color=p.hp<=critical?'#ff535d':p.hp<=50?'#ffad46':'#66edbc'
-  rect(c,'#b7d1db',x-0.65,y-0.65,w+1.3,h+1.3)
-  rect(c,'#38182a',x,y,w,h)
-  rect(c,'#b33149',x,y,w*b.redHp/p.maxHp,h)
-  rect(c,ramp(c,x,y,0,h,'#fff3cd',color,color),x,y,w*p.hp/p.maxHp,h)
-  for (let i=1;i<10;i++) rect(c,'#08112567',x+w*i/10,y,0.57,h)
+  const color=pilot.color
   c.save()
-  c.font='bold 10px monospace'
-  c.textAlign='center'
-  c.lineJoin='round'
-  c.lineWidth=2
-  c.strokeStyle='#06101e'
-  c.fillStyle='#fff'
-  const value=p.hp+' / '+p.maxHp
-  c.strokeText(value,x+w/2,21)
-  c.fillText(value,x+w/2,21)
-  c.restore()
-  if (t-b.injuredAt<0.58) {
+  hudPlate(c,8,7,140,46,color)
+  hudText(c,pilot.name,14,15.5,8.8,color)
+  const critical=brawlHealth.heavy[g.stageId]+brawlHealth.redBonus
+  const life=p.hp<=critical?'#ff4353':p.hp<=50?'#ffad46':'#47dca9'
+  const x=38,y=9.5,w=105,h=12
+  rect(c,'#697e95',x-.5,y-.5,w+1,h+1)
+  rect(c,'#26364c',x,y,w,h)
+  rect(c,'#ab344b',x,y,w*b.redHp/p.maxHp,h)
+  rect(c,ramp(c,x,y,0,h,'#ffefae',life,life),x,y,w*p.hp/p.maxHp,h)
+  for(let i=1;i<10;i++)rect(c,'#08112555',x+w*i/10,y,.5,h)
+  hudText(c,p.hp+' / '+p.maxHp,x+w/2,y+h/2,8.8,'#ffe299','center',w,'#091326')
+  if(t-b.injuredAt<.58){
     c.save()
     c.font='bold 10px monospace'
+    c.textAlign='right'
     c.lineWidth=2.4
     c.strokeStyle='#1f0c1b'
     c.fillStyle='#ff9b88'
-    c.globalAlpha=ease((0.58-t+b.injuredAt)*7)
+    c.globalAlpha=ease((.58-t+b.injuredAt)*7)
     const loss='−'+b.lostHp
-    c.strokeText(loss,126,24-(t-b.injuredAt)*13)
-    c.fillText(loss,126,24-(t-b.injuredAt)*13)
+    const y=23-(t-b.injuredAt)*13
+    c.strokeText(loss,178,y)
+    c.fillText(loss,178,y)
     c.restore()
   }
-}
-
-export function drawBrawlHud(c,g,reduced) {
-  const {brawl:b,time:t}=g
-  c.save()
   if (b.sequence && b.sequence.kind==='blade') {
     disarmInsert(c,g,reduced)
     c.restore()
     return
   }
-  const color=tint(b)
-  rect(c,'#031325eb',8,39,115,26)
-  c.fillStyle=color
-  c.font='bold 9px "Microsoft YaHei",sans-serif'
-  const style = b.blade ? b.lin?'高频双刃':'工业大刀':'空手'
-  c.fillText(style+'　'+(b.rage===100?'I 大招！':'气 '+b.rage),14,51)
-  rect(c,'#343950',14,55,100,5)
-  rect(c,ramp(c,14,55,100,0,color,'#fff9da'),14,55,b.rage,5)
-  for (let k=10;k<100;k+=10) rect(c,'#182641',14+k,55,0.8,5)
-  if (b.rage===100) glow(c,color,64,57,76,9,0.45+0.15*Math.sin(t*22))
-  const remaining=b.flurryReadyAt-t
-  const cooldown=b.flurryReadyAt>0 && remaining>-0.95 && !b.flurry && !g.result
-  if (cooldown) {
-    rect(c,'#031325ed',8,68,115,17)
-    c.font='bold 8.7px "Microsoft YaHei",sans-serif'
-    c.fillStyle=remaining>0?'#dbe6f9':color
-    c.fillText('六连 / 空追',14,79)
-    c.textAlign='right'
-    c.fillStyle=color
-    c.fillText(remaining>0?Math.ceil(remaining)+' 秒':'就绪',114,79)
-    c.textAlign='left'
-    rect(c,'#374257',14,82,100,1.5)
-    rect(c,color,14,82,100*(1-Math.max(0,remaining)/flurryCooldown),1.5)
-  }
+  const style=b.blade ? b.lin?'高频双刃':'工业大刀':'空手'
+  const barX=55,barWidth=51
+  hudText(c,style,14,30,8,color)
+  hudMeter(c,barX,30,barWidth+1,b.rage/100,color)
+  hudText(c,b.rage===100?'I 大招':'气 '+b.rage,143,30,8.4,color,'right')
+  if(b.rage===100)glow(c,color,80,30,35,7,reduced ? .35 : .4+.12*Math.sin(t*22))
+  const remaining=Math.max(0,b.flurryReadyAt-t)
+  hudText(c,'六连·空追',14,45.5,8,color,'left',36)
+  rect(c,'#42516a',barX,43.7,barWidth,3.6)
+  rect(c,color,barX,43.7,barWidth*(1-remaining/flurryCooldown),3.6)
+  hudText(c,b.flurry?'连击中':remaining?Math.ceil(remaining)+' 秒':'就绪',143,45.5,8.4,color,'right')
   if (b.scoreChain>=2 && t-b.lastHit<1.15) {
     c.fillStyle='#ffdb86'
-    c.font='italic bold 14px monospace'
-    c.fillText(b.scoreChain+' HITS!',14,cooldown?101:84)
+    c.font='italic bold 12px monospace'
+    c.textAlign='center'
+    c.fillText(b.scoreChain+' HITS!',418,23,60)
   }
   c.textAlign='center'
   officerBar(c,b.showdown,t)
@@ -647,11 +626,12 @@ export function drawBrawlHud(c,g,reduced) {
   const radio=g.director.transmission
   if (b.hintUntil>t && !b.sequence && !g.artifactHold && !b.execution && !b.pursuit && !b.flurry && !b.toss && !b.signatureMove && !b.ultimateMove && !(radio && radio.until>t)) {
     c.font='bold 10px "Microsoft YaHei",sans-serif'
-    const w=c.measureText(b.hint).width+27
-    rect(c,'#061326e8',256-w/2,261,w,18)
-    rect(c,color,256-w/2,261,2,18)
+    const y=258
+    const w=Math.min(265,c.measureText(b.hint).width+22)
+    rect(c,'#061326e8',239,y,w,23)
+    rect(c,color,239,y,2,23)
     c.fillStyle='#fff1c9'
-    c.fillText(b.hint,256,274)
+    c.fillText(b.hint,239+w/2,y+15,w-16)
   }
   c.restore()
 }

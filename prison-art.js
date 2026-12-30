@@ -226,6 +226,7 @@ export function drawWatchRewind(c,g,reduced){
     c.globalAlpha=1
     rect(c,'rgba(184,255,255,'+(.28*(1-unit((1-u)*10)))+')',0,0,512,288)
   }
+  c.translate(0,-185)
   panel(c,173,249,166,29,cyan)
   for(const x of [192,201]){
     c.beginPath();c.moveTo(x,255);c.lineTo(x-8,261);c.lineTo(x,267);c.fillStyle=cyan;c.fill()
@@ -253,8 +254,8 @@ export function drawWatchOverlay(c,g,cam,reduced){
     c.moveTo(tip-4,y+11);c.lineTo(tip+4,y+11);c.lineTo(tip,y+18);c.fill()
   }
   function hint(line){
-    panel(c,106,258,300,23,'#436f8e')
-    text(c,line,256,274,cyan,11)
+    panel(c,106,76,300,23,'#436f8e')
+    text(c,line,256,92,cyan,11)
   }
   if(s.dialogue){
     const [,,speaker,line]=s.dialogue

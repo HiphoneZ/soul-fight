@@ -23,8 +23,9 @@ export function restoreWeapon(hero, { captured, useCaptured }) {
   hero.useCaptured = false
   hero.flameUntil = hero.flameDamageAt = hero.flameChargeAt = 0
   if (!captured || !Object.hasOwn(weapons, captured.id) || !Number.isFinite(captured.ammo)) return
-  equipWeapon(hero, captured.id, Math.max(0, Math.min(weapons[captured.id].maxAmmo, captured.ammo)))
-  hero.useCaptured = useCaptured === true && hero.captured.ammo > 0
+  if (captured.ammo <= 0) return
+  equipWeapon(hero, captured.id, Math.min(weapons[captured.id].maxAmmo, captured.ammo))
+  hero.useCaptured = useCaptured === true
 }
 
 export function dropWeapon(game, id, x, y, ammo = weapons[id].maxAmmo) {
@@ -75,6 +76,12 @@ export function flameTouches(cone, x, y, w = 0, h = w) {
 export function fireCaptured(game, hero, angle, dt, keys, press) {
   const spec = weapons[hero.captured.id]
   spec.fire(game, hero, angle, dt, keys, press, spec)
+  // Resolve the last shot (including its device and hit events) before releasing the slot.
+  if (hero.captured.ammo < 1e-8) {
+    hero.captured = null
+    hero.useCaptured = false
+    hero.flameUntil = 0
+  }
 }
 
 // A cutting ray can reach the nearer moving door before the small
@@ -166,7 +173,6 @@ function fireTool(game,hero,angle,dt,keys,press,spec) {
   hero.cool=id==='welder' ? spec.interval-spec.warmup : spec.interval
   hero.flash=0.06
   hero.captured.ammo--
-  if (!hero.captured.ammo) hero.useCaptured=false
   game.emit('toolFired',{hero,weapon:id})
   const targets = game.enemies.filter(e=>e.hp>0 && e.origin<game.room.x1 && !enemyEntering(e,game.time) &&
     !screened(game,hero,e) &&
@@ -256,11 +262,6 @@ function fireFlamer(game, hero, angle, dt, keys, press, spec) {
       hero.flameChargeAt = game.time + spec.chargeInterval
       game.chargeHit(hero)
     }
-  }
-  if (captured.ammo < 1e-8) {
-    captured.ammo = 0
-    hero.useCaptured = false
-    hero.flameUntil = 0
   }
 }
 

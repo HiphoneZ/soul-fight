@@ -121,18 +121,6 @@ export function toolIcon(c,id,x,y,w,h) {
   else piece(c,id+'Gun',x,y,w,h)
 }
 
-export function drawPartnerGear(c,hero) {
-  const {id,ammo,maxAmmo}=hero.captured
-  rect(c,'#051020e6',370,63,105,15)
-  toolIcon(c,id,386,70,25,11)
-  rect(c,'#303e59',402,68,43,4)
-  rect(c,equipment[id].tint,402,68,43*ammo/maxAmmo,4)
-  c.fillStyle=equipment[id].tint
-  c.textAlign='right'
-  c.fillText(Math.ceil(ammo),469,74)
-  c.textAlign='start'
-}
-
 const artSizes={
   welder:[40,40],glider:[48,32],spider:[39,35],lightblade:[55,41],orbit:[38,33],
   repair:[35,31],escort:[42,29],courier:[43,35],launcher:[76,60],nest:[81,77],turbine:[79,46],

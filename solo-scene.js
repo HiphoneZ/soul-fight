@@ -12,7 +12,7 @@ import { buildRailArt, railDistance, railRoom, railUnit } from './rail-art.js'
 import { dunePlate, drawCover, sandWake } from './dune-art.js'
 import { paintTerrain, terrainArt } from './terrain-art.js'
 import { canopy } from './rope-entry.js'
-import { surface, line, glow, ramp, rect } from './render.js'
+import { surface, line, glow, ramp, rect, hudText } from './render.js'
 import { prepareSix } from './martial-art.js'
 import { readArt, prepareAtlas, piece, fighterFrame } from './solo-art.js'
 import { drawHero, drawRobot } from './sprites.js'
@@ -1008,21 +1008,18 @@ export function drawTools(c,g,reduced) {
   }
 }
 
-export function drawToolBadge(c,g,y) {
-  const {p,time:t}=g
-  const {ammo,maxAmmo,id}=p.captured
+export function drawToolBadge(c,hero,x,midY,time,pilotColor) {
+  const {ammo,maxAmmo,id}=hero.captured
   const spec=equipment[id]
-  rect(c,'#041123e8',8,y,115,25)
-  const active=p.useCaptured
-  toolIcon(c,id,26,y+11,31,14)
-  c.fillStyle=active?spec.tint:'#f3eddf'
-  c.font='bold 9px "Microsoft YaHei",sans-serif'
-  c.fillText((active?'◆ ':'Q ')+spec.name,44,y+11)
-  c.textAlign='right'
-  c.fillText(String(Math.ceil(ammo)),118,y+11)
-  c.textAlign='start'
-  rect(c,'#323f55',13,y+17,104,4)
-  rect(c,ammo<maxAmmo/4 && Math.sin(t*14)>0?'#ff744d':spec.tint,13,y+17,104*ammo/maxAmmo,4)
+  const low=ammo<maxAmmo/4 && Math.sin(time*14)>0
+  rect(c,'#bddeff40',x+5,midY-7,130,.4)
+  toolIcon(c,id,x+16,midY,24,11)
+  if(hero.useCaptured)rect(c,spec.tint,x+5,midY+5.6,22,1)
+  hudText(c,spec.name,x+30,midY,7.6,hero.useCaptured?spec.tint:pilotColor,'left',36)
+  rect(c,'#42516a',x+69,midY-1.8,47,3.6)
+  rect(c,low?'#ff744d':spec.tint,x+69,midY-1.8,47*ammo/maxAmmo,3.6)
+  const count=Math.max(1,Math.ceil(ammo-1e-8))
+  hudText(c,String(count),x+135.5,midY,9.3,spec.tint,'right')
 }
 
 export function drawSoloForeground(c,g,cam,reduced) {

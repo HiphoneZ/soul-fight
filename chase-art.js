@@ -542,13 +542,10 @@ function particles(c,a,r,offshore=false) {
         line(c,water?'#d7ffff':i%2?'#ffb932':'#fff7b2',water?2:1,dx*.63,dy*.68,dx,dy)
       }
     } else {
-      const points=e.kind==='points'
-      const text=points?'+'+e.amount:e.text
-      const width=points?27:53
-      const tint=points?color[e.by]:e.kind==='loss'?'#ff907f':'#bcffde'
+      const tint=e.kind==='loss'?'#ff907f':'#bcffde'
       c.translate(0,-u*22)
-      rect(c,'#081323d9',-width/2,-6,width,12)
-      label(c,text,0,0,8,tint,'center')
+      rect(c,'#081323d9',-26.5,-6,53,12)
+      label(c,e.text,0,0,8,tint,'center')
     }
     c.restore()
   }
@@ -627,17 +624,17 @@ function falconStatus(c,r,e) {
 function deckStatus(c,r,view) {
   const active=r.shield>0
   const tint=active?'#ffcc56':r.shieldWait?'#b8c3dc':'#fff09d'
-  drawHealth(c,r.hp,luHearts,229,3.5,70)
+  drawHealth(c,r.hp,luHearts,230,7.5,92,70/83)
   const skill=active?'免伤 '+(r.shield/stepRate).toFixed(1)+'s':r.shieldWait?'冷却 '+Math.ceil(r.shieldWait/stepRate)+'s':'光盾就绪'
-  label(c,'I  '+skill,265,19,7.5,tint,'center')
-  if (active) rect(c,tint,232,24,66*r.shield/shieldTicks,1)
+  label(c,'I  '+skill,276,20,7.5,tint,'center')
+  if (active) rect(c,tint,232,25,90*r.shield/shieldTicks,1)
   const repairing=r.plateRepair>0
   const rim=repairing?'#ffc271':r.sheltered?'#8affdd':r.plateHp<3?'#ff856b':'#9ad2f1'
-  label(c,repairing?'抢修':'挡板',320,8.6,7.5,rim,'center')
+  label(c,repairing?'抢修':'挡板',342,8.6,7.5,rim,'center')
   if(repairing) {
-    label(c,Math.ceil(r.plateRepair/stepRate)+'s',320,18.5,7.5,rim,'center')
-    rect(c,rim,306,24,28*(1-r.plateRepair/repairTicks),1)
-  } else for(let i=0;i<plateStrength;i++)rect(c,i<r.plateHp?rim:'#374159',305+i*5,16,4,4.5)
+    label(c,Math.ceil(r.plateRepair/stepRate)+'s',342,18.5,7.5,rim,'center')
+    rect(c,rim,328,24,28*(1-r.plateRepair/repairTicks),1)
+  } else for(let i=0;i<plateStrength;i++)rect(c,i<r.plateHp?rim:'#374159',327+i*5,16,4,4.5)
   if (!r.driver && r.hp && (r.danger || r.ducking) && !r.flight && !r.shield && !r.safeDeck) {
     const air=r.danger==='air'
     const safe=r.sheltered && !air
@@ -651,7 +648,7 @@ function deckStatus(c,r,view) {
 }
 
 function hud(c,a,r,view) {
-  const {m,driver,totals,frame}=r
+  const {m,driver,frame}=r
   rect(c,'#061424f5',0,0,512,28)
   rect(c,'#0c2238',0,27,512,1)
   for (const [i,key,value,tint] of [[0,'fuel',r.fuel,'#ffd25c'],[1,'engine',r.engine,'#65eeff'],[2,'plate',r.armor,'#afd7f2']]) {
@@ -670,13 +667,13 @@ function hud(c,a,r,view) {
   label(c,r.rush?'加速':'km/h',222,20,6.5,r.rush?'#ffca57':'#b4cde5','right')
   deckStatus(c,r,view)
   if(r.falcon && r.falcon.hp)falconStatus(c,r,r.falcon)
-  label(c,'机枪',353,8.6,7.5,'#cfd4de','center')
-  label(c,r.ammo,353,19,9,r.ammo?'#ffcf6c':'#ff795c','center')
+  label(c,'机枪',375,8.6,7.5,'#cfd4de','center')
+  label(c,r.ammo,375,19,9,r.ammo?'#ffcf6c':'#ff795c','center')
   for (const [i,p] of ['lin','lu'].entries()) {
-    const x=375+i*43
+    const x=398+i*41
     const active=p===r.pilot
     label(c,(active?'▶ ':'')+names[p],x,9,8,active?color[p]:'#a6b4cb')
-    label(c,String(totals[p]).padStart(4,'0'),x,19,8.3,color[p],'left')
+    label(c,p==='lin'?'驾驶':'射击',x,19,7.5,active?color[p]:'#a6b4cb')
     if (active) rect(c,color[p],x,24,31,.9)
   }
   rect(c,'#ffca64',0,27,512*m/chaseLength,1.1)

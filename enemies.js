@@ -389,7 +389,13 @@ export function updateMinion(e, game, dt, bossPhase) {
   if (t < e.frozenUntil) return false
   if (t < e.slowUntil) dt *= 0.38
   if (e.knockback) {
-    const { start, end, at } = e.knockback
+    const { start, end: destination, at } = e.knockback
+    // Terrain kills have already resolved. Keep surviving wave units in reach:
+    // the endpoint becomes their patrol origin, also used for offscreen culling.
+    const end = e.gateUnit
+      ? clamp(destination, Math.max(game.gate.enemyLeft, game.camera + 16),
+          Math.min(game.gate.right - 25, game.camera + 512 - 16))
+      : destination
     const progress = Math.min(1, (t - at) / 0.16)
     e.x = end + (start - end) * (1 - progress) ** 2
     if(e.knockback.down)e.y=e.base=e.knockback.base+(e.knockback.down-e.knockback.base)*progress*progress

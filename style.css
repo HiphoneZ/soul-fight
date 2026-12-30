@@ -372,6 +372,16 @@ header {
 @media (max-width:740px) {
   #reactorRadio {width:55%; font-size:clamp(9px,1.8cqw,12px); line-height:1.26; padding:.75cqw 1.2cqw}
 }
+/* Follow the height of the active character's panel. */
+#reactorBubbles:not([hidden]) ~ #reactorRadio {
+  inset:14.6% auto auto 1.56%;
+  width:33%;
+  min-height:0;
+  line-height:1.36;
+  padding-block:.7cqw;
+}
+#reactorBubbles:not([hidden]) ~ #reactorRadio[data-tall-hud] {top:19.8%}
+#reactorBubbles:not([hidden]) ~ #achievementToast {bottom:12%}
 #reactorRadio b,
 #reactorRadio i {
   display: block;
@@ -1057,6 +1067,16 @@ kbd:last-child {
       translate: 0 0;
     }
   }
+}
+/* In two-hero stages the gap between the title and partner spans x=328..364. */
+#pause[data-duo] {
+  right:32.421875%;
+  transform:translateX(50%);
+}
+#pause[data-duo], #pause[data-chase] {
+  max-width:6.25cqw;
+  max-height:6.25cqw;
+  padding:0;
 }
 #pause {
   position: absolute;
